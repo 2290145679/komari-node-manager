@@ -2018,7 +2018,9 @@ def get_servers_with_stats():
         # verify whether Sing-box is actually running via real TCP/TLS handshake on any of its nodes.
         if not is_online and is_probe_online and uuid_val in nodes_by_server:
             for snode in nodes_by_server[uuid_val]:
-                nid, _, nname, nip, nport, _, nproto, nsni = snode
+                nid, _, nname, nip, nport, n_enabled, nproto, nsni = snode[:8]
+                if not n_enabled:
+                    continue
                 p_cached = _node_latency_cache.get(nid)
                 if p_cached and p_cached.get("latency_ms") and (now - p_cached.get("ts", 0)) < 180:
                     is_online = True
