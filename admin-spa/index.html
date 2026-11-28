@@ -551,14 +551,67 @@
       <div class="bento-card p-4 sm:p-6 bg-gradient-to-br from-white via-macaron-blue/30 to-macaron-purple/20 dark:from-zinc-900 dark:to-zinc-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">智能分流决策与路由规则</h1>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">自动为 AI 大模型、Telegram、海外流媒体、开发者服务匹配指定最优出口节点</p>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">支持自由切换「原版经典分流」与内置「AIsouler/MyClash」多地区轻量规则集方案</p>
         </div>
-        <button onclick="saveRoutingRules()" id="saveRulesBtn" class="w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 btn-tap">
-          <i data-lucide="check" class="w-4 h-4"></i>
-          <span>保存生效分流配置</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <button type="button" onclick="previewRoutingYaml()" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-700/60 shadow-sm flex items-center justify-center gap-1.5 btn-tap">
+            <i data-lucide="eye" class="w-4 h-4 text-indigo-500"></i>
+            <span>预览配置</span>
+          </button>
+          <button onclick="saveRoutingRules()" id="saveRulesBtn" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 btn-tap">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>保存生效分流配置</span>
+          </button>
+        </div>
       </div>
 
+      <!-- Rule Profile Switcher Bento Card -->
+      <div class="bento-card p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🧩</span>
+            <h2 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">分流规则引擎方案切换</h2>
+          </div>
+          <span class="text-[11px] text-slate-400 hidden sm:inline">点击切换方案后点击「保存生效分流配置」即可应用到全部订阅</span>
+        </div>
+        <input type="hidden" id="rule_profile" value="classic">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div id="ruleProfileCard_classic" onclick="switchRuleProfile('classic')" class="p-3.5 rounded-2xl border-2 border-purple-500 bg-purple-50/60 dark:bg-purple-950/25 cursor-pointer transition-all btn-tap flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">⚡</span>
+                <span class="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">原版经典智能分流</span>
+              </div>
+              <span id="ruleProfileBadge_classic" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-600 text-white">当前使用</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">保留面板原本全部配置：独立指定 AI(排港)、Telegram、流媒体、GitHub、游戏出口及全套开关。</p>
+          </div>
+
+          <div id="ruleProfileCard_myclash_full" onclick="switchRuleProfile('myclash_full')" class="p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 hover:border-blue-300 cursor-pointer transition-all btn-tap flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🌏</span>
+                <span class="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">MyClash 全量版</span>
+              </div>
+              <span id="ruleProfileBadge_myclash_full" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">22 组全能</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">内置 AIsouler/MyClash：自动生成港/日/美/新/台及高低倍率/家宽组、.mrs 轻量规则集、防 DNS 泄露、PCDN 屏蔽。</p>
+          </div>
+
+          <div id="ruleProfileCard_myclash_lite" onclick="switchRuleProfile('myclash_lite')" class="p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 hover:border-emerald-300 cursor-pointer transition-all btn-tap flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🪶</span>
+                <span class="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">MyClash 精简版 (Lite)</span>
+              </div>
+              <span id="ruleProfileBadge_myclash_lite" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">轻量省内存</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">保留地区自动分组、防 DNS 泄露与 cn_ip 精准分流，精简为 Google / AI / Telegram / Steam / AdBlock 常用组。</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="classicRulesSection" class="space-y-4 sm:space-y-6">
       <!-- Preset Routing Bento Cards -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4" id="presetRulesContainer">
         <!-- AI Service Card -->
@@ -719,9 +772,105 @@
             <input type="hidden" id="final_match" value="自动优选">
           </div>
         </div>
+      </div>
+      </div>
 
+      <!-- MyClash Rules Section -->
+      <div id="myclashRulesSection" class="space-y-4 sm:space-y-6 hidden">
+        <div class="bento-card p-4 sm:p-6 space-y-4 border-blue-100 dark:border-blue-900/30">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-zinc-800">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">MyClash 规则引擎选项</h2>
+                <a href="https://github.com/AIsouler/MyClash" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 hover:text-blue-600">GitHub: AIsouler/MyClash ↗</a>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">自动生成香港/日本/美国/新加坡/台湾地区组 + SVG 高清图标 + .mrs 轻量规则集 + 防 DNS 泄露与 B站 PCDN 屏蔽</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <div>
+                <span class="text-xs font-semibold block">生成地区自动选择组</span>
+                <span class="text-[10px] text-slate-400">为港/日/新/美/台生成 url-test 自动测速组</span>
+              </div>
+              <input type="checkbox" id="mc_region_auto" checked class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <div>
+                <span class="text-xs font-semibold block">生成高低倍率与家宽组</span>
+                <span class="text-[10px] text-slate-400">自动识别低倍率/高倍率/住宅原生 IP 节点</span>
+              </div>
+              <input type="checkbox" id="mc_rate_home_groups" checked class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <div>
+                <span class="text-xs font-semibold block">过滤非地区信息节点</span>
+                <span class="text-[10px] text-slate-400">自动剔除到期/官网/流量提示等无效节点</span>
+              </div>
+              <input type="checkbox" id="mc_filter_non_region" checked class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <div>
+                <span class="text-xs font-semibold block">屏蔽国外 QUIC (UDP 443)</span>
+                <span class="text-[10px] text-slate-400">解决部分代理环境下 YouTube/网页卡顿</span>
+              </div>
+              <input type="checkbox" id="mc_block_quic" class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <div>
+                <span class="text-xs font-semibold block">分流策略组添加所有节点</span>
+                <span class="text-[10px] text-slate-400">在 AI/YouTube 等组内同时列出全部单节点</span>
+              </div>
+              <input type="checkbox" id="mc_add_all_nodes" class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <div>
+                <span class="text-xs font-semibold block">极简国内外分流模式</span>
+                <span class="text-[10px] text-slate-400">仅保留默认代理/直连/自动选择，关闭细分流</span>
+              </div>
+              <input type="checkbox" id="mc_minimal_mode" class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <span class="text-xs font-semibold">隐藏地区手动选择组</span>
+              <input type="checkbox" id="mc_hide_region_manual" class="w-4 h-4 text-blue-600 rounded">
+            </label>
+            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40 cursor-pointer">
+              <span class="text-xs font-semibold">过滤高倍率节点 / 低倍率节点</span>
+              <div class="flex items-center gap-3 text-[11px]">
+                <label class="flex items-center gap-1"><input type="checkbox" id="mc_filter_high_rate" class="w-3.5 h-3.5 rounded"> 高倍</label>
+                <label class="flex items-center gap-1"><input type="checkbox" id="mc_filter_low_rate" class="w-3.5 h-3.5 rounded"> 低倍</label>
+              </div>
+            </label>
+            <div class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800/40">
+              <span class="text-xs font-semibold">代理节点 IP 偏好</span>
+              <select id="mc_ip_prefer" class="px-2.5 py-1 text-xs rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus:outline-none">
+                <option value="default">保持默认 (双栈)</option>
+                <option value="ipv4-prefer">IPv4 优先</option>
+                <option value="ipv6-prefer">IPv6 优先</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-200">启用的分流策略组 (按需开关)</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="toggleAllMyClashGroups(true)" class="px-2 py-1 text-[10px] font-bold rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100">全选</button>
+                <button type="button" onclick="toggleAllMyClashGroups(false)" class="px-2 py-1 text-[10px] font-bold rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200">全不选</button>
+              </div>
+            </div>
+            <div id="myclashServiceGroupsGrid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
+              <!-- Dynamically rendered by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Custom Rules Card -->
+      <div class="bento-card p-4 sm:p-6">
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">自定义附加规则 (Clash / Sing-box 格式兼容)</label>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">自定义附加规则 (Clash / Sing-box 格式兼容，在全部规则方案中均优先匹配生效)</label>
           <textarea id="custom_rules" rows="3" placeholder="例如: DOMAIN-SUFFIX,google.com,PROXY" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 font-mono text-xs focus:outline-none"></textarea>
         </div>
       </div>
@@ -2318,6 +2467,26 @@
     </div>
   </div>
 
+  <!-- Modal: YAML 配置实时预览 -->
+  <div id="modalYamlPreview" class="fixed inset-0 z-[75] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm hidden sheet-backdrop">
+    <div class="sheet-panel w-full sm:max-w-3xl bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800 shrink-0">
+        <div>
+          <h4 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">Clash / Mihomo 订阅配置实时预览</h4>
+          <p id="yamlPreviewSubtitle" class="text-[11px] text-slate-400">正在加载配置...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="copyYamlPreview()" class="px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition btn-tap">复制全部</button>
+          <button type="button" onclick="closeModal('modalYamlPreview')" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <pre id="yamlPreviewContent" class="mt-3 p-3.5 rounded-2xl bg-slate-950 text-emerald-300 font-mono text-[11px] leading-relaxed overflow-auto flex-1 select-all whitespace-pre"></pre>
+    </div>
+  </div>
+
   <!-- Modal: 统一主题服务器选择抽屉 (Macaron Bento Style) -->
   <div id="modalServerPicker" class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[75vh] flex flex-col">
@@ -3718,6 +3887,91 @@
       if (textEl) textEl.textContent = info.text;
     }
 
+    const MYCLASH_GROUP_META = [
+      { key: '手动选择', icon: '🖐️', lite: true },
+      { key: '自动选择', icon: '⚡', lite: true },
+      { key: '负载均衡', icon: '⚖️', lite: false },
+      { key: 'AI', icon: '🤖', lite: true },
+      { key: 'Google', icon: '🔍', lite: true },
+      { key: 'YouTube', icon: '▶️', lite: false },
+      { key: 'Telegram', icon: '✈️', lite: true },
+      { key: 'GitHub', icon: '💻', lite: false },
+      { key: 'TikTok', icon: '🎵', lite: false },
+      { key: 'Twitter', icon: '🐦', lite: false },
+      { key: 'Meta', icon: '🌐', lite: false },
+      { key: 'Netflix', icon: '🎬', lite: false },
+      { key: 'Spotify', icon: '🎧', lite: false },
+      { key: 'Steam', icon: '🎮', lite: true },
+      { key: 'Microsoft', icon: '🪟', lite: false },
+      { key: 'Apple', icon: '🍎', lite: false },
+      { key: 'FCM', icon: '🔔', lite: false },
+      { key: 'Line', icon: '💬', lite: false },
+      { key: 'Emby', icon: '🍿', lite: false },
+      { key: 'PikPak', icon: '📦', lite: false },
+      { key: 'Crypto', icon: '🪙', lite: false },
+      { key: 'PayPal', icon: '💳', lite: false },
+      { key: 'Patreon', icon: '🎨', lite: false },
+      { key: 'EHentai', icon: '📚', lite: false },
+      { key: 'AdBlock', icon: '🛡️', lite: true }
+    ];
+
+    function renderMyClashGroups(profile, enabledMap) {
+      const container = document.getElementById('myclashServiceGroupsGrid');
+      if (!container) return;
+      const isLite = (profile === 'myclash_lite');
+      const map = enabledMap || (state.rules && state.rules.myclash_options && state.rules.myclash_options.enable_groups) || {};
+      container.innerHTML = MYCLASH_GROUP_META.map(g => {
+        const disabledInLite = isLite && !g.lite;
+        const checked = !disabledInLite && (map[g.key] !== undefined ? !!map[g.key] : true);
+        return `
+          <label class="flex items-center justify-between px-2.5 py-2 rounded-xl border text-xs transition ${disabledInLite ? 'opacity-40 cursor-not-allowed border-slate-100 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-900/30' : 'cursor-pointer border-slate-200 dark:border-zinc-700 bg-slate-50/60 dark:bg-zinc-800/50 hover:border-blue-300'}">
+            <span class="flex items-center gap-1.5 font-semibold truncate">
+              <span>${g.icon}</span>
+              <span class="truncate">${escapeHtml(g.key)}</span>
+            </span>
+            <input type="checkbox" class="mc-group-cb w-3.5 h-3.5 text-blue-600 rounded shrink-0 ml-1" data-group="${escapeHtml(g.key)}" ${checked ? 'checked' : ''} ${disabledInLite ? 'disabled' : ''}>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleAllMyClashGroups(checked) {
+      document.querySelectorAll('.mc-group-cb:not(:disabled)').forEach(cb => {
+        cb.checked = !!checked;
+      });
+    }
+
+    function switchRuleProfile(profile) {
+      if (!['classic', 'myclash_full', 'myclash_lite'].includes(profile)) profile = 'classic';
+      const input = document.getElementById('rule_profile');
+      if (input) input.value = profile;
+
+      const classicSec = document.getElementById('classicRulesSection');
+      const mcSec = document.getElementById('myclashRulesSection');
+      if (classicSec) classicSec.classList.toggle('hidden', profile !== 'classic');
+      if (mcSec) mcSec.classList.toggle('hidden', profile === 'classic');
+
+      const profiles = [
+        { id: 'classic', activeCard: 'border-2 border-purple-500 bg-purple-50/60 dark:bg-purple-950/25', inactiveCard: 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 hover:border-purple-300', activeText: '当前使用', inactiveText: '原版内置', activeBadge: 'bg-purple-600 text-white', inactiveBadge: 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-slate-300' },
+        { id: 'myclash_full', activeCard: 'border-2 border-blue-500 bg-blue-50/60 dark:bg-blue-950/25', inactiveCard: 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 hover:border-blue-300', activeText: '当前使用', inactiveText: '22 组全能', activeBadge: 'bg-blue-600 text-white', inactiveBadge: 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' },
+        { id: 'myclash_lite', activeCard: 'border-2 border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/25', inactiveCard: 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 hover:border-emerald-300', activeText: '当前使用', inactiveText: '轻量省内存', activeBadge: 'bg-emerald-600 text-white', inactiveBadge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' }
+      ];
+      profiles.forEach(p => {
+        const card = document.getElementById('ruleProfileCard_' + p.id);
+        const badge = document.getElementById('ruleProfileBadge_' + p.id);
+        const isSel = (p.id === profile);
+        if (card) card.className = `p-3.5 rounded-2xl cursor-pointer transition-all btn-tap flex flex-col justify-between gap-2 ${isSel ? p.activeCard : p.inactiveCard}`;
+        if (badge) {
+          badge.textContent = isSel ? p.activeText : p.inactiveText;
+          badge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${isSel ? p.activeBadge : p.inactiveBadge}`;
+        }
+      });
+
+      if (profile !== 'classic') {
+        renderMyClashGroups(profile);
+      }
+    }
+
     function applyRulesToUI(r) {
       document.getElementById('direct_bt').checked = !!r.direct_bt;
       document.getElementById('direct_cn').checked = !!r.direct_cn;
@@ -3731,6 +3985,29 @@
       ['target_ai', 'target_tg', 'target_media', 'target_dev', 'target_games', 'final_match'].forEach(k => {
         if (r[k]) updateTargetBadge(k, r[k]);
       });
+
+      const mc = r.myclash_options || {};
+      const boolIds = {
+        mc_region_auto: mc.region_auto !== undefined ? !!mc.region_auto : true,
+        mc_rate_home_groups: mc.rate_home_groups !== undefined ? !!mc.rate_home_groups : true,
+        mc_filter_non_region: mc.filter_non_region !== undefined ? !!mc.filter_non_region : true,
+        mc_block_quic: !!mc.block_quic,
+        mc_add_all_nodes: !!mc.add_all_nodes,
+        mc_minimal_mode: !!mc.minimal_mode,
+        mc_hide_region_manual: !!mc.hide_region_manual,
+        mc_filter_low_rate: !!mc.filter_low_rate,
+        mc_filter_high_rate: !!mc.filter_high_rate
+      };
+      Object.entries(boolIds).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = val;
+      });
+      const ipSel = document.getElementById('mc_ip_prefer');
+      if (ipSel) ipSel.value = mc.ip_prefer || 'default';
+
+      const rp = r.rule_profile || 'classic';
+      switchRuleProfile(rp);
+      renderMyClashGroups(rp, mc.enable_groups);
     }
 
     function populateRulesPresetSelectors(nodes) {
@@ -3878,12 +4155,62 @@
       showToast('已选中: ' + info.text, 'success');
     }
 
+    function collectMyClashOptions() {
+      const enableGroups = {};
+      document.querySelectorAll('.mc-group-cb').forEach(cb => {
+        const gk = cb.getAttribute('data-group');
+        if (gk) enableGroups[gk] = cb.checked;
+      });
+      return {
+        region_auto: document.getElementById('mc_region_auto') ? document.getElementById('mc_region_auto').checked : true,
+        rate_home_groups: document.getElementById('mc_rate_home_groups') ? document.getElementById('mc_rate_home_groups').checked : true,
+        filter_non_region: document.getElementById('mc_filter_non_region') ? document.getElementById('mc_filter_non_region').checked : true,
+        block_quic: document.getElementById('mc_block_quic') ? document.getElementById('mc_block_quic').checked : false,
+        add_all_nodes: document.getElementById('mc_add_all_nodes') ? document.getElementById('mc_add_all_nodes').checked : false,
+        minimal_mode: document.getElementById('mc_minimal_mode') ? document.getElementById('mc_minimal_mode').checked : false,
+        hide_region_manual: document.getElementById('mc_hide_region_manual') ? document.getElementById('mc_hide_region_manual').checked : false,
+        filter_low_rate: document.getElementById('mc_filter_low_rate') ? document.getElementById('mc_filter_low_rate').checked : false,
+        filter_high_rate: document.getElementById('mc_filter_high_rate') ? document.getElementById('mc_filter_high_rate').checked : false,
+        ip_prefer: document.getElementById('mc_ip_prefer') ? document.getElementById('mc_ip_prefer').value : 'default',
+        enable_groups: Object.keys(enableGroups).length ? enableGroups : (state.rules && state.rules.myclash_options ? state.rules.myclash_options.enable_groups : {})
+      };
+    }
+
+    async function previewRoutingYaml() {
+      const rp = document.getElementById('rule_profile')?.value || 'classic';
+      const subEl = document.getElementById('yamlPreviewSubtitle');
+      const preEl = document.getElementById('yamlPreviewContent');
+      if (subEl) subEl.textContent = '正在实时编译预览...';
+      if (preEl) preEl.textContent = '# 正在请求后端生成 YAML...';
+      openModal('modalYamlPreview');
+      try {
+        const res = await fetch('/api/node-mgr/sub/rules/preview?profile=' + encodeURIComponent(rp)).then(r => r.json());
+        if (res && res.ok) {
+          const labelMap = { classic: '原版经典分流', myclash_full: 'MyClash 全量版', myclash_lite: 'MyClash 精简版' };
+          if (subEl) subEl.textContent = `方案: ${labelMap[rp] || rp} · 在线节点 ${res.active_nodes || 0}/${res.total_nodes || 0} 个 (提示: 开关微调需先保存生效)`;
+          if (preEl) preEl.textContent = res.yaml || '';
+        } else {
+          if (preEl) preEl.textContent = '# 加载失败: ' + (res?.error || '未知错误');
+        }
+      } catch (e) {
+        if (preEl) preEl.textContent = '# 加载失败: ' + e.message;
+      }
+    }
+
+    function copyYamlPreview() {
+      const txt = document.getElementById('yamlPreviewContent')?.textContent || '';
+      if (!txt) return;
+      navigator.clipboard.writeText(txt).then(() => showToast('已复制完整 YAML 配置', 'success')).catch(() => showToast('复制失败，请手动全选复制', 'error'));
+    }
+
     async function saveRoutingRules() {
       const btn = document.getElementById('saveRulesBtn');
       btn.disabled = true;
       btn.innerText = '正在保存并构建分流...';
 
       const payload = {
+        rule_profile: document.getElementById('rule_profile') ? document.getElementById('rule_profile').value : 'classic',
+        myclash_options: collectMyClashOptions(),
         direct_bt: document.getElementById('direct_bt').checked,
         direct_cn: document.getElementById('direct_cn').checked,
         direct_lan: document.getElementById('direct_lan').checked,
@@ -3911,6 +4238,7 @@
           body: JSON.stringify(payload)
         }).then(r => r.json());
         if (res.ok) {
+          state.rules = Object.assign({}, state.rules || {}, payload);
           showToast('🎉 分流决策规则已保存并实时编译生效！', 'success');
         } else {
           showToast(res.error || '保存失败', 'error');
