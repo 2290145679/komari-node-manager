@@ -22,6 +22,8 @@ import shutil
 import html
 import gzip
 import hashlib
+import ipaddress
+import stat
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlparse, parse_qs
@@ -144,7 +146,86 @@ def invalidate_stats_cache():
 _traffic_lock = threading.Lock()
 _token_fail_tracker = {}
 _fail_tracker_lock = threading.Lock()
+_user_login_fails = {}
+_user_login_lock = threading.Lock()
 _market_cache = {"ts": 0, "data": []}
+
+_PWD_PREFIX = "pbkdf2_sha256$"
+_PWD_ITERS = 120000
+
+def hash_user_password(plain_pwd):
+    """Hash a user portal password with random salt and PBKDF2-HMAC-SHA256."""
+    pwd_str = str(plain_pwd or "")
+    if not pwd_str:
+        return ""
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", pwd_str.encode("utf-8"), salt.encode("ascii"), _PWD_ITERS).hex()
+    return f"{_PWD_PREFIX}{_PWD_ITERS}${salt}${digest}"
+
+def verify_user_password(plain_pwd, stored):
+    """Verify password against PBKDF2 hash or legacy plaintext. Returns (matched, needs_rehash)."""
+    pwd_str = str(plain_pwd or "")
+    stored_str = str(stored or "")
+    if not pwd_str or not stored_str:
+        return False, False
+    if stored_str.startswith(_PWD_PREFIX):
+        try:
+            _, iters_s, salt, hex_digest = stored_str.split("$", 3)
+            calc = hashlib.pbkdf2_hmac(
+                "sha256", pwd_str.encode("utf-8"), salt.encode("ascii"), int(iters_s)
+            ).hex()
+            return secrets.compare_digest(calc, hex_digest), False
+        except Exception:
+            return False, False
+    return secrets.compare_digest(pwd_str, stored_str), True
+
+def _safe_join_under(base_dir, rel_path):
+    """Resolve rel_path safely inside base_dir, returning None on traversal or invalid path."""
+    if not rel_path or "\x00" in rel_path:
+        return None
+    norm_rel = rel_path.replace("\\", "/").lstrip("/")
+    if not norm_rel:
+        return None
+    base_real = os.path.realpath(base_dir)
+    dest_real = os.path.realpath(os.path.join(base_real, norm_rel))
+    try:
+        if os.path.commonpath([base_real, dest_real]) != base_real or dest_real == base_real:
+            return None
+    except ValueError:
+        return None
+    return dest_real
+
+def _validate_ip_literal(ip_str, version=None):
+    """Validate an IPv4/IPv6 string and reject loopback, unspecified, link-local, or multicast."""
+    s = str(ip_str or "").strip()
+    if not s:
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(s)
+    except ValueError:
+        return False
+    if version is not None and ip_obj.version != version:
+        return False
+    if ip_obj.is_loopback or ip_obj.is_unspecified or ip_obj.is_link_local or ip_obj.is_multicast:
+        return False
+    return True
+
+def _validate_req_host(raw_host, fallback="jgw2.yohoo.xyz"):
+    """Validate HTTP Host header for safe inclusion inside generated URLs/scripts."""
+    cand = str(raw_host or "").strip()
+    if not cand:
+        return fallback
+    if cand.startswith("[") and "]" in cand:
+        bracket_ip = cand[1:cand.index("]")]
+        try:
+            ipaddress.IPv6Address(bracket_ip)
+            return f"[{bracket_ip}]"
+        except ValueError:
+            return fallback
+    host_only = cand.split(":")[0].strip()
+    if host_only and len(host_only) <= 253 and re.match(r"^[a-zA-Z0-9.-]+$", host_only) and not host_only.startswith(".") and ".." not in host_only:
+        return host_only
+    return fallback
 
 def format_bytes(b):
     if not b or b <= 0:
@@ -163,8 +244,10 @@ def parse_iso_or_ts(val):
     if isinstance(val, (int, float)):
         return int(val)
     val_str = str(val).strip()
+    # Clamp nanosecond (>6 digits) fractions so datetime.fromisoformat parses Go timestamps reliably
+    norm_str = re.sub(r"\.(\d{6})\d*", r".\1", val_str)
     try:
-        dt = datetime.fromisoformat(val_str)
+        dt = datetime.fromisoformat(norm_str)
         if dt.tzinfo is None:
             # Naive timestamps from SQLite CURRENT_TIMESTAMP are UTC
             dt = dt.replace(tzinfo=timezone.utc)
