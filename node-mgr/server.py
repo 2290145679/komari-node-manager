@@ -1621,6 +1621,8 @@ rules:
             server_uuid = server_obj.get("uuid") if server_obj else None
             if server_uuid:
                 record_server_node_traffic(server_uuid, server_traffic_delta, node_traffic_data)
+            if (traffic_data and isinstance(traffic_data, dict)) or (server_traffic_delta and server_traffic_delta > 0):
+                invalidate_stats_cache()
 
             self._send_json({"ok": True})
             return
