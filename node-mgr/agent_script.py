@@ -471,7 +471,7 @@ if [ -n "$DOWNLOADER" ]; then
   fi
 fi
 if [ -n "$AGENT_SCRIPT" ]; then
-  echo "$AGENT_SCRIPT" | bash -s -- "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}"
+  echo "$AGENT_SCRIPT" | bash -s -- "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}" || true
 else
   $DOWNLOADER "${RAW_AGENT_URL}" | bash -s -- "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}" || true
 fi
@@ -807,7 +807,11 @@ if deltas or node_deltas or tot_d > 0:
         post_req = urllib.request.Request(
             f"{master_url}/api/node-mgr/agent/report-traffic",
             data=post_data,
-            headers={"Content-Type": "application/json", "X-Agent-Token": token}
+            headers={
+                "Content-Type": "application/json",
+                "X-Agent-Token": token,
+                "User-Agent": "komari-node-sync/1.0",
+            }
         )
         ctx = ssl._create_unverified_context()
         urllib.request.urlopen(post_req, timeout=5, context=ctx)
@@ -928,14 +932,16 @@ if deltas or node_deltas or tot_d > 0:
         *) REALM_BIN="realm-x86_64"; REALM_ARCH="x86_64-unknown-linux-musl" ;;
       esac
 
-      if [ ! -x /usr/local/bin/realm ]; then
+      if [ ! -x /usr/local/bin/realm ] || ! /usr/local/bin/realm --version >/dev/null 2>&1; then
         mkdir -p /etc/realm /usr/local/bin
+        rm -f /usr/local/bin/realm
         # 1. Download pre-compiled binary from Master VPS mirror first
         curl -fsSL -k -m 15 "$MASTER_URL/api/node-mgr/dl/$REALM_BIN" -o /usr/local/bin/realm 2>/dev/null || \
         wget -qO /usr/local/bin/realm --no-check-certificate -T 15 "$MASTER_URL/api/node-mgr/dl/$REALM_BIN" 2>/dev/null || true
 
-        # 2. Fallback to GitHub release if mirror download is missing/too small
-        if [ ! -s /usr/local/bin/realm ] || [ $(wc -c < /usr/local/bin/realm 2>/dev/null || echo 0) -lt 100000 ]; then
+        # 2. Fallback to GitHub release if mirror download is missing/too small/invalid
+        if [ ! -s /usr/local/bin/realm ] || [ $(wc -c < /usr/local/bin/realm 2>/dev/null || echo 0) -lt 100000 ] || ! (chmod 755 /usr/local/bin/realm && /usr/local/bin/realm --version >/dev/null 2>&1); then
+          rm -f /usr/local/bin/realm
           curl -fsSL -k -m 20 "https://ghfast.top/https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" -o /tmp/realm.tar.gz 2>/dev/null || \
           curl -fsSL -k -m 20 "https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" -o /tmp/realm.tar.gz 2>/dev/null || \
           wget -qO /tmp/realm.tar.gz --no-check-certificate -T 20 "https://ghfast.top/https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" 2>/dev/null || \
@@ -1171,8 +1177,9 @@ EOF
       fi
     done
     if [ -s /tmp/realm.tar.gz ]; then
-      tar -xzf /tmp/realm.tar.gz -C /usr/local/bin/ realm 2>/dev/null || cp /tmp/realm.tar.gz /usr/local/bin/realm
-      chmod +x /usr/local/bin/realm
+      if tar -xzf /tmp/realm.tar.gz -C /usr/local/bin/ realm 2>/dev/null; then
+        chmod +x /usr/local/bin/realm
+      fi
       rm -f /tmp/realm.tar.gz
     fi
 
