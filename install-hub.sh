@@ -240,7 +240,9 @@ else
     curl -fsSL "${REPO_BASE}/user-portal/assets/qrcode.min.js" -o "${INSTALL_DIR}/user-portal/assets/qrcode.min.js"
 
     # 下载后端服务与数据库模板
-    curl -fsSL "${REPO_BASE}/node-mgr/server.py" -o "${INSTALL_DIR}/node-mgr/server.py"
+    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py server.py; do
+        curl -fsSL "${REPO_BASE}/node-mgr/${mod_f}" -o "${INSTALL_DIR}/node-mgr/${mod_f}"
+    done
     curl -fsSL "${REPO_BASE}/node-mgr/schema.sql" -o "${INSTALL_DIR}/node-mgr/schema.sql"
 
     # 下载配置模板

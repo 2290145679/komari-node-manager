@@ -526,11 +526,15 @@ update_system() {
     curl -fsSL "${REPO_RAW_BASE}/web-patch/assets/komari-singbox-helper.js" -o "${WEB_PATCH_DIR}/assets/komari-singbox-helper.js"
 
     echo -e "${CYAN}[INFO] 3/4 正在更新节点管理面板资源与后端核心...${PLAIN}"
+    mkdir -p "${KOMARI_DIR}/admin-spa" "${DATA_DIR}/plugin/node-manager/panel"
+    curl -fsSL "${REPO_RAW_BASE}/admin-spa/index.html" -o "${KOMARI_DIR}/admin-spa/index.html" 2>/dev/null || true
     curl -fsSL "${REPO_RAW_BASE}/plugin/node-manager/panel/index.html" -o "${DATA_DIR}/plugin/node-manager/panel/index.html" 2>/dev/null || true
     
     local cur_domain
     cur_domain=$(get_current_domain)
-    curl -fsSL "${REPO_RAW_BASE}/node-mgr/server.py" -o "${NODE_MGR_DIR}/server.py"
+    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py server.py; do
+        curl -fsSL "${REPO_RAW_BASE}/node-mgr/${mod_f}" -o "${NODE_MGR_DIR}/${mod_f}"
+    done
     sed -i -E "s|^\s*DOMAIN\s*=.*|DOMAIN = \"${cur_domain}\"|g" "${NODE_MGR_DIR}/server.py"
     chmod +x "${NODE_MGR_DIR}/server.py"
 
