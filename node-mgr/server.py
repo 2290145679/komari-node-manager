@@ -357,7 +357,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
                     content_bytes = f.read()
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
-                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Cache-Control", "public, max-age=2592000, immutable")
                 self.end_headers()
                 self.wfile.write(content_bytes)
                 return
