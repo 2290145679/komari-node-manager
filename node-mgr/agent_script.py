@@ -553,7 +553,7 @@ while true; do
   if curl -s -m 2 http://127.0.0.1:9090/connections >/dev/null 2>&1; then
     if command -v python3 >/dev/null 2>&1; then
       python3 -c '
-import urllib.request, json, sys, os, re, time
+import urllib.request, json, sys, os, re, time, ssl
 
 STATE_FILE = "/tmp/sb_traffic_state.json"
 try:
@@ -746,11 +746,13 @@ closed = [cid for cid in tracked if cid not in current_ids]
 for cid in closed:
     del tracked[cid]
 
+has_prev_global = "global_total" in state
 last_global = int(state.get("global_total") or 0)
+g_delta = 0
 if global_total < last_global:
     tracked.clear()
     last_global = global_total
-elif last_global > 0 and global_total >= last_global:
+elif has_prev_global and global_total >= last_global:
     g_delta = global_total - last_global
     if g_delta > sum_active_deltas:
         unacc = g_delta - sum_active_deltas
@@ -765,8 +767,9 @@ elif last_global > 0 and global_total >= last_global:
             target = str(last_sub) if last_sub else None
             if not target and recent_subs:
                 target = max(recent_subs.keys(), key=lambda k: recent_subs[k])
-            if target:
-                deltas[target] = deltas.get(target, 0) + unacc
+            if not target:
+                target = "1"
+            deltas[target] = deltas.get(target, 0) + unacc
 
         if len(node_deltas) == 1:
             nid = next(iter(node_deltas.keys()))
@@ -790,11 +793,11 @@ try:
     with open(STATE_FILE, "w") as f: json.dump(state, f)
 except Exception: pass
 
-if deltas or node_deltas:
+tot_d = max(g_delta, sum(deltas.values()), sum(node_deltas.values()))
+if deltas or node_deltas or tot_d > 0:
     try:
         master_url = sys.argv[1]
         token = sys.argv[2]
-        tot_d = sum(deltas.values()) if deltas else sum(node_deltas.values())
         post_data = json.dumps({
             "token": token,
             "traffic": deltas,
@@ -806,7 +809,8 @@ if deltas or node_deltas:
             data=post_data,
             headers={"Content-Type": "application/json", "X-Agent-Token": token}
         )
-        urllib.request.urlopen(post_req, timeout=5)
+        ctx = ssl._create_unverified_context()
+        urllib.request.urlopen(post_req, timeout=5, context=ctx)
     except Exception: pass
 ' "$MASTER_URL" "$TOKEN" >/dev/null 2>&1 || true
     fi

@@ -268,13 +268,15 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertEqual(st_rep, 200)
         self.assertTrue(json.loads(rep_raw.decode("utf-8"))["ok"])
 
-        # 5. Generated sync script passes X-Agent-Token and If-None-Match instead of URL ?token=
+        # 5. Generated sync script passes X-Agent-Token, If-None-Match, SSL context, and short-lived global delta fallback
         sync_script = self.srv_mod.build_node_sync_script("https://test.example.com", "agent-tok-1")
         import subprocess
         bash_chk = subprocess.run(["bash", "-n"], input=sync_script, text=True, capture_output=True)
         self.assertEqual(bash_chk.returncode, 0, f"Generated sync script bash -n failed: {bash_chk.stderr}")
         self.assertIn("X-Agent-Token", sync_script)
         self.assertIn("If-None-Match", sync_script)
+        self.assertIn("has_prev_global", sync_script)
+        self.assertIn("ssl._create_unverified_context", sync_script)
         self.assertNotIn("agent/config?token=", sync_script)
         self.assertNotIn("agent/realm-config?token=", sync_script)
         self.assertNotIn("agent/sync-script?token=", sync_script)
@@ -350,6 +352,19 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertEqual(st_s, 200)
         srv_map = {s["uuid"]: s for s in json.loads(srv_raw.decode("utf-8"))["servers"]}
         self.assertEqual(srv_map["srv-uuid-1"]["node_traffic_total"], expected_total)
+
+        # Agent report-traffic delta (even with empty node_traffic) updates server/nodes & invalidates cache immediately
+        st_rt, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={"server_traffic": 2000000, "node_traffic": {}, "traffic": {"1": 2000000}},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+        self.assertEqual(st_rt, 200)
+        st_s2, _, srv_raw2 = self._request("GET", "/api/node-mgr/servers")
+        self.assertEqual(st_s2, 200)
+        srv_map2 = {s["uuid"]: s for s in json.loads(srv_raw2.decode("utf-8"))["servers"]}
+        self.assertEqual(srv_map2["srv-uuid-1"]["node_traffic_total"], expected_total + 2000000)
 
         # Negative traffic must return 400
         st_bad, _, _ = self._request(
