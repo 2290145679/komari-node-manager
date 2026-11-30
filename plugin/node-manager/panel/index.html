@@ -2,57 +2,62 @@
 <html lang="zh-CN" class="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Komari Admin - 全能管理中心</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
   
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Local Assets with CDN Fallbacks -->
+  <script src="/user/assets/tailwind.js" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          screens: {
-            '3xl': '1920px',
-            '4xl': '2560px'
-          },
-          colors: {
-            macaron: {
-              purple: '#EDE9FE',
-              'purple-dark': '#7C3AED',
-              mint: '#D1FAE5',
-              'mint-dark': '#059669',
-              peach: '#FEF3C7',
-              'peach-dark': '#D97706',
-              blue: '#DBEAFE',
-              'blue-dark': '#2563EB',
-              pink: '#FCE7F3',
-              'pink-dark': '#DB2777',
-              rose: '#FFE4E6',
-              'rose-dark': '#E11D48',
-              lavender: '#F5F3FF',
-              slate: '#F8FAFC'
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            screens: {
+              '3xl': '1920px',
+              '4xl': '2560px'
+            },
+            colors: {
+              zinc: {
+                850: '#202024'
+              },
+              macaron: {
+                purple: '#EDE9FE',
+                'purple-dark': '#7C3AED',
+                mint: '#D1FAE5',
+                'mint-dark': '#059669',
+                peach: '#FEF3C7',
+                'peach-dark': '#D97706',
+                blue: '#DBEAFE',
+                'blue-dark': '#2563EB',
+                pink: '#FCE7F3',
+                'pink-dark': '#DB2777',
+                rose: '#FFE4E6',
+                'rose-dark': '#E11D48',
+                lavender: '#F5F3FF',
+                slate: '#F8FAFC'
+              }
+            },
+            fontFamily: {
+              sans: ['-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'Roboto', 'sans-serif'],
+              mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+            },
+            boxShadow: {
+              'bento': '0 2px 14px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02)',
+              'bento-hover': '0 12px 28px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04)',
+              'dock': '0 10px 30px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -2px rgba(0, 0, 0, 0.04)'
             }
-          },
-          fontFamily: {
-            sans: ['-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'Roboto', 'sans-serif'],
-            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
-          },
-          boxShadow: {
-            'bento': '0 2px 14px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02)',
-            'bento-hover': '0 12px 28px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04)',
-            'dock': '0 10px 30px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -2px rgba(0, 0, 0, 0.04)'
           }
         }
-      }
+      };
     }
   </script>
 
-  <!-- Lucide Icons & Chart.js & QRCode -->
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <!-- Lucide Icons & Chart.js & QRCode (Local first, CDN fallback) -->
+  <script src="/user/assets/lucide.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/lucide@latest/dist/umd/lucide.js'"></script>
+  <script src="/user/assets/chart.umd.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'"></script>
+  <script src="/user/assets/qrcode-lib.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js'"></script>
 
   <style>
     /* Custom Scrollbar */
@@ -61,21 +66,61 @@
     ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.35); border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.6); }
 
+    /* Hide scrollbar cleanly where intended */
+    .no-scrollbar {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
     /* Bento Card Ambient Styles */
     .bento-card {
       background: rgba(255, 255, 255, 0.95);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(226, 232, 240, 0.9);
       border-radius: 1.25rem;
-      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .dark .bento-card {
       background: rgba(24, 24, 27, 0.9);
       border-color: rgba(63, 63, 70, 0.8);
     }
-    .bento-card:hover {
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
-      transform: translateY(-2px);
+    @media (hover: hover) and (pointer: fine) {
+      .bento-interactive:hover {
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
+        transform: translateY(-2px);
+      }
+    }
+
+    /* Safe Area helpers */
+    .safe-top-bar {
+      padding-top: env(safe-area-inset-top);
+      height: calc(3.5rem + env(safe-area-inset-top));
+    }
+    .safe-main-top {
+      padding-top: calc(4.25rem + env(safe-area-inset-top));
+    }
+    @media (min-width: 768px) {
+      .safe-main-top {
+        padding-top: 1.5rem;
+      }
+    }
+    .safe-dock {
+      bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+    .safe-sheet-pad {
+      padding-bottom: max(2rem, calc(env(safe-area-inset-bottom) + 1rem));
+    }
+
+    /* Skeleton shimmer */
+    @keyframes shimmerPulse {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 0.85; }
+    }
+    .skeleton-shimmer {
+      animation: shimmerPulse 1.5s ease-in-out infinite;
     }
 
     /* Bottom Sheet Animation */
@@ -106,7 +151,7 @@
     }
   </style>
 </head>
-<body class="bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-800 dark:text-slate-100 min-h-screen font-sans antialiased selection:bg-purple-500 selection:text-white pb-28 md:pb-8">
+<body class="bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-800 dark:text-slate-100 min-h-screen font-sans antialiased selection:bg-purple-500 selection:text-white pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8">
 
   <!-- Decoy inputs to trap aggressive browser credential autofill and protect search inputs -->
   <div style="opacity:0;position:absolute;top:0;left:0;height:0;width:0;z-index:-1;overflow:hidden;pointer-events:none;" aria-hidden="true" tabindex="-1">
@@ -259,25 +304,25 @@
   <!-- ============================================================== -->
   <!-- 3. MOBILE HEADER (< 768px)                                     -->
   <!-- ============================================================== -->
-  <header class="md:hidden fixed top-0 inset-x-0 h-14 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-zinc-800 z-30 flex items-center justify-between px-4">
-    <div class="flex items-center gap-2.5">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-sm shadow-md">🌸</div>
-      <div class="flex flex-col">
-        <span id="mobileTitle" class="font-black text-sm text-slate-800 dark:text-slate-100">探针总览</span>
-        <span class="text-[9px] text-slate-400">Komari Pro 管理中心</span>
+  <header class="md:hidden fixed top-0 inset-x-0 safe-top-bar bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-zinc-800 z-30 flex items-center justify-between px-4">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-sm shadow-md shrink-0">🌸</div>
+      <div class="flex flex-col min-w-0">
+        <span id="mobileTitle" class="font-black text-sm text-slate-800 dark:text-slate-100 truncate">探针总览</span>
+        <span class="text-[9px] text-slate-400 truncate">Komari Pro 管理中心</span>
       </div>
     </div>
     
-    <div class="flex items-center gap-1.5">
+    <div class="flex items-center gap-1 shrink-0">
       <a href="/" target="_blank" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="打开前台展示页">
         <i data-lucide="external-link" class="w-4 h-4"></i>
       </a>
-      <button onclick="toggleDarkMode()" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap">
+      <button onclick="toggleDarkMode()" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="切换明暗主题">
         <i data-lucide="sun" class="w-4 h-4 dark:hidden"></i>
         <i data-lucide="moon" class="w-4 h-4 hidden dark:block"></i>
       </button>
-      <button onclick="openMoreSheet()" class="p-2 rounded-xl text-purple-600 bg-purple-50 dark:bg-purple-950/40 transition btn-tap">
-        <i data-lucide="menu" class="w-4 h-4"></i>
+      <button onclick="manualHeaderRefresh(this)" class="p-2 rounded-xl text-purple-600 bg-purple-50 dark:bg-purple-950/40 transition btn-tap" title="刷新全网数据">
+        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
       </button>
     </div>
   </header>
@@ -285,7 +330,7 @@
   <!-- ============================================================== -->
   <!-- 4. MAIN CONTENT CONTAINER                                      -->
   <!-- ============================================================== -->
-  <main class="md:ml-64 pt-16 md:pt-6 px-3.5 sm:px-6 lg:px-8 2xl:px-10 pb-24 md:pb-12 min-h-screen">
+  <main class="md:ml-64 safe-main-top px-3.5 sm:px-6 lg:px-8 2xl:px-10 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12 min-h-screen">
 
     <!-- TAB 1: 🖥️ 探针总览 (PROBE OVERVIEW) -->
     <section id="tab-probe" class="tab-panel space-y-4 sm:space-y-6">
@@ -356,9 +401,23 @@
         </div>
       </div>
 
+      <!-- Probe Quick Filters -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div id="probeFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <!-- Rendered by JS -->
+        </div>
+        <div class="relative flex items-center w-full sm:w-56 shrink-0">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
+          <input type="search" id="probeSearchInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="renderServersGrid()" placeholder="搜索服务器名称 / IP / 分组..." class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:border-purple-400">
+          <button type="button" id="clearProbeSearchBtn" onclick="clearProbeSearch()" class="hidden absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold leading-none" title="清空搜索">✕</button>
+        </div>
+      </div>
+
       <!-- Servers Grid (Bento Boxes) -->
       <div id="serversGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 min-[2200px]:grid-cols-5 gap-4 sm:gap-5">
-        <!-- Rendered by JS -->
+        <div class="bento-card p-5 space-y-3 skeleton-shimmer"><div class="h-4 w-1/2 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-1/3 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full mt-4"></div><div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full"></div></div>
+        <div class="bento-card p-5 space-y-3 skeleton-shimmer hidden md:block"><div class="h-4 w-2/3 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-1/2 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full mt-4"></div><div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full"></div></div>
+        <div class="bento-card p-5 space-y-3 skeleton-shimmer hidden lg:block"><div class="h-4 w-1/2 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-2/5 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full mt-4"></div><div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full"></div></div>
       </div>
     </section>
 
@@ -436,26 +495,30 @@
       </div>
 
       <!-- Node List Table / Cards -->
-      <div class="bento-card p-4 sm:p-6">
-        <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+      <div class="bento-card p-3.5 sm:p-6 space-y-3.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <span>节点明细列表</span>
             <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-500 font-bold" id="nodesCountBadge">0 个</span>
           </h2>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" onclick="pingAllNodes()" id="pingAllNodesBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center gap-1.5">
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex items-center flex-1 sm:w-56">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
+              <input type="search" id="nodeSearchInput" name="node_filter_keyword_no_autofill" autocomplete="one-time-code" readonly onfocus="this.removeAttribute('readonly')" onblur="if(!this.value) this.setAttribute('readonly', 'readonly')" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="renderNodesList()" placeholder="搜索节点名称 / IP / 协议..." class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none focus:border-purple-400">
+              <button type="button" id="clearNodeSearchBtn" onclick="clearNodeSearch()" class="hidden absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold leading-none" title="清空搜索">✕</button>
+            </div>
+            <button type="button" onclick="pingAllNodes()" id="pingAllNodesBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0">
               <i data-lucide="zap" class="w-3.5 h-3.5"></i>
               <span>并发测速全部</span>
             </button>
-            <div class="relative flex items-center">
-              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
-              <input type="search" id="nodeSearchInput" name="node_filter_keyword_no_autofill" autocomplete="one-time-code" readonly onfocus="this.removeAttribute('readonly')" onblur="if(!this.value) this.setAttribute('readonly', 'readonly')" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="renderNodesList()" placeholder="搜索节点名称 / IP / 协议..." class="pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
-              <button type="button" id="clearNodeSearchBtn" onclick="clearNodeSearch()" class="hidden absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold leading-none" title="清空搜索">✕</button>
-            </div>
           </div>
         </div>
-        <div id="nodesListContainer" class="grid grid-cols-1 xl:grid-cols-2 min-[2200px]:grid-cols-3 gap-3.5">
+        <div id="nodeFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           <!-- Rendered by JS -->
+        </div>
+        <div id="nodesListContainer" class="grid grid-cols-1 xl:grid-cols-2 min-[2200px]:grid-cols-3 gap-3.5">
+          <div class="bento-card p-4 space-y-3 skeleton-shimmer"><div class="h-4 w-1/3 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-3/4 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-7 w-full bg-slate-100 dark:bg-zinc-800 rounded-xl"></div></div>
+          <div class="bento-card p-4 space-y-3 skeleton-shimmer hidden xl:block"><div class="h-4 w-1/3 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-2/3 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-7 w-full bg-slate-100 dark:bg-zinc-800 rounded-xl"></div></div>
         </div>
       </div>
     </section>
@@ -936,6 +999,23 @@
             </button>
           </div>
         </div>
+
+        <!-- Traffic Distribution Chart (Chart.js) -->
+        <div id="trafficChartCard" class="p-3 sm:p-4 rounded-2xl bg-slate-50/80 dark:bg-zinc-800/40 border border-slate-200/70 dark:border-zinc-800">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <span>📊 流量分布可视化</span>
+              <span id="trafficChartHint" class="text-[10px] font-normal text-slate-400"></span>
+            </span>
+            <button type="button" id="btnToggleTrafficChart" onclick="toggleTrafficChart()" class="text-[11px] font-semibold text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 px-2 py-0.5 rounded-lg hover:bg-white dark:hover:bg-zinc-800 transition btn-tap">
+              收起图表
+            </button>
+          </div>
+          <div id="trafficChartWrap" class="relative h-48 sm:h-56 w-full">
+            <canvas id="trafficChartCanvas"></canvas>
+          </div>
+        </div>
+
         <div id="trafficRankList" class="space-y-3">
           <!-- Rendered by JS -->
         </div>
@@ -1277,7 +1357,7 @@
   <!-- ============================================================== -->
   <!-- 5. MOBILE FLOATING BOTTOM DOCK (< 768px)                       -->
   <!-- ============================================================== -->
-  <nav class="md:hidden fixed bottom-3 inset-x-3 max-w-md mx-auto h-16 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl rounded-2xl shadow-dock border border-slate-200/90 dark:border-zinc-800 flex items-center justify-around px-2 z-40 select-none">
+  <nav class="md:hidden fixed safe-dock inset-x-3 max-w-md mx-auto h-16 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl rounded-2xl shadow-dock border border-slate-200/90 dark:border-zinc-800 flex items-center justify-around px-2 z-40 select-none">
     <button onclick="switchTab('probe')" data-mobile-tab="probe" class="mobile-dock-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
       <i data-lucide="activity" class="w-5 h-5"></i>
       <span class="text-[10px] font-semibold mt-1">探针</span>
@@ -1294,7 +1374,7 @@
       <i data-lucide="users" class="w-5 h-5"></i>
       <span class="text-[10px] font-semibold mt-1">订阅</span>
     </button>
-    <button onclick="openMoreSheet()" class="flex-1 flex flex-col items-center justify-center py-1 text-purple-600 transition btn-tap">
+    <button id="mobileMoreBtn" onclick="openMoreSheet()" class="flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
       <i data-lucide="grid" class="w-5 h-5"></i>
       <span class="text-[10px] font-semibold mt-1">更多</span>
     </button>
@@ -2583,7 +2663,7 @@
 
   <!-- Modal F: 移动端“更多”菜单抽屉 -->
   <div id="sheetMore" class="fixed inset-0 z-50 flex items-end justify-center p-0 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
-    <div class="sheet-panel w-full bg-white dark:bg-zinc-900 rounded-t-3xl p-5 shadow-2xl border-t border-slate-200 dark:border-zinc-800 pb-10 transition-transform duration-200">
+    <div class="sheet-panel w-full bg-white dark:bg-zinc-900 rounded-t-3xl p-5 shadow-2xl border-t border-slate-200 dark:border-zinc-800 safe-sheet-pad transition-transform duration-200">
       <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing touch-none" onclick="closeModal('sheetMore')" title="点击或下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded-full pointer-events-none transition"></div></div>
       
       <div class="flex items-center justify-between mb-3 px-1">
@@ -2694,6 +2774,10 @@
       marketThemes: [],
       selectedThemeFile: null,
       activeTab: 'probe',
+      probeFilter: 'all',
+      nodeFilter: 'all',
+      trafficChartCollapsed: localStorage.getItem('km_traffic_chart_collapsed') === '1',
+      trafficChartInstance: null,
       ws: null,
       pollTimer: null
     };
@@ -2702,9 +2786,12 @@
     document.addEventListener('DOMContentLoaded', async () => {
       initTheme();
       initLucide();
+      if (state.trafficChartCollapsed) applyTrafficChartVisibility();
       const hash = window.location.hash.replace('#', '');
       if (['probe', 'nodes', 'ping', 'users', 'theme', 'rules', 'traffic', 'alerts', 'settings'].includes(hash)) {
         switchTab(hash);
+      } else {
+        switchTab('probe');
       }
       await checkAuthAndLoad();
       startRealtimePolling();
@@ -2728,7 +2815,19 @@
     function toggleDarkMode() {
       const isDark = document.documentElement.classList.toggle('dark');
       localStorage.setItem('km_theme', isDark ? 'dark' : 'light');
+      if (state.activeTab === 'traffic') renderTrafficChart();
       initLucide();
+    }
+
+    async function manualHeaderRefresh(btn) {
+      const icon = btn ? btn.querySelector('svg, i') : null;
+      if (icon) icon.classList.add('animate-spin');
+      try {
+        await refreshData();
+        showToast('数据已刷新', 'success');
+      } finally {
+        if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 400);
+      }
     }
 
     // Tab Switching
@@ -2748,12 +2847,19 @@
         btn.classList.toggle('dark:text-purple-300', isCur);
       });
 
-      // Update Mobile Dock styles
+      // Update Mobile Dock styles (highlight "More" when on secondary modules)
+      const primaryTabs = ['probe', 'nodes', 'ping', 'users'];
       document.querySelectorAll('.mobile-dock-btn').forEach(btn => {
         const isCur = btn.getAttribute('data-mobile-tab') === tabId;
         btn.classList.toggle('text-purple-600', isCur);
         btn.classList.toggle('text-slate-400', !isCur);
       });
+      const moreBtn = document.getElementById('mobileMoreBtn');
+      if (moreBtn) {
+        const inMore = !primaryTabs.includes(tabId);
+        moreBtn.classList.toggle('text-purple-600', inMore);
+        moreBtn.classList.toggle('text-slate-400', !inMore);
+      }
 
       // Update mobile header title
       const titleMap = {
@@ -2786,6 +2892,10 @@
         }
       }
 
+      if (tabId === 'traffic') {
+        setTimeout(() => renderTrafficChart(), 40);
+      }
+
       window.scrollTo({ top: 0, behavior: 'smooth' });
       initLucide();
     }
@@ -2810,11 +2920,16 @@
       }, 3500);
     }
 
-    // Modal Control
+    // Modal Control (with background scroll lock)
+    function syncBodyScrollLock() {
+      const anyOpen = document.querySelector('.sheet-backdrop:not(.hidden)');
+      document.body.style.overflow = anyOpen ? 'hidden' : '';
+    }
     function openModal(id) {
       const el = document.getElementById(id);
       if (el) {
         el.classList.remove('hidden');
+        syncBodyScrollLock();
         initLucide();
       }
     }
@@ -2825,6 +2940,7 @@
         const panel = el.querySelector('.sheet-panel');
         if (panel) panel.style.transform = '';
       }
+      syncBodyScrollLock();
       if (id === 'modalCreateNode' || id === 'modalEditNode') {
         const searchEl = document.getElementById('nodeSearchInput');
         if (searchEl && (searchEl.value.toLowerCase() === 'admin' || searchEl.value.toLowerCase() === 'root')) {
@@ -3158,11 +3274,53 @@
       renderTrafficRanks();
     }
 
+    function setProbeFilter(filter) {
+      state.probeFilter = filter || 'all';
+      renderServersGrid();
+    }
+
+    function clearProbeSearch() {
+      const el = document.getElementById('probeSearchInput');
+      if (el) el.value = '';
+      renderServersGrid();
+    }
+
+    function renderProbeFilterBar(servers) {
+      const bar = document.getElementById('probeFilterBar');
+      if (!bar) return;
+      const onlineCount = servers.filter(s => s.server_online || s.probe_online).length;
+      const offlineCount = servers.length - onlineCount;
+      const landingCount = servers.filter(s => s.is_landing).length;
+      const groups = [...new Set(servers.map(s => (s.group || '').trim()).filter(Boolean))];
+      const pills = [
+        { key: 'all', label: `全部 (${servers.length})` },
+        { key: 'online', label: `在线 (${onlineCount})` },
+        ...(offlineCount > 0 ? [{ key: 'offline', label: `离线 (${offlineCount})` }] : []),
+        ...(landingCount > 0 ? [{ key: 'landing', label: `落地机 (${landingCount})` }] : []),
+        ...groups.map(g => ({ key: `group:${g}`, label: g }))
+      ];
+      bar.innerHTML = pills.map(p => {
+        const active = state.probeFilter === p.key;
+        const cls = active
+          ? 'bg-purple-600 text-white shadow-sm'
+          : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-zinc-700 hover:border-purple-300';
+        return `<button type="button" data-probe-filter="${escapeHtml(p.key)}" onclick="setProbeFilter(this.getAttribute('data-probe-filter'))" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap shrink-0 btn-tap ${cls}">${escapeHtml(p.label)}</button>`;
+      }).join('');
+    }
+
     function renderServersGrid() {
       const container = document.getElementById('serversGrid');
       if (!container) return;
 
-      if (!state.servers || state.servers.length === 0) {
+      const servers = state.servers || [];
+      renderProbeFilterBar(servers);
+
+      const searchEl = document.getElementById('probeSearchInput');
+      const q = (searchEl?.value || '').trim().toLowerCase();
+      const clearBtn = document.getElementById('clearProbeSearchBtn');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !q);
+
+      if (servers.length === 0) {
         container.innerHTML = `
           <div class="col-span-full bento-card p-12 text-center space-y-3">
             <div class="text-4xl">🖥️</div>
@@ -3173,7 +3331,26 @@
         return;
       }
 
-      container.innerHTML = state.servers.map(s => {
+      const pf = state.probeFilter || 'all';
+      const filtered = servers.filter(s => {
+        const isOnline = !!(s.server_online || s.probe_online);
+        if (pf === 'online' && !isOnline) return false;
+        if (pf === 'offline' && isOnline) return false;
+        if (pf === 'landing' && !s.is_landing) return false;
+        if (pf.startsWith('group:') && (s.group || '').trim() !== pf.slice(6)) return false;
+        if (q) {
+          const hay = `${s.name || ''} ${s.ipv4 || ''} ${s.ipv6 || ''} ${s.group || ''} ${s.os || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-span-full bento-card p-8 text-center text-xs text-slate-400">暂无符合当前筛选条件的服务器</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(s => {
         const isOnline = !!(s.server_online || s.probe_online);
         const cardOfflineClass = !isOnline 
           ? 'border-2 !border-rose-500/90 dark:!border-rose-500/90 shadow-[0_0_22px_rgba(244,63,94,0.22)] dark:shadow-[0_0_28px_rgba(244,63,94,0.3)] bg-gradient-to-br from-rose-50/40 via-white to-rose-50/20 dark:from-rose-950/25 dark:via-zinc-900 dark:to-rose-950/15 ring-2 ring-rose-500/20' 
@@ -3284,7 +3461,7 @@
         }
 
         return `
-          <div class="bento-card p-4 sm:p-5 flex flex-col justify-between space-y-3.5 relative overflow-hidden transition-all duration-300 ${cardOfflineClass}">
+          <div class="bento-card bento-interactive p-4 sm:p-5 flex flex-col justify-between space-y-3.5 relative overflow-hidden transition-all duration-300 ${cardOfflineClass}">
             ${topDangerBar}
             <div>
               <div class="flex items-start justify-between gap-2">
@@ -3433,9 +3610,49 @@
       document.getElementById('statSingboxOnline').textContent = `${onlineCount} / ${state.servers.length}台`;
     }
 
+    function setNodeFilter(filter) {
+      state.nodeFilter = filter || 'all';
+      renderNodesList();
+    }
+
+    function renderNodeFilterBar(nodes) {
+      const bar = document.getElementById('nodeFilterBar');
+      if (!bar) return;
+      const isNodeOnline = n => Boolean(n.is_external || (
+        n.server_online &&
+        n.singbox_online &&
+        n.node_status !== 'core_offline' &&
+        n.node_status !== 'offline' &&
+        n.node_status !== 'relay_offline' &&
+        n.node_status !== 'failover'
+      ));
+      const directCnt = nodes.filter(n => !n.is_relay && !n.is_external && !n.is_landing && !(n.name && n.name.includes('[落地]'))).length;
+      const relayCnt = nodes.filter(n => n.is_relay).length;
+      const landingCnt = nodes.filter(n => !n.is_relay && !n.is_external && (n.is_landing || (n.name && n.name.includes('[落地]')))).length;
+      const offlineCnt = nodes.filter(n => !isNodeOnline(n)).length;
+      const extCnt = nodes.filter(n => n.is_external).length;
+
+      const pills = [
+        { key: 'all', label: `全部 (${nodes.length})` },
+        { key: 'direct', label: `直连 (${directCnt})` },
+        ...(relayCnt > 0 ? [{ key: 'relay', label: `中转 (${relayCnt})` }] : []),
+        ...(landingCnt > 0 ? [{ key: 'landing', label: `落地底座 (${landingCnt})` }] : []),
+        ...(extCnt > 0 ? [{ key: 'external', label: `外部 (${extCnt})` }] : []),
+        ...(offlineCnt > 0 ? [{ key: 'offline', label: `异常/离线 (${offlineCnt})` }] : [])
+      ];
+      bar.innerHTML = pills.map(p => {
+        const active = state.nodeFilter === p.key;
+        const cls = active
+          ? 'bg-purple-600 text-white shadow-sm'
+          : 'bg-slate-50 dark:bg-zinc-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-zinc-700 hover:border-purple-300';
+        return `<button type="button" data-node-filter="${escapeHtml(p.key)}" onclick="setNodeFilter(this.getAttribute('data-node-filter'))" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap shrink-0 btn-tap ${cls}">${escapeHtml(p.label)}</button>`;
+      }).join('');
+    }
+
     function renderNodesList() {
       const container = document.getElementById('nodesListContainer');
       if (!container) return;
+      renderNodeFilterBar(state.nodes || []);
       const searchInputEl = document.getElementById('nodeSearchInput');
       if (searchInputEl && !searchInputEl.__has_anti_autofill) {
         searchInputEl.__has_anti_autofill = true;
@@ -3459,10 +3676,25 @@
       const clearBtn = document.getElementById('clearNodeSearchBtn');
       if (clearBtn) clearBtn.classList.toggle('hidden', !q);
 
+      const nf = state.nodeFilter || 'all';
       const filtered = state.nodes.filter(n => {
+        const isOnline = Boolean(n.is_external || (
+          n.server_online &&
+          n.singbox_online &&
+          n.node_status !== 'core_offline' &&
+          n.node_status !== 'offline' &&
+          n.node_status !== 'relay_offline' &&
+          n.node_status !== 'failover'
+        ));
+        if (nf === 'direct' && (n.is_relay || n.is_external || n.is_landing || (n.name && n.name.includes('[落地]')))) return false;
+        if (nf === 'relay' && !n.is_relay) return false;
+        if (nf === 'landing' && (n.is_relay || n.is_external || (!n.is_landing && !(n.name && n.name.includes('[落地]'))))) return false;
+        if (nf === 'external' && !n.is_external) return false;
+        if (nf === 'offline' && isOnline) return false;
         if (!q) return true;
         return (n.name && n.name.toLowerCase().includes(q)) ||
                (n.server_ip && n.server_ip.toLowerCase().includes(q)) ||
+               (n.server_name && n.server_name.toLowerCase().includes(q)) ||
                (n.relay_server_ip && n.relay_server_ip.toLowerCase().includes(q)) ||
                (n.relay_server_name && n.relay_server_name.toLowerCase().includes(q)) ||
                (n.protocol && n.protocol.toLowerCase().includes(q));
@@ -3594,7 +3826,7 @@
         `;
 
         return `
-          <div class="bento-card p-4 sm:p-5 flex flex-col justify-between space-y-3 relative overflow-hidden transition-all duration-200 border-slate-100 dark:border-zinc-800/80 hover:border-purple-200 dark:hover:border-purple-900/40 ${cardOfflineBorder}">
+          <div class="bento-card bento-interactive p-3.5 sm:p-5 flex flex-col justify-between space-y-3 relative overflow-hidden transition-all duration-200 border-slate-100 dark:border-zinc-800/80 hover:border-purple-200 dark:hover:border-purple-900/40 ${cardOfflineBorder}">
             <!-- Row 1: Header (Protocol, Name, Latency, Status) -->
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
@@ -3625,9 +3857,9 @@
             ${routeInfoHtml}
             ${offlineBanner}
 
-            <!-- Row 3: 底部操作栏 (紧凑单行排布，不折行不凌乱) -->
-            <div class="pt-2.5 border-t border-slate-100 dark:border-zinc-800/70 flex items-center justify-between gap-1.5">
-              <div class="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-x-auto no-scrollbar py-0.5">
+            <!-- Row 3: 底部操作栏 (手机端自然换行不裁切，桌面端单行紧凑) -->
+            <div class="pt-2.5 border-t border-slate-100 dark:border-zinc-800/70 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap py-0.5">
                 <!-- 测速 -->
                 <button onclick="pingSingleNode(${n.id})" id="ping-btn-${n.id}" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="实时测速">
                   <i data-lucide="zap" class="w-3.5 h-3.5"></i>
@@ -3772,20 +4004,20 @@
         const portalUrl = u.portal_url || `/user?token=${u.token}`;
 
         return `
-          <div class="bento-card p-4 sm:p-5 flex flex-col justify-between space-y-3.5 border-pink-100 dark:border-pink-900/30">
+          <div class="bento-card bento-interactive p-3.5 sm:p-5 flex flex-col justify-between space-y-3 border-pink-100 dark:border-pink-900/30">
             <div>
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <span class="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center font-bold text-sm">👤</span>
-                  <div>
-                    <h3 class="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                      <span>${escapeHtml(u.name)}</span>
-                      ${isDefault ? '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700">主订阅</span>' : ''}
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center font-bold text-sm shrink-0">👤</span>
+                  <div class="min-w-0">
+                    <h3 class="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-1.5 truncate">
+                      <span class="truncate">${escapeHtml(u.name)}</span>
+                      ${isDefault ? '<span class="text-[9px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 shrink-0">主订阅</span>' : ''}
                     </h3>
-                    <div class="text-[10px] text-slate-400">${u.remark || '无备注'}</div>
+                    <div class="text-[10px] text-slate-400 truncate">${u.remark || '无备注'}</div>
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1 shrink-0">
                   ${statusBadge}
                   <button onclick="toggleUserEnabled(${u.id}, ${u.enabled ? 'false' : 'true'})" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 btn-tap" title="${u.enabled ? '点击封禁' : '点击解封'}">
                     <i data-lucide="${u.enabled ? 'shield-check' : 'shield-alert'}" class="w-4 h-4"></i>
@@ -3794,10 +4026,10 @@
               </div>
 
               <!-- Traffic Progress Bento Box -->
-              <div class="mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 space-y-1.5">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-slate-500 font-medium">流量配额:</span>
-                  <span class="font-bold text-slate-700 dark:text-slate-200">
+              <div class="mt-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] gap-2">
+                  <span class="text-slate-500 font-medium shrink-0">流量配额</span>
+                  <span class="font-bold font-mono text-slate-700 dark:text-slate-200 truncate">
                     ${u.traffic_used_formatted} / ${u.traffic_limit_bytes > 0 ? u.traffic_limit_formatted : '无限制'}
                   </span>
                 </div>
@@ -3810,27 +4042,20 @@
                 </div>
               </div>
 
-              <!-- Account & Password Credentials Box -->
-              <div class="mt-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 text-[11px] space-y-1.5">
-                <div class="flex items-center justify-between">
-                  <span class="text-slate-400 font-medium">登录账号:</span>
-                  <span class="font-bold text-slate-700 dark:text-slate-200 font-mono select-all">${escapeHtml(u.username || u.name)}</span>
+              <!-- Compact Account & Portal Bar -->
+              <div class="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-bold text-slate-700 dark:text-slate-200 font-mono select-all truncate">${escapeHtml(u.username || u.name)}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap ${u.password_set ? 'bg-emerald-100/80 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-200/70 text-slate-500 dark:bg-zinc-700 dark:text-slate-400'}">${u.password_set ? '🔒 密码已设' : '免密订阅'}</span>
                 </div>
-                <div class="flex items-center justify-between">
-                  <span class="text-slate-400 font-medium">登录密码:</span>
-                  <span class="font-bold font-mono text-[11px] ${u.password_set ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${u.password_set ? '🔒 已加密保护 (编辑可重设)' : '未设置密码 (仅订阅链接)'}</span>
-                </div>
-                <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-zinc-800">
-                  <span class="text-slate-400 font-medium">用户门户:</span>
-                  <div class="flex items-center gap-1.5">
-                    <a href="${escapeHtml(portalUrl)}" target="_blank" class="px-2 py-0.5 rounded-lg bg-pink-100/70 text-pink-700 hover:bg-pink-100 dark:bg-pink-950/60 dark:text-pink-300 font-bold text-[10px] flex items-center gap-1">
-                      <span>直达门户</span>
-                      <i data-lucide="external-link" class="w-3 h-3"></i>
-                    </a>
-                    <button onclick="copyText('${escapeHtml(portalUrl)}', '用户专属门户免密直达链接已复制！')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5" title="复制门户直达链接">
-                      <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                    </button>
-                  </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <a href="${escapeHtml(portalUrl)}" target="_blank" class="px-2 py-0.5 rounded-lg bg-pink-100/70 text-pink-700 hover:bg-pink-100 dark:bg-pink-950/60 dark:text-pink-300 font-bold text-[10px] flex items-center gap-1 whitespace-nowrap">
+                    <span>直达门户</span>
+                    <i data-lucide="external-link" class="w-3 h-3"></i>
+                  </a>
+                  <button onclick="copyText('${escapeHtml(portalUrl)}', '用户专属门户免密直达链接已复制！')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5" title="复制门户直达链接">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  </button>
                 </div>
               </div>
             </div>
@@ -4351,6 +4576,150 @@
       }
       
       renderTrafficRanks();
+      renderTrafficChart();
+    }
+
+    function applyTrafficChartVisibility() {
+      const wrap = document.getElementById('trafficChartWrap');
+      const btn = document.getElementById('btnToggleTrafficChart');
+      if (wrap) wrap.classList.toggle('hidden', !!state.trafficChartCollapsed);
+      if (btn) btn.textContent = state.trafficChartCollapsed ? '展开图表' : '收起图表';
+    }
+
+    function toggleTrafficChart() {
+      state.trafficChartCollapsed = !state.trafficChartCollapsed;
+      localStorage.setItem('km_traffic_chart_collapsed', state.trafficChartCollapsed ? '1' : '0');
+      applyTrafficChartVisibility();
+      if (!state.trafficChartCollapsed) {
+        renderTrafficChart();
+      }
+    }
+
+    function renderTrafficChart() {
+      const card = document.getElementById('trafficChartCard');
+      const canvas = document.getElementById('trafficChartCanvas');
+      const hint = document.getElementById('trafficChartHint');
+      if (!card || !canvas || state.trafficChartCollapsed || state.activeTab !== 'traffic') return;
+      if (typeof Chart === 'undefined') {
+        card.classList.add('hidden');
+        return;
+      }
+
+      const tab = state.trafficTab || 'nic';
+      const servers = state.servers || [];
+      let items = [];
+      let chartType = 'doughnut';
+      let hintText = '';
+
+      if (tab === 'nic') {
+        hintText = 'Top 服务器网卡流量对比';
+        items = [...servers]
+          .map(s => ({ label: s.name || '服务器', bytes: s.traffic_total || 0 }))
+          .sort((a, b) => b.bytes - a.bytes)
+          .slice(0, 6);
+        chartType = 'bar';
+      } else if (tab === 'node') {
+        hintText = '各服务器代理流量占比';
+        items = [...servers]
+          .map(s => ({ label: s.name || '服务器', bytes: s.node_traffic_total || 0 }))
+          .filter(x => x.bytes > 0)
+          .sort((a, b) => b.bytes - a.bytes)
+          .slice(0, 7);
+        chartType = 'doughnut';
+      } else if (tab === 'user') {
+        hintText = 'Top 订阅用户消耗对比';
+        items = [...(state.usersTraffic || [])]
+          .map(u => ({ label: u.username || u.name || '用户', bytes: u.traffic_used_bytes || 0 }))
+          .filter(x => x.bytes > 0)
+          .sort((a, b) => b.bytes - a.bytes)
+          .slice(0, 7);
+        chartType = 'bar';
+      }
+
+      if (hint) hint.textContent = hintText;
+      if (items.length === 0 || items.every(i => i.bytes === 0)) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+
+      const labels = items.map(i => i.label.length > 14 ? i.label.slice(0, 14) + '…' : i.label);
+      const dataGb = items.map(i => Number((i.bytes / (1024 ** 3)).toFixed(3)));
+      const palette = ['#8B5CF6', '#3B82F6', '#EC4899', '#10B981', '#F59E0B', '#6366F1', '#14B8A6'];
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#A1A1AA' : '#64748B';
+      const gridColor = isDark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(226, 232, 240, 0.8)';
+
+      const needsRecreate = !state.trafficChartInstance
+        || state.trafficChartInstance.config.type !== chartType
+        || state.trafficChartInstance.__isDark !== isDark;
+
+      if (needsRecreate) {
+        if (state.trafficChartInstance) {
+          state.trafficChartInstance.destroy();
+          state.trafficChartInstance = null;
+        }
+        state.trafficChartInstance = new Chart(canvas.getContext('2d'), {
+          type: chartType,
+          data: {
+            labels,
+            datasets: [{
+              label: '流量 (GB)',
+              data: dataGb,
+              backgroundColor: labels.map((_, idx) => palette[idx % palette.length]),
+              borderWidth: chartType === 'doughnut' ? 2 : 0,
+              borderColor: isDark ? '#18181B' : '#FFFFFF',
+              borderRadius: chartType === 'bar' ? 8 : 0,
+              maxBarThickness: 28
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 300 },
+            indexAxis: chartType === 'bar' ? 'y' : undefined,
+            cutout: chartType === 'doughnut' ? '62%' : undefined,
+            plugins: {
+              legend: {
+                display: chartType === 'doughnut',
+                position: 'right',
+                labels: { color: textColor, boxWidth: 10, font: { size: 11 } }
+              },
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const idx = ctx.dataIndex;
+                    const b = items[idx] ? items[idx].bytes : 0;
+                    return ` ${items[idx]?.label || ''}: ${formatBytes(b)}`;
+                  }
+                }
+              }
+            },
+            scales: chartType === 'bar' ? {
+              x: {
+                beginAtZero: true,
+                ticks: { color: textColor, font: { size: 10 }, callback: v => `${v} GB` },
+                grid: { color: gridColor }
+              },
+              y: {
+                ticks: { color: textColor, font: { size: 11 } },
+                grid: { display: false }
+              }
+            } : {}
+          }
+        });
+        state.trafficChartInstance.__isDark = isDark;
+      } else {
+        state.trafficChartInstance.data.labels = labels;
+        state.trafficChartInstance.data.datasets[0].data = dataGb;
+        state.trafficChartInstance.data.datasets[0].backgroundColor = labels.map((_, idx) => palette[idx % palette.length]);
+        state.trafficChartInstance.options.plugins.tooltip.callbacks.label = ctx => {
+          const idx = ctx.dataIndex;
+          const b = items[idx] ? items[idx].bytes : 0;
+          return ` ${items[idx]?.label || ''}: ${formatBytes(b)}`;
+        };
+        state.trafficChartInstance.update('none');
+      }
     }
 
     function renderTrafficRankBadge(idx) {
@@ -4376,6 +4745,7 @@
         const sorted = [...servers].sort((a, b) => (b.traffic_total || 0) - (a.traffic_total || 0));
         if (sorted.length === 0) {
           container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">暂无服务器网卡流量数据</div>`;
+          renderTrafficChart();
           return;
         }
         container.innerHTML = sorted.map((s, idx) => {
@@ -4383,7 +4753,7 @@
           const pct = totalBytes > 0 ? (sTot / totalBytes * 100).toFixed(1) : 0;
           const rankBadge = renderTrafficRankBadge(idx);
           return `
-            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-blue-200 transition">
+            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/50 hover:border-blue-200 transition">
               <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-2 font-semibold">
                 <div class="flex items-center gap-2 min-w-0 flex-1">
                   ${rankBadge}
@@ -4410,6 +4780,7 @@
         const sorted = [...servers].sort((a, b) => (b.node_traffic_total || 0) - (a.node_traffic_total || 0));
         if (sorted.length === 0) {
           container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">暂无节点业务流量数据</div>`;
+          renderTrafficChart();
           return;
         }
         container.innerHTML = sorted.map((s, idx) => {
@@ -4452,7 +4823,7 @@
           }
 
           return `
-            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-purple-200 transition">
+            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/50 hover:border-purple-200 transition">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs mb-2 font-semibold">
                 <div class="flex items-center justify-between sm:justify-start gap-2 min-w-0">
                   <div class="flex items-center gap-2 min-w-0">
@@ -4482,6 +4853,7 @@
         const totalUserBytes = sorted.reduce((acc, u) => acc + (u.traffic_used_bytes || 0), 0);
         if (sorted.length === 0) {
           container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">暂无用户流量数据</div>`;
+          renderTrafficChart();
           return;
         }
         container.innerHTML = sorted.map((u, idx) => {
@@ -4502,7 +4874,7 @@
           const quotaDesc = limitB > 0 ? `${formatBytes(usedB)} / ${formatBytes(limitB)} (${quotaPct}%)` : `${formatBytes(usedB)} (不限额)`;
 
           return `
-            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-amber-200 transition">
+            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/50 hover:border-amber-200 transition">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs mb-2 font-semibold">
                 <div class="flex items-center justify-between sm:justify-start gap-2 min-w-0">
                   <div class="flex items-center gap-2 min-w-0">
@@ -4528,6 +4900,7 @@
           `;
         }).join('');
       }
+      renderTrafficChart();
     }
 
     // 6. ALERTS & NOTIFICATIONS DATA
