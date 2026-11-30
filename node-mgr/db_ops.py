@@ -29,6 +29,7 @@ import config
 from config import (
     BLOCKED_IPS_FILE, DATA_DIR, KOMARI_DB, NODES_DB,
     _fail_tracker_lock, _token_fail_tracker,
+    hash_user_password, parse_iso_or_ts,
 )
 from sub_builder import DEFAULT_MYCLASH_ENABLE_GROUPS, parse_myclash_options
 
@@ -110,14 +111,18 @@ def check_admin_auth(request_handler):
         # Extract all possible session candidates from cookies (including session_token)
         candidates = [v for v in cookies.values() if v and len(v) >= 16]
         if candidates:
+            now_ts = time.time()
             try:
                 conn_k = sqlite3.connect(KOMARI_DB)
                 ck = conn_k.cursor()
                 for cand in candidates:
-                    ck.execute("SELECT 1 FROM sessions WHERE session = ? LIMIT 1", (cand,))
-                    if ck.fetchone():
-                        conn_k.close()
-                        return True
+                    ck.execute("SELECT expires FROM sessions WHERE session = ? LIMIT 1", (cand,))
+                    srow = ck.fetchone()
+                    if srow is not None:
+                        exp_ts = parse_iso_or_ts(srow[0]) if srow[0] else 0
+                        if not srow[0] or exp_ts > now_ts:
+                            conn_k.close()
+                            return True
                 conn_k.close()
             except Exception:
                 pass
@@ -132,9 +137,7 @@ def check_admin_auth(request_handler):
             if user_count == 0:
                 return True
         except Exception:
-            pass
-    else:
-        return True
+            return False
 
     return False
 
@@ -342,7 +345,10 @@ def init_db():
             pass
     try:
         c.execute("UPDATE subscriptions SET username = name WHERE (username IS NULL OR username = '') AND name IS NOT NULL AND name != ''")
-        c.execute("UPDATE subscriptions SET password = 'password123' WHERE (password IS NULL OR password = '')")
+        # Transparently migrate legacy plaintext user passwords to salted PBKDF2 hashes
+        c.execute("SELECT id, password FROM subscriptions WHERE password IS NOT NULL AND password != '' AND password NOT LIKE 'pbkdf2_sha256$%'")
+        for sub_id, legacy_pwd in c.fetchall():
+            c.execute("UPDATE subscriptions SET password = ? WHERE id = ?", (hash_user_password(legacy_pwd), sub_id))
     except Exception:
         pass
     # Seed initial server_node_traffic & nodes.traffic_used_bytes if table is empty

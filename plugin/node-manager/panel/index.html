@@ -3807,7 +3807,7 @@
                 </div>
                 <div class="flex items-center justify-between">
                   <span class="text-slate-400 font-medium">登录密码:</span>
-                  <span class="font-bold text-slate-700 dark:text-slate-200 font-mono select-all">${escapeHtml(u.password || 'password123')}</span>
+                  <span class="font-bold font-mono text-[11px] ${u.password_set ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${u.password_set ? '🔒 已加密保护 (编辑可重设)' : '未设置密码 (仅订阅链接)'}</span>
                 </div>
                 <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-zinc-800">
                   <span class="text-slate-400 font-medium">用户门户:</span>
@@ -5748,10 +5748,10 @@
           const count = totalLiveServers > 0 ? totalLiveServers : ((t.clients && t.clients.length > 0) ? t.clients.length : 0);
           clientDesc = count > 0 ? `全网所有在线服务器 (${count} 台)` : `全网所有在线服务器`;
         } else if (validServers.length > 0) {
-          const namesStr = validServers.map(s => s.name).slice(0, 2).join(', ') + (validServers.length > 2 ? ` 等${validServers.length}台` : '');
+          const namesStr = validServers.map(s => escapeHtml(s.name)).slice(0, 2).join(', ') + (validServers.length > 2 ? ` 等${validServers.length}台` : '');
           clientDesc = `已指定 ${validServers.length} 台 (${namesStr})`;
         } else if (t.server_names && t.server_names.length > 0) {
-          const namesStr = t.server_names.slice(0, 2).join(', ') + (t.server_names.length > 2 ? ` 等${t.server_names.length}台` : '');
+          const namesStr = t.server_names.map(n => escapeHtml(n)).slice(0, 2).join(', ') + (t.server_names.length > 2 ? ` 等${t.server_names.length}台` : '');
           clientDesc = `已指定 ${t.server_names.length} 台 (${namesStr})`;
         } else {
           clientDesc = `<span class="text-rose-500 font-bold">⚠️ 未指定有效服务器 (原机器已删除)</span>`;

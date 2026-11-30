@@ -22,10 +22,12 @@ import shutil
 import html
 import gzip
 import hashlib
+import ipaddress
+import stat
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import config
-from config import APP_VERSION, CERT_DIR, DATA_DIR, GITHUB_REPO, THEME_DIR, VERSION_CACHE, _market_cache
+from config import APP_VERSION, CERT_DIR, DATA_DIR, GITHUB_REPO, THEME_DIR, VERSION_CACHE, _market_cache, _safe_join_under
 
 def check_remote_version(force=False):
     global VERSION_CACHE
@@ -237,10 +239,69 @@ def get_installed_themes_list(active_theme=""):
                 installed.append(tinfo)
     return installed
 
+def validate_public_http_url(url):
+    """Ensure URL is public http/https and does not resolve to private/loopback/link-local targets."""
+    raw = str(url or "").strip()
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError("仅支持有效的 http/https 公网链接")
+    host = parsed.hostname.strip("[]")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        addrs = [ip_obj]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        except OSError as e:
+            raise ValueError(f"无法解析目标域名: {e}")
+        addrs = []
+        for info in infos:
+            try:
+                addrs.append(ipaddress.ip_address(info[4][0]))
+            except ValueError:
+                pass
+    if not addrs:
+        raise ValueError("无法解析目标主机地址")
+    for ip_obj in addrs:
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast or ip_obj.is_unspecified:
+            raise ValueError("禁止访问内网、回环或保留 IP 地址")
+    return raw
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_public_http_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def safe_urlopen_public(url, headers=None, timeout=30, max_bytes=30 * 1024 * 1024):
+    """Fetch public HTTP(S) resource with SSRF validation on initial and redirect targets."""
+    safe_url = validate_public_http_url(url)
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
+    req = urllib.request.Request(safe_url, headers=headers or {})
+    with opener.open(req, timeout=timeout) as resp:
+        chunks = []
+        total = 0
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError("远程文件体积超出安全上限")
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+
 def install_theme_from_zip_bytes(zip_bytes, custom_short=None):
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        infos = z.infolist()
+        if len(infos) > 1000:
+            raise ValueError("主题压缩包文件数量过多")
+
         manifest_path = None
-        for name in z.namelist():
+        for item in infos:
+            name = item.filename
             if name.endswith("komari-theme.json") and not name.startswith("__MACOSX"):
                 manifest_path = name
                 break
@@ -266,15 +327,24 @@ def install_theme_from_zip_bytes(zip_bytes, custom_short=None):
         if prefix:
             prefix += "/"
         
-        for item in z.infolist():
+        total_uncompressed = 0
+        max_uncompressed = 50 * 1024 * 1024
+        for item in infos:
             if item.filename.startswith("__MACOSX"):
                 continue
+            if stat.S_ISLNK(item.external_attr >> 16):
+                raise ValueError("主题压缩包禁止包含符号链接")
             if prefix and not item.filename.startswith(prefix):
                 continue
             rel_path = item.filename[len(prefix):] if prefix else item.filename
             if not rel_path or rel_path.endswith("/"):
                 continue
-            dest_file = os.path.join(target_dir, rel_path)
+            dest_file = _safe_join_under(target_dir, rel_path)
+            if not dest_file:
+                raise ValueError(f"检测到非法压缩包路径 (Zip Slip): {rel_path}")
+            total_uncompressed += max(0, int(item.file_size))
+            if total_uncompressed > max_uncompressed:
+                raise ValueError("主题压缩包解压后体积过大")
             os.makedirs(os.path.dirname(dest_file), exist_ok=True)
             with z.open(item) as src, open(dest_file, "wb") as dst:
                 shutil.copyfileobj(src, dst)
@@ -289,7 +359,7 @@ def install_theme_from_zip_bytes(zip_bytes, custom_short=None):
         }
 
 def resolve_theme_download_url(url):
-    url = url.strip()
+    url = validate_public_http_url(url)
     if url.endswith(".zip"):
         return url
     
@@ -304,7 +374,7 @@ def resolve_theme_download_url(url):
                 assets = rel.get("assets", [])
                 for a in assets:
                     if a.get("browser_download_url", "").endswith(".zip"):
-                        return a["browser_download_url"]
+                        return validate_public_http_url(a["browser_download_url"])
         except Exception:
             pass
         return f"https://github.com/{owner}/{repo}/archive/refs/heads/main.zip"

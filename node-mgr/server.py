@@ -30,7 +30,11 @@ from urllib.parse import urlparse, parse_qs
 
 import config
 from config import *  # noqa: F401,F403
-from config import _db_conn, _node_latency_cache, _stats_cache  # noqa: F401
+from config import (  # noqa: F401
+    _db_conn, _node_latency_cache, _safe_join_under, _stats_cache,
+    _user_login_fails, _user_login_lock, _validate_req_host,
+    hash_user_password, verify_user_password,
+)
 
 # Keep explicit top-level DOMAIN assignment for hhub sed compatibility and sync into config
 DOMAIN = config.get_system_domain()
@@ -38,6 +42,7 @@ config.DOMAIN = DOMAIN
 
 import themes
 from themes import *  # noqa: F401,F403
+from themes import safe_urlopen_public  # noqa: F401
 import sub_builder
 from sub_builder import *  # noqa: F401,F403
 import db_ops
@@ -56,18 +61,18 @@ db_ops.init_db()
 
 class NodeMgrHandler(BaseHTTPRequestHandler):
     def get_req_domain(self):
-        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
-        host = host.split(":")[0].strip()
-        if host and host not in ["127.0.0.1", "localhost", "0.0.0.0"]:
-            return host
-        if DOMAIN and DOMAIN not in ["127.0.0.1", "localhost", "0.0.0.0"]:
-            return DOMAIN
+        raw = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        safe_dom = _validate_req_host(raw, fallback="")
+        if safe_dom and safe_dom not in ["127.0.0.1", "localhost", "0.0.0.0"]:
+            return safe_dom
+        if config.DOMAIN and config.DOMAIN not in ["127.0.0.1", "localhost", "0.0.0.0"]:
+            return _validate_req_host(config.DOMAIN, fallback="jgw2.yohoo.xyz")
         return "jgw2.yohoo.xyz"
 
     def get_req_proto(self):
-        proto = self.headers.get("X-Forwarded-Proto") or ""
-        if proto:
-            return proto.strip()
+        proto = (self.headers.get("X-Forwarded-Proto") or "").strip().lower()
+        if proto in ("http", "https"):
+            return proto
         return "https"
 
     def get_client_ip(self):
@@ -86,12 +91,60 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         hdr_tok = (self.headers.get("X-Agent-Token") or "").strip()
         if hdr_tok:
             return hdr_tok
-        q_tok = (query.get("token", [""])[0] or query.get("uuid", [""])[0] or "").strip()
+        q_tok = (query.get("token", [""])[0] or "").strip()
         if q_tok:
             return q_tok
         if isinstance(body, dict):
-            return str(body.get("token") or body.get("uuid") or body.get("server_uuid") or "").strip()
+            return str(body.get("token") or "").strip()
         return ""
+
+    def _verify_agent_token(self, query, body=None):
+        """Verify agent credential strictly against authoritative clients.token."""
+        token = self._extract_agent_token(query, body)
+        if not token:
+            return None, None, "missing"
+        servers = get_servers()
+        matched = next((s for s in servers if s.get("token") and secrets.compare_digest(str(s["token"]), token)), None)
+        if not matched:
+            record_token_failure(self.get_client_ip())
+            return token, None, "unauthorized"
+        return token, matched, "ok"
+
+    def _read_json_body(self, max_bytes=2 * 1024 * 1024):
+        """Safely read and parse JSON request body within max_bytes ceiling."""
+        raw_len = (self.headers.get("Content-Length") or "0").strip()
+        try:
+            length = int(raw_len)
+        except ValueError:
+            return None, 400
+        if length < 0:
+            return None, 400
+        if length > max_bytes:
+            return None, 413
+        if length == 0:
+            return {}, 200
+        raw = self.rfile.read(length)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None, 400
+        if not isinstance(parsed, dict):
+            return None, 400
+        return parsed, 200
+
+    def _send_cors_headers(self):
+        """Allow CORS only for matching origin or safe public subscription paths."""
+        req_path = urlparse(self.path).path if hasattr(self, "path") else ""
+        if req_path.startswith("/sub/") or req_path.startswith("/dl/") or req_path.startswith("/api/node-mgr/dl/") or req_path.startswith("/api/dl/"):
+            self.send_header("Access-Control-Allow-Origin", "*")
+            return
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            o_parsed = urlparse(origin)
+            allowed_hosts = {"127.0.0.1", "localhost", _validate_req_host(config.DOMAIN, "")}
+            if o_parsed.scheme in ("http", "https") and (o_parsed.hostname or "") in allowed_hosts:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
 
     def _send_with_etag(self, payload, content_type="application/json; charset=utf-8", is_json=True):
         """Send JSON or text response with ETag header, replying 304 Not Modified on If-None-Match hit."""
@@ -113,7 +166,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
                     for k, v in headers.items():
                         self.send_header(k, v)
                     self.send_header("Content-Length", "0")
-                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self._send_cors_headers()
                     self.end_headers()
                 except (BrokenPipeError, ConnectionResetError):
                     pass
@@ -129,7 +182,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._send_cors_headers()
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-Token, If-None-Match")
             if extra_headers:
@@ -146,7 +199,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._send_cors_headers()
             if extra_headers:
                 for k, v in extra_headers.items():
                     self.send_header(k, str(v))
@@ -157,7 +210,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-Token, If-None-Match")
         self.end_headers()
@@ -176,6 +229,8 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             path in ["/install-node.sh", "/install-node-pro.sh", "/user", "/user/", "/portal", "/portal/", "/pro/user", "/pro/user/"] or
             path.startswith("/user/assets/") or
             path.startswith("/dl/") or
+            path.startswith("/api/dl/") or
+            path.startswith("/api/node-mgr/dl/") or
             path.startswith("/api/node-mgr/agent/") or
             path.startswith("/api/agent/") or
             path.startswith("/api/user/") or
@@ -308,13 +363,14 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
                 return
 
         if path.startswith("/dl/") or path.startswith("/api/node-mgr/dl/") or path.startswith("/api/dl/"):
-            fname = path.split("/dl/")[-1].strip("/")
-            fpath = os.path.join(DATA_DIR, "dl", fname)
-            if not os.path.exists(fpath):
-                fpath = os.path.join("/opt/komari/data/dl", fname)
-            if not os.path.exists(fpath):
-                fpath = os.path.join("/opt/komari-pro/data/dl", fname)
-            if os.path.exists(fpath) and os.path.isfile(fpath):
+            raw_fname = urllib.parse.unquote(path.split("/dl/")[-1]).strip("/")
+            fpath = None
+            for dl_root in [os.path.join(DATA_DIR, "dl"), "/opt/komari/data/dl", "/opt/komari-pro/data/dl"]:
+                cand = _safe_join_under(dl_root, raw_fname)
+                if cand and os.path.exists(cand) and os.path.isfile(cand):
+                    fpath = cand
+                    break
+            if fpath:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Access-Control-Allow-Origin", "*")
@@ -328,7 +384,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             return
 
         if path in ["/install-node.sh", "/install-node-pro.sh"]:
-            req_host = self.headers.get("Host", DOMAIN).split(":")[0]
+            req_host = _validate_req_host(self.headers.get("Host", ""), fallback=self.get_req_domain())
             script = INSTALL_SCRIPT_TEMPLATE.replace("{DOMAIN}", req_host)
             self._send_text(script, 200, "text/x-shellscript")
             return
@@ -1213,7 +1269,7 @@ rules:
                 used_b = int(r[8] or 0) if len(r) > 8 and r[8] is not None else 0
                 exp = str(r[9] or "").strip() if len(r) > 9 and r[9] is not None else ""
                 username = r[10] if len(r) > 10 and r[10] else uname
-                password = r[11] if len(r) > 11 and r[11] else "password123"
+                has_password = bool(len(r) > 11 and r[11])
 
                 rem_b = max(0, limit_b - used_b) if limit_b > 0 else 0
                 pct = round((used_b / limit_b) * 100, 1) if limit_b > 0 else 0
@@ -1249,7 +1305,8 @@ rules:
                     "id": uid,
                     "name": uname,
                     "username": username,
-                    "password": password,
+                    "password": "",
+                    "password_set": has_password,
                     "token": tok,
                     "enabled": en,
                     "remark": rmk,
@@ -1361,12 +1418,15 @@ rules:
 
         # Realm config sync endpoint for relay servers
         if path == "/api/agent/realm-config" or path == "/api/node-mgr/agent/realm-config":
-            token = self._extract_agent_token(query)
-            if not token:
+            token, matched, err_state = self._verify_agent_token(query)
+            if err_state == "missing":
                 self._send_text("# error: missing token\n", 400)
                 return
+            if not matched:
+                self._send_text("# error: unauthorized token\n", 401)
+                return
 
-            # Record Realm heartbeat
+            # Record Realm heartbeat only after verifying token
             try:
                 with _db_conn(NODES_DB) as conn_hb:
                     c_hb = conn_hb.cursor()
@@ -1376,9 +1436,7 @@ rules:
             except Exception:
                 pass
 
-            servers = get_servers()
-            matched = next((s for s in servers if s["token"] == token or s["uuid"] == token), None)
-            suuid = matched["uuid"] if matched else token
+            suuid = matched["uuid"]
 
             with _db_conn(NODES_DB) as conn:
                 c = conn.cursor()
@@ -1412,12 +1470,15 @@ rules:
 
         # Agent config sync endpoint
         if path == "/api/agent/config" or path == "/api/node-mgr/agent/config":
-            token = self._extract_agent_token(query)
-            if not token:
+            token, matched, err_state = self._verify_agent_token(query)
+            if err_state == "missing":
                 self._send_json({"error": "missing token"}, 400)
                 return
+            if not matched:
+                self._send_json({"error": "unauthorized token"}, 401)
+                return
 
-            # Record heartbeat
+            # Record heartbeat only after verifying token
             try:
                 with _db_conn(NODES_DB) as conn_hb:
                     conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
@@ -1425,11 +1486,7 @@ rules:
             except Exception:
                 pass
 
-            # Find client by token in komari.db
-            servers = get_servers()
-            matched = next((s for s in servers if s["token"] == token or s["uuid"] == token), None)
-            target_uuid = matched["uuid"] if matched else token
-
+            target_uuid = matched["uuid"]
             with _db_conn(NODES_DB) as conn:
                 c = conn.cursor()
                 c.execute("SELECT * FROM nodes WHERE server_uuid = ? AND enabled = 1", (target_uuid,))
@@ -1442,7 +1499,13 @@ rules:
 
         # Agent Register/Lock Server IP Endpoint (永恒防错机制)
         if path in ["/api/agent/set-server-ip", "/api/node-mgr/agent/set-server-ip", "/api/servers/set-ip", "/api/node-mgr/servers/set-ip"]:
-            token = self._extract_agent_token(query)
+            token, matched, err_state = self._verify_agent_token(query)
+            if err_state == "missing":
+                self._send_json({"ok": False, "error": "missing token"}, 400)
+                return
+            if not matched:
+                self._send_json({"ok": False, "error": "unauthorized token"}, 401)
+                return
             custom_ip = query.get("ip", [""])[0]
             custom_ipv6 = query.get("ipv6", [""])[0]
             ok, err, suuid = set_authoritative_server_ip(token, custom_ip, custom_ipv6)
@@ -1458,27 +1521,15 @@ rules:
 
         # Agent sync script endpoint (for live auto-update of komari-pro-node-sync.sh)
         if path in ["/api/agent/sync-script", "/api/node-mgr/agent/sync-script"]:
-            token = self._extract_agent_token(query)
-            if not token:
+            token, matched, err_state = self._verify_agent_token(query)
+            if err_state == "missing":
                 self._send_text("# error: missing token", 400)
                 return
+            if not matched:
+                self._send_text("# error: unauthorized token", 401)
+                return
 
-            req_host = self.headers.get("Host", DOMAIN).split(":")[0]
-            servers = get_servers()
-            matched = any(s.get("token") == token or s.get("uuid") == token for s in servers)
-            if not matched and token != "MASTER_SECRET":
-                try:
-                    with _db_conn(NODES_DB) as conn_hb:
-                        c_hb = conn_hb.cursor()
-                        c_hb.execute("SELECT 1 FROM agent_heartbeats WHERE token = ? LIMIT 1", (token,))
-                        found = c_hb.fetchone()
-                    if not found:
-                        record_token_failure(self.get_client_ip())
-                        self._send_text("# error: unauthorized token", 401)
-                        return
-                except Exception:
-                    pass
-
+            req_host = self.get_req_domain()
             script_text = build_node_sync_script(f"https://{req_host}", token)
             self._send_text(script_text, 200, "text/x-shellscript; charset=utf-8")
             return
@@ -1503,12 +1554,30 @@ rules:
                 self._send_json({"ok": False, "error": "未授权访问：请先登录管理员账号或携带有效 Admin Token"}, 401)
                 return
 
-        length = int(self.headers.get("Content-Length", 0))
-        body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+        if path in ["/api/user/login", "/api/node-mgr/user/login"]:
+            max_body_bytes = 64 * 1024
+        elif path.startswith("/api/agent/") or path.startswith("/api/node-mgr/agent/"):
+            max_body_bytes = 2 * 1024 * 1024
+        else:
+            max_body_bytes = 32 * 1024 * 1024
+
+        body, parse_status = self._read_json_body(max_bytes=max_body_bytes)
+        if parse_status == 413:
+            self._send_json({"ok": False, "error": "请求体积超过限制"}, 413)
+            return
+        if body is None:
+            self._send_json({"ok": False, "error": "无效的 JSON 请求体"}, 400)
+            return
 
         # Agent Register/Lock Server IP Endpoint (永恒防错机制 POST)
         if path in ["/api/agent/set-server-ip", "/api/node-mgr/agent/set-server-ip", "/api/servers/set-ip", "/api/node-mgr/servers/set-ip"]:
-            token = self._extract_agent_token(query, body)
+            token, matched, err_state = self._verify_agent_token(query, body)
+            if err_state == "missing":
+                self._send_json({"ok": False, "error": "missing token"}, 400)
+                return
+            if not matched:
+                self._send_json({"ok": False, "error": "unauthorized token"}, 401)
+                return
             custom_ip = str(query.get("ip", [""])[0] or body.get("ip") or body.get("ipv4") or "").strip()
             custom_ipv6 = str(query.get("ipv6", [""])[0] or body.get("ipv6") or "").strip()
             ok, err, suuid = set_authoritative_server_ip(token, custom_ip, custom_ipv6)
@@ -1524,34 +1593,19 @@ rules:
 
         # Node Agent Traffic Reporting Endpoint
         if path in ["/api/agent/report-traffic", "/api/node-mgr/agent/report-traffic"]:
-            token = self._extract_agent_token(query, body)
-            if not token:
+            token, server_obj, err_state = self._verify_agent_token(query, body)
+            if err_state == "missing":
                 self._send_json({"error": "missing token"}, 400)
                 return
-
-            servers = get_servers()
-            server_obj = next((s for s in servers if s.get("token") == token or s.get("uuid") == token), None)
-            matched = server_obj is not None
-            if not matched and token != "MASTER_SECRET":
-                try:
-                    with _db_conn(NODES_DB) as conn_hb:
-                        c_hb = conn_hb.cursor()
-                        c_hb.execute("SELECT 1 FROM agent_heartbeats WHERE token = ? LIMIT 1", (token,))
-                        found = c_hb.fetchone()
-                    if not found:
-                        record_token_failure(self.get_client_ip())
-                        self._send_json({"error": "unauthorized token"}, 401)
-                        return
-                except Exception:
-                    pass
+            if not server_obj:
+                self._send_json({"error": "unauthorized token"}, 401)
+                return
 
             # Update heartbeat timestamp
             try:
-                conn_hb = sqlite3.connect(NODES_DB)
-                c_hb = conn_hb.cursor()
-                c_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
-                conn_hb.commit()
-                conn_hb.close()
+                with _db_conn(NODES_DB) as conn_hb:
+                    conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
+                    conn_hb.commit()
             except Exception:
                 pass
 
@@ -1573,27 +1627,50 @@ rules:
 
         # Public User Portal Login Endpoint
         if path in ["/api/user/login", "/api/node-mgr/user/login"]:
+            client_ip = self.get_client_ip() or "unknown"
+            now_ts = time.time()
+            with _user_login_lock:
+                recent_fails = [t for t in _user_login_fails.get(client_ip, []) if now_ts - t < 60]
+                _user_login_fails[client_ip] = recent_fails
+                if len(recent_fails) >= 10:
+                    self._send_json({"ok": False, "error": "登录尝试过于频繁，请 1 分钟后再试"}, 429)
+                    return
+
             username = str(body.get("username") or "").strip()
             password = str(body.get("password") or "").strip()
             if not username or not password:
                 self._send_json({"ok": False, "error": "请输入用户名和密码"}, 400)
                 return
 
-            conn = sqlite3.connect(NODES_DB)
-            c = conn.cursor()
-            c.execute("PRAGMA table_info(subscriptions)")
-            cols = [r[1] for r in c.fetchall()]
-            if 'username' in cols and 'password' in cols:
-                c.execute("SELECT token FROM subscriptions WHERE (LOWER(username) = LOWER(?) OR LOWER(name) = LOWER(?)) AND password = ? LIMIT 1",
-                          (username, username, password))
-            else:
-                c.execute("SELECT token FROM subscriptions WHERE LOWER(name) = LOWER(?) LIMIT 1", (username,))
-            row = c.fetchone()
-            conn.close()
+            row = None
+            with _db_conn(NODES_DB) as conn:
+                c = conn.cursor()
+                c.execute("PRAGMA table_info(subscriptions)")
+                cols = [r[1] for r in c.fetchall()]
+                if "username" in cols and "password" in cols:
+                    c.execute(
+                        "SELECT id, token, password FROM subscriptions WHERE LOWER(username) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1",
+                        (username, username),
+                    )
+                    cand = c.fetchone()
+                    if cand:
+                        matched_pwd, needs_rehash = verify_user_password(password, cand[2])
+                        if matched_pwd:
+                            row = (cand[1],)
+                            if needs_rehash:
+                                c.execute("UPDATE subscriptions SET password = ? WHERE id = ?", (hash_user_password(password), cand[0]))
+                                conn.commit()
 
             if not row:
+                with _user_login_lock:
+                    fails = [t for t in _user_login_fails.get(client_ip, []) if now_ts - t < 60]
+                    fails.append(now_ts)
+                    _user_login_fails[client_ip] = fails
                 self._send_json({"ok": False, "error": "用户名或密码错误"}, 401)
                 return
+
+            with _user_login_lock:
+                _user_login_fails.pop(client_ip, None)
 
             token = row[0]
             user_info, user_nodes = get_user_portal_payload(token, domain=self.get_req_domain(), proto=self.get_req_proto())
@@ -1930,7 +2007,7 @@ rules:
 
             if 'username' in cols and 'password' in cols:
                 c.execute("INSERT INTO subscriptions (token, name, username, password, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time) VALUES (?, ?, ?, ?, 1, ?, ?, ?, 0, ?)",
-                          (new_tok, name, username, password, remark, new_uuid, limit_bytes, expire_time))
+                          (new_tok, name, username, hash_user_password(password), remark, new_uuid, limit_bytes, expire_time))
             else:
                 c.execute("INSERT INTO subscriptions (token, name, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time) VALUES (?, ?, 1, ?, ?, ?, 0, ?)",
                           (new_tok, name, remark, new_uuid, limit_bytes, expire_time))
@@ -1950,6 +2027,7 @@ rules:
                     "name": name,
                     "username": username,
                     "password": password,
+                    "password_set": True,
                     "token": new_tok,
                     "enabled": True,
                     "remark": remark,
@@ -2005,13 +2083,14 @@ rules:
 
             if has_creds:
                 if password:
+                    hashed_user_pwd = hash_user_password(password)
                     if traffic_used_gb is not None:
                         used_bytes = int(float(traffic_used_gb) * (1024**3))
                         c.execute("UPDATE subscriptions SET name=?, username=?, password=?, remark=?, traffic_limit_bytes=?, traffic_used_bytes=?, expire_time=? WHERE id=?",
-                                  (name, username, password, remark, limit_bytes, used_bytes, expire_time, uid))
+                                  (name, username, hashed_user_pwd, remark, limit_bytes, used_bytes, expire_time, uid))
                     else:
                         c.execute("UPDATE subscriptions SET name=?, username=?, password=?, remark=?, traffic_limit_bytes=?, expire_time=? WHERE id=?",
-                                  (name, username, password, remark, limit_bytes, expire_time, uid))
+                                  (name, username, hashed_user_pwd, remark, limit_bytes, expire_time, uid))
                 else:
                     if traffic_used_gb is not None:
                         used_bytes = int(float(traffic_used_gb) * (1024**3))
@@ -2416,15 +2495,15 @@ rules:
                 return
             try:
                 real_url = resolve_theme_download_url(url)
-                req = urllib.request.Request(
+                zip_bytes = safe_urlopen_public(
                     real_url,
-                    headers={"User-Agent": "Komari-Theme-Manager/1.0 (+https://github.com/komari-monitor)"}
+                    headers={"User-Agent": "Komari-Theme-Manager/1.0 (+https://github.com/komari-monitor)"},
+                    timeout=30,
                 )
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    zip_bytes = resp.read()
-
                 theme_info = install_theme_from_zip_bytes(zip_bytes)
                 self._send_json({"ok": True, "theme": theme_info})
+            except ValueError as e:
+                self._send_json({"ok": False, "error": str(e)}, 400)
             except Exception as e:
                 self._send_json({"ok": False, "error": f"导入主题失败: {e}"}, 500)
             return
@@ -2436,15 +2515,15 @@ rules:
                 self._send_json({"ok": False, "error": "缺少主题下载地址"}, 400)
                 return
             try:
-                req = urllib.request.Request(
+                zip_bytes = safe_urlopen_public(
                     download_url,
-                    headers={"User-Agent": "Komari-Theme-Manager/1.0"}
+                    headers={"User-Agent": "Komari-Theme-Manager/1.0"},
+                    timeout=35,
                 )
-                with urllib.request.urlopen(req, timeout=35) as resp:
-                    zip_bytes = resp.read()
-
                 theme_info = install_theme_from_zip_bytes(zip_bytes, custom_short=short)
                 self._send_json({"ok": True, "theme": theme_info})
+            except ValueError as e:
+                self._send_json({"ok": False, "error": str(e)}, 400)
             except Exception as e:
                 self._send_json({"ok": False, "error": f"安装主题失败: {e}"}, 500)
             return
@@ -2506,6 +2585,10 @@ rules:
                 c_k = conn_k.cursor()
                 c_k.execute("UPDATE users SET passwd = ?, updated_at = ? WHERE username = 'admin' OR rowid = 1",
                             (hashed, datetime.now().isoformat()))
+                try:
+                    c_k.execute("DELETE FROM sessions")
+                except Exception:
+                    pass
                 conn_k.commit()
                 conn_k.close()
                 self._send_json({"ok": True})
@@ -2517,12 +2600,30 @@ rules:
         if path in ["/api/data/import", "/api/node-mgr/data/import"]:
             def _import_val(v):
                 if isinstance(v, str) and v.startswith("__b64__:"):
-                    import base64
                     try:
                         return base64.b64decode(v[8:])
                     except Exception:
                         return v
                 return v
+
+            def _insert_whitelisted_rows(cursor, table, rows, skip_cols=()):
+                if not isinstance(rows, list) or not rows:
+                    return 0
+                cursor.execute(f"PRAGMA table_info({table})")
+                allowed_cols = {r[1] for r in cursor.fetchall() if re.match(r"^[a-zA-Z0-9_]+$", str(r[1]))} - set(skip_cols)
+                count = 0
+                for item in rows:
+                    if not isinstance(item, dict):
+                        continue
+                    cols = [k for k in item.keys() if k in allowed_cols]
+                    if not cols:
+                        continue
+                    placeholders = ",".join(["?"] * len(cols))
+                    col_names = ",".join([f'"{c}"' for c in cols])
+                    vals = [_import_val(item[k]) for k in cols]
+                    cursor.execute(f'INSERT OR REPLACE INTO "{table}" ({col_names}) VALUES ({placeholders})', vals)
+                    count += 1
+                return count
 
             data = body
             imported_counts = {"servers": 0, "ping_tasks": 0, "nodes": 0, "subscriptions": 0}
@@ -2531,22 +2632,8 @@ rules:
                 try:
                     k_conn = sqlite3.connect(KOMARI_DB)
                     k_c = k_conn.cursor()
-                    for s in data.get("servers", []):
-                        cols = list(s.keys())
-                        placeholders = ",".join(["?"] * len(cols))
-                        col_names = ",".join([f"`{c}`" for c in cols])
-                        vals = [_import_val(v) for v in s.values()]
-                        k_c.execute(f"INSERT OR REPLACE INTO clients ({col_names}) VALUES ({placeholders})", vals)
-                        imported_counts["servers"] += 1
-
-                    for p in data.get("ping_tasks", []):
-                        cols = list(p.keys())
-                        placeholders = ",".join(["?"] * len(cols))
-                        col_names = ",".join([f"`{c}`" for c in cols])
-                        vals = [_import_val(v) for v in p.values()]
-                        k_c.execute(f"INSERT OR REPLACE INTO ping_tasks ({col_names}) VALUES ({placeholders})", vals)
-                        imported_counts["ping_tasks"] += 1
-
+                    imported_counts["servers"] = _insert_whitelisted_rows(k_c, "clients", data.get("servers", []))
+                    imported_counts["ping_tasks"] = _insert_whitelisted_rows(k_c, "ping_tasks", data.get("ping_tasks", []))
                     k_conn.commit()
                     k_conn.close()
                 except Exception as e:
@@ -2556,34 +2643,25 @@ rules:
                 try:
                     n_conn = sqlite3.connect(NODES_DB)
                     n_c = n_conn.cursor()
-                    for n in data.get("nodes", []):
-                        cols = [k for k in n.keys() if k != "id"]
-                        placeholders = ",".join(["?"] * len(cols))
-                        col_names = ",".join([f"`{c}`" for c in cols])
-                        vals = [_import_val(n[k]) for k in cols]
-                        n_c.execute(f"INSERT OR REPLACE INTO nodes ({col_names}) VALUES ({placeholders})", vals)
-                        imported_counts["nodes"] += 1
-
-                    for sub in data.get("subscriptions", []):
-                        cols = [k for k in sub.keys() if k != "id"]
-                        placeholders = ",".join(["?"] * len(cols))
-                        col_names = ",".join([f"`{c}`" for c in cols])
-                        vals = [_import_val(sub[k]) for k in cols]
-                        n_c.execute(f"INSERT OR REPLACE INTO subscriptions ({col_names}) VALUES ({placeholders})", vals)
-                        imported_counts["subscriptions"] += 1
+                    imported_counts["nodes"] = _insert_whitelisted_rows(n_c, "nodes", data.get("nodes", []), skip_cols=("id",))
+                    imported_counts["subscriptions"] = _insert_whitelisted_rows(n_c, "subscriptions", data.get("subscriptions", []), skip_cols=("id",))
 
                     rules = data.get("subscription_rules")
-                    if rules:
-                        cols = [k for k in rules.keys() if k != "id"]
-                        set_clause = ",".join([f"`{c}`=?" for c in cols])
-                        vals = [_import_val(rules[k]) for k in cols]
-                        n_c.execute(f"UPDATE subscription_rules SET {set_clause} WHERE id = 1", vals)
+                    if isinstance(rules, dict):
+                        n_c.execute("PRAGMA table_info(subscription_rules)")
+                        allowed_rule_cols = {r[1] for r in n_c.fetchall() if re.match(r"^[a-zA-Z0-9_]+$", str(r[1]))} - {"id"}
+                        cols = [k for k in rules.keys() if k in allowed_rule_cols]
+                        if cols:
+                            set_clause = ",".join([f'"{c}"=?' for c in cols])
+                            vals = [_import_val(rules[k]) for k in cols]
+                            n_c.execute(f"UPDATE subscription_rules SET {set_clause} WHERE id = 1", vals)
 
                     n_conn.commit()
                     n_conn.close()
                 except Exception as e:
                     print(f"Import nodes.db error: {e}")
 
+            invalidate_stats_cache()
             self._send_json({"ok": True, "imported": imported_counts, "msg": "数据已成功导入并恢复！"})
             return
 

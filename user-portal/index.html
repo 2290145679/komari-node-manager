@@ -352,7 +352,9 @@
       const toast = document.createElement('div');
       const bg = type === 'success' ? 'bg-emerald-600 text-white' : type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-white';
       toast.className = `${bg} px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transform transition-all duration-300 translate-y-4 opacity-0 pointer-events-auto`;
-      toast.innerHTML = `<span>${msg}</span>`;
+      const span = document.createElement('span');
+      span.textContent = msg;
+      toast.appendChild(span);
       c.appendChild(toast);
       setTimeout(() => {
         toast.classList.remove('translate-y-4', 'opacity-0');
@@ -496,7 +498,7 @@
         alertBox.innerHTML = `
           <div class="text-xl">⏰</div>
           <div>
-            <h4 class="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-200">订阅已于 ${user.expire_time} 到期</h4>
+            <h4 class="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-200">订阅已于 ${escapeHtml(user.expire_time)} 到期</h4>
             <p class="text-xs text-amber-600 dark:text-amber-400 mt-0.5">您的订阅有效期已结束。请联系管理员续期以重新开启高速节点授权。</p>
           </div>
         `;
@@ -591,7 +593,7 @@
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <span class="w-2 h-2 rounded-full ${n.online ? 'bg-emerald-500' : 'bg-slate-300'}" title="${n.online ? '在线' : '离线'}"></span>
-                <button onclick="copyText('${n.share_link || ''}', '单个节点分享链接已复制！')" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-pink-600 hover:bg-pink-50 dark:hover:bg-zinc-700 btn-tap" title="复制单个节点链接">
+                <button data-share-link="${escapeHtml(n.share_link || '')}" onclick="copyNodeShareLink(this)" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-pink-600 hover:bg-pink-50 dark:hover:bg-zinc-700 btn-tap" title="复制单个节点链接">
                   复制链接
                 </button>
               </div>
@@ -601,6 +603,10 @@
       }
 
       initLucide();
+    }
+
+    function copyNodeShareLink(btn) {
+      copyText(btn.getAttribute('data-share-link') || '', '单个节点分享链接已复制！');
     }
 
     function toggleNodeIp(id) {

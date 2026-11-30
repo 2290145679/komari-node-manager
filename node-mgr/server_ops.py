@@ -31,7 +31,7 @@ from config import (
     KOMARI_DB, METRICS_DB, NODES_DB,
     _basic_servers_cache, _db_conn, _node_latency_cache,
     _probe_inflight, _probe_inflight_lock, _stats_cache, _stats_cache_lock,
-    format_bytes, invalidate_stats_cache, is_node_in_failover,
+    _validate_ip_literal, format_bytes, invalidate_stats_cache, is_node_in_failover,
 )
 from db_ops import get_subscription_rules, redirect_rules_for_node
 from sub_builder import build_node_share_link
@@ -99,85 +99,77 @@ def sync_ping_tasks_all_clients():
         print(f"[PingSync] Error syncing all_clients ping tasks: {e}")
         return 0
 
-def set_authoritative_server_ip(token, custom_ip):
-    """Lock authoritative IP (IPv4 and/or IPv6) for a server and sync across komari.db, nodes.db and all nodes (永恒防错机制)"""
-    if not token or (not custom_ip and not custom_ipv6):
-        return False, "missing token or ip", None
-    token = str(token).strip()
+def set_authoritative_server_ip(token, custom_ip="", custom_ipv6=""):
+    """Lock authoritative IP (IPv4 and/or IPv6) for a server and sync across komari.db, nodes.db and all nodes."""
+    token = str(token or "").strip()
     custom_ip = str(custom_ip or "").strip()
     custom_ipv6 = str(custom_ipv6 or "").strip()
+    if not token or (not custom_ip and not custom_ipv6):
+        return False, "missing token or ip", None
+    if custom_ip and not _validate_ip_literal(custom_ip, version=4):
+        return False, "invalid ipv4 address", None
+    if custom_ipv6 and not _validate_ip_literal(custom_ipv6, version=6):
+        return False, "invalid ipv6 address", None
+
     suuid = None
     if os.path.exists(KOMARI_DB):
         try:
-            conn_k = sqlite3.connect(KOMARI_DB)
-            c_k = conn_k.cursor()
-            c_k.execute("SELECT uuid, ipv4, ipv6 FROM clients WHERE token = ? OR uuid = ?", (token, token))
-            row_k = c_k.fetchone()
-            if row_k:
-                suuid = row_k[0]
-                cur_v4 = custom_ip if custom_ip else (row_k[1] or "")
-                cur_v6 = custom_ipv6 if custom_ipv6 else (row_k[2] or "")
-                c_k.execute("UPDATE clients SET ipv4 = ?, ipv6 = ?, updated_at = ? WHERE uuid = ?", (cur_v4, cur_v6, datetime.now().isoformat(), suuid))
-                conn_k.commit()
-            conn_k.close()
+            with _db_conn(KOMARI_DB) as conn_k:
+                c_k = conn_k.cursor()
+                c_k.execute("SELECT uuid, ipv4, ipv6 FROM clients WHERE token = ? LIMIT 1", (token,))
+                row_k = c_k.fetchone()
+                if row_k:
+                    suuid = row_k[0]
+                    cur_v4 = custom_ip if custom_ip else (row_k[1] or "")
+                    cur_v6 = custom_ipv6 if custom_ipv6 else (row_k[2] or "")
+                    c_k.execute("UPDATE clients SET ipv4 = ?, ipv6 = ?, updated_at = ? WHERE uuid = ?", (cur_v4, cur_v6, datetime.now().isoformat(), suuid))
+                    conn_k.commit()
         except Exception as e:
             print(f"[SetServerIP] komari.db error: {e}")
 
-    if not suuid and os.path.exists(NODES_DB):
-        try:
-            conn_n = sqlite3.connect(NODES_DB)
-            c_n = conn_n.cursor()
-            c_n.execute("SELECT server_uuid FROM nodes WHERE server_uuid = ? LIMIT 1", (token,))
-            row_n = c_n.fetchone()
-            if row_n:
-                suuid = row_n[0]
-            conn_n.close()
-        except Exception:
-            pass
+    if not suuid:
+        return False, "server not found", None
 
-    if suuid and os.path.exists(NODES_DB):
+    if os.path.exists(NODES_DB):
         try:
-            conn_r = sqlite3.connect(NODES_DB)
-            c_r = conn_r.cursor()
-            c_r.execute("CREATE TABLE IF NOT EXISTS server_realm_configs (uuid TEXT PRIMARY KEY, has_realm INTEGER DEFAULT 0, custom_ip TEXT DEFAULT '', is_landing INTEGER DEFAULT 0, custom_ipv6 TEXT DEFAULT '', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-            try:
-                c_r.execute("ALTER TABLE server_realm_configs ADD COLUMN custom_ipv6 TEXT DEFAULT ''")
-            except Exception:
-                pass
-            c_r.execute("SELECT has_realm, custom_ip, is_landing, custom_ipv6 FROM server_realm_configs WHERE uuid = ?", (suuid,))
-            row_r = c_r.fetchone()
-            hr = row_r[0] if row_r else 0
-            cur_ip = custom_ip if custom_ip else (row_r[1] if row_r and row_r[1] else "")
-            land = row_r[2] if row_r else 0
-            cur_v6 = custom_ipv6 if custom_ipv6 else (row_r[3] if row_r and len(row_r) > 3 and row_r[3] else "")
-            c_r.execute("INSERT OR REPLACE INTO server_realm_configs (uuid, has_realm, custom_ip, is_landing, custom_ipv6, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)", (suuid, hr, cur_ip, land, cur_v6))
-            
-            # Update IPv4 nodes ONLY (never overwrite IPv6 nodes with IPv4)
-            if cur_ip:
-                c_r.execute("""
-                    UPDATE nodes SET server_ip = ? 
-                    WHERE server_uuid = ? 
-                      AND (server_ip NOT LIKE '%:%' OR server_ip IS NULL OR server_ip = '')
-                      AND name NOT LIKE '%[IPv6]%'
-                """, (cur_ip, suuid))
-            
-            # Update IPv6 nodes
-            if cur_v6:
-                c_r.execute("""
-                    UPDATE nodes SET server_ip = ? 
-                    WHERE server_uuid = ? 
-                      AND (server_ip LIKE '%:%' OR name LIKE '%[IPv6]%')
-                """, (cur_v6, suuid))
-                
-            conn_r.commit()
-            conn_r.close()
-            # Invalidate stats cache so UI updates immediately
-            _stats_cache["ts"] = 0
+            with _db_conn(NODES_DB) as conn_r:
+                c_r = conn_r.cursor()
+                c_r.execute("CREATE TABLE IF NOT EXISTS server_realm_configs (uuid TEXT PRIMARY KEY, has_realm INTEGER DEFAULT 0, custom_ip TEXT DEFAULT '', is_landing INTEGER DEFAULT 0, custom_ipv6 TEXT DEFAULT '', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+                try:
+                    c_r.execute("ALTER TABLE server_realm_configs ADD COLUMN custom_ipv6 TEXT DEFAULT ''")
+                except Exception:
+                    pass
+                c_r.execute("SELECT has_realm, custom_ip, is_landing, custom_ipv6 FROM server_realm_configs WHERE uuid = ?", (suuid,))
+                row_r = c_r.fetchone()
+                hr = row_r[0] if row_r else 0
+                cur_ip = custom_ip if custom_ip else (row_r[1] if row_r and row_r[1] else "")
+                land = row_r[2] if row_r else 0
+                cur_v6 = custom_ipv6 if custom_ipv6 else (row_r[3] if row_r and len(row_r) > 3 and row_r[3] else "")
+                c_r.execute("INSERT OR REPLACE INTO server_realm_configs (uuid, has_realm, custom_ip, is_landing, custom_ipv6, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)", (suuid, hr, cur_ip, land, cur_v6))
+
+                # Update IPv4 nodes ONLY (never overwrite IPv6 nodes with IPv4)
+                if cur_ip:
+                    c_r.execute("""
+                        UPDATE nodes SET server_ip = ? 
+                        WHERE server_uuid = ? 
+                          AND (server_ip NOT LIKE '%:%' OR server_ip IS NULL OR server_ip = '')
+                          AND name NOT LIKE '%[IPv6]%'
+                    """, (cur_ip, suuid))
+
+                # Update IPv6 nodes
+                if cur_v6:
+                    c_r.execute("""
+                        UPDATE nodes SET server_ip = ? 
+                        WHERE server_uuid = ? 
+                          AND (server_ip LIKE '%:%' OR name LIKE '%[IPv6]%')
+                    """, (cur_v6, suuid))
+
+                conn_r.commit()
+            invalidate_stats_cache()
             return True, None, suuid
         except Exception as e:
-            return False, str(e), None
-
-    return False, "server not found", None
+            print(f"[SetServerIP] nodes.db error: {e}")
+    return True, None, suuid
 
 def auto_repair_node_ips():
     """Automatically resolve missing server_ip and server_name for native nodes from komari clients table,
@@ -1039,7 +1031,6 @@ def get_user_portal_payload(token, domain=None, proto=None):
     used_b = int(sub_row[8] or 0) if len(sub_row) > 8 and sub_row[8] is not None else 0
     exp = str(sub_row[9] or "").strip() if len(sub_row) > 9 and sub_row[9] is not None else ""
     username = sub_row[10] if len(sub_row) > 10 and sub_row[10] else uname
-    password = sub_row[11] if len(sub_row) > 11 and sub_row[11] else "password123"
 
     rem_b = max(0, limit_b - used_b) if limit_b > 0 else 0
     pct = round((used_b / limit_b) * 100, 1) if limit_b > 0 else 0
@@ -1123,7 +1114,6 @@ def get_user_portal_payload(token, domain=None, proto=None):
         "id": uid,
         "name": uname,
         "username": username,
-        "password": password,
         "token": tok,
         "enabled": en,
         "remark": rmk,
