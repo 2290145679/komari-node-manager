@@ -277,6 +277,7 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("If-None-Match", sync_script)
         self.assertIn("has_prev_global", sync_script)
         self.assertIn("ssl._create_unverified_context", sync_script)
+        self.assertIn("komari-node-sync/1.0", sync_script)
         self.assertNotIn("agent/config?token=", sync_script)
         self.assertNotIn("agent/realm-config?token=", sync_script)
         self.assertNotIn("agent/sync-script?token=", sync_script)
