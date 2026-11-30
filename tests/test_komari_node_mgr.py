@@ -377,16 +377,17 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             return {"success": False}
 
         scheduled_calls = []
-        orig_schedule = self.srv_mod._schedule_async_probe
+        server_ops_mod = self.srv_mod.server_ops
+        orig_schedule = server_ops_mod._schedule_async_probe
 
         def spy_schedule(*args, **kwargs):
             scheduled_calls.append(args)
             return orig_schedule(*args, **kwargs)
 
         try:
-            with mock.patch.object(self.srv_mod.urllib.request, "urlopen", return_value=_FakeResp()):
-                with mock.patch.object(self.srv_mod, "ping_node_handshake", side_effect=slow_ping):
-                    with mock.patch.object(self.srv_mod, "_schedule_async_probe", side_effect=spy_schedule):
+            with mock.patch.object(server_ops_mod.urllib.request, "urlopen", return_value=_FakeResp()):
+                with mock.patch.object(server_ops_mod, "ping_node_handshake", side_effect=slow_ping):
+                    with mock.patch.object(server_ops_mod, "_schedule_async_probe", side_effect=spy_schedule):
                         t0 = time.monotonic()
                         res = self.srv_mod.get_servers_with_stats()
                         elapsed = time.monotonic() - t0
@@ -399,6 +400,18 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertLess(elapsed, 0.35, f"get_servers_with_stats blocked for {elapsed:.3f}s!")
         self.assertGreaterEqual(len(scheduled_calls), 1, "Expected async background probe to be scheduled")
+
+    def test_frontend_files_are_in_sync(self):
+        sync_script_path = os.path.join(REPO_ROOT, "scripts", "sync_frontend.py")
+        spec = importlib.util.spec_from_file_location("sync_frontend", sync_script_path)
+        sync_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sync_mod)
+        self.assertTrue(sync_mod.sync_frontend(check_only=True))
+
+    def test_modular_architecture_and_clean_db_init(self):
+        for mod_name in ["config", "themes", "sub_builder", "db_ops", "agent_script", "traffic", "server_ops", "notifications"]:
+            self.assertTrue(hasattr(self.srv_mod, mod_name), f"Missing submodule {mod_name} on server")
+        self.assertEqual(self.srv_mod.DOMAIN, self.srv_mod.config.DOMAIN)
 
 
 if __name__ == "__main__":

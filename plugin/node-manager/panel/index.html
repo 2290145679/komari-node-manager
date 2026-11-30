@@ -123,21 +123,21 @@
         <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/25">
           <span class="text-3xl">🌸</span>
         </div>
-        <h2 class="text-xl sm:text-2xl font-black bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari Admin</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">请输入管理员账号与密码登录控制台</p>
+        <h2 class="text-xl sm:text-2xl font-black bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari 服务登录</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">支持管理员与多用户账号，系统将自动识别身份并进入对应中心</p>
       </div>
 
       <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-4">
         <div>
-          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">管理员用户名</label>
-          <input type="text" id="loginUsername" required placeholder="admin" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">账号 / 用户名</label>
+          <input type="text" id="loginUsername" required placeholder="admin 或分配的用户名 (如 user1)" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">登录密码</label>
           <input type="password" id="loginPassword" required placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
         </div>
         <button type="submit" id="loginSubmitBtn" class="w-full py-3.5 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-lg shadow-purple-500/25 btn-tap flex items-center justify-center gap-2">
-          <span>进入管理控制台</span>
+          <span>立即登录</span>
           <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </button>
       </form>
@@ -502,10 +502,41 @@
           <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">多用户专属订阅管理</h1>
           <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">为朋友与团队分配独立订阅地址 · 支持一键轮换重置并彻底作废旧 UUID 凭据</p>
         </div>
-        <button onclick="openCreateUserModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-pink-600 via-purple-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 shadow-md shadow-pink-500/20 flex items-center justify-center gap-2 btn-tap">
-          <i data-lucide="user-plus" class="w-4 h-4"></i>
-          <span>新建用户订阅</span>
-        </button>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <a href="/user/" target="_blank" class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 border border-purple-200 dark:border-purple-800 flex items-center justify-center gap-1.5 btn-tap" title="打开普通用户自服务登录页面">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            <span>用户门户页面</span>
+          </a>
+          <button onclick="openCreateUserModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-pink-600 via-purple-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 shadow-md shadow-pink-500/20 flex items-center justify-center gap-2 btn-tap">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>新建用户订阅</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Subscription Profile Title Settings Card -->
+      <div class="bento-card p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-purple-100 dark:border-purple-900/30">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 flex items-center justify-center text-lg shadow-sm">
+            🏷️
+          </div>
+          <div>
+            <div class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <span>客户端订阅名称 (Profile-Title)</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-normal">Clash / 小火箭 / Sing-box 显示标题</span>
+            </div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              自定义客户端导入订阅时显示的默认名称，子用户将自动附加用户名（如：[名称] - user1）
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <input type="text" id="globalSubTitleInput" placeholder="例如: Komari Pro 优质节点" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-slate-100 w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-purple-500">
+          <button onclick="saveGlobalSubTitle()" id="saveSubTitleBtn" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-sm shrink-0 flex items-center gap-1.5 btn-tap">
+            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            <span>保存</span>
+          </button>
+        </div>
       </div>
 
       <!-- Users Grid -->
@@ -1101,13 +1132,7 @@
               <span id="lastCheckTimeText" class="text-[11px] text-slate-400">系统就绪</span>
             </div>
             <div id="updateChangelogBox" class="text-[11.5px] text-slate-500 dark:text-slate-400 space-y-1 pt-1 border-t border-slate-100 dark:border-zinc-800">
-              <div class="font-medium text-slate-600 dark:text-slate-300">当前版本特性 (v1.0.0 正式版)：</div>
-              <div class="pl-2 space-y-0.5">
-                <div>• 全面支持 VLESS-Reality、Hysteria 2、TUIC v5、Trojan 协议矩阵与多用户专属凭据</div>
-                <div>• 智能双栈支持：IPv4 / IPv6 自适应解析，一键克隆保护防覆写</div>
-                <div>• 原生免费逻辑校准：买断服务器自动联动为永久免费</div>
-                <div>• 全自动在线热更新体系，零停机秒级平滑生效</div>
-              </div>
+              <div class="text-slate-400">点击「检查更新」即可获取远端 GitHub 版本的更新日志。</div>
             </div>
           </div>
         </div>
@@ -1271,7 +1296,7 @@
   <!-- Modal: 服务器详细配置、费用与流量抽屉 -->
   <div id="modalEditServer" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-2xl bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[90vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <div>
           <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -1482,7 +1507,7 @@
   <!-- Modal: 添加 / 编辑 Ping 延迟监控任务 -->
   <div id="modalPingTask" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>📡 延迟测速任务设置</span>
@@ -1554,7 +1579,7 @@
   <!-- Modal: 单个服务器专属部署与对接指令 -->
   <div id="modalServerDeploy" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-xl bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <div>
           <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -1673,7 +1698,7 @@
   <!-- Modal: 通过 URL / GitHub 导入主题 -->
   <div id="modalImportThemeUrl" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <i data-lucide="link" class="w-4 h-4 text-purple-600"></i>
@@ -1710,7 +1735,7 @@
   <!-- Modal: 上传本地 ZIP 主题包 -->
   <div id="modalUploadThemeZip" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <i data-lucide="upload" class="w-4 h-4 text-blue-600"></i>
@@ -1742,7 +1767,7 @@
   <!-- Modal A: 添加服务器一键命令 -->
   <div id="modalAddServer" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-xl bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>🖥️ 添加受控服务器节点</span>
@@ -1764,6 +1789,13 @@
             <span class="text-[10px] text-amber-600 dark:text-amber-400">WARP/NAT/多IP机器填写</span>
           </label>
           <input type="text" id="addServerCustomIp" oninput="updateAddServerCmd()" placeholder="公网 IP / 域名 (留空则部署时自动识别)" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs sm:text-sm focus:outline-none font-mono">
+          <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+            <span>💡 若此机器此前曾被删除，输入 IP 将<b>自动解除防火墙拦截</b>。</span>
+            <button type="button" onclick="showBlockedIpsModal()" class="text-purple-600 dark:text-purple-400 hover:underline font-semibold flex items-center gap-1 shrink-0">
+              <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+              <span>拦截管理</span>
+            </button>
+          </div>
         </div>
 
         <!-- Component Selector Checkboxes -->
@@ -1829,10 +1861,53 @@
     </div>
   </div>
 
+  <!-- Modal: 防火墙安全拦截管理 -->
+  <div id="modalBlockedIps" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
+    <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+        <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-rose-500"></i>
+          <span>底层防火墙安全拦截管理</span>
+        </h3>
+        <button onclick="closeModal('modalBlockedIps')" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto py-4 space-y-4 flex-1">
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700/60 text-xs text-slate-600 dark:text-slate-300 space-y-2">
+          <div class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+            <i data-lucide="info" class="w-4 h-4 text-purple-500"></i>
+            <span>防御机制说明</span>
+          </div>
+          <p class="leading-relaxed">
+            当某台服务器被彻底删除、或废弃机器携带失效凭据死循环狂刷时，系统会在 Linux 内核防火墙（iptables）彻底拦截该 IP，避免耗费主控 CPU。
+          </p>
+          <p class="leading-relaxed text-emerald-600 dark:text-emerald-400 font-semibold">
+            ✨ 若您要再次重新接入该服务器，只需在此点击解封，或在添加服务器时输入该 IP 即可自动放行。
+          </p>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-200">当前被拦截的 IP 列表</span>
+          <button onclick="unblockIp('all')" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs font-bold transition flex items-center gap-1 btn-tap">
+            <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
+            <span>一键解封全部</span>
+          </button>
+        </div>
+
+        <div id="blockedIpsList" class="space-y-2">
+          <div class="p-4 text-center text-xs text-slate-400">正在查询拦截状态...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal B: 一键导入客户端 / 扫码 -->
   <div id="modalClientImport" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">📱 导入代理客户端 / 扫码</h3>
         <button onclick="closeModal('modalClientImport')" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
@@ -1882,7 +1957,7 @@
   <!-- Modal C: 新建用户专属订阅 -->
   <div id="modalCreateUser" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">👥 新建用户账号</h3>
         <button onclick="closeModal('modalCreateUser')" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
@@ -1930,7 +2005,7 @@
   <!-- Modal: 编辑用户与流量限额 -->
   <div id="modalEditUser" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>✏️ 编辑用户账号与流量配额</span>
@@ -1990,7 +2065,7 @@
   <!-- Modal: 编辑节点配置 -->
   <div id="modalEditNode" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[88vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>✏️ 编辑节点配置</span>
@@ -2090,139 +2165,112 @@
     </div>
   </div>
 
-  <!-- Modal D: 创建自建节点 -->
+  <!-- Modal D: 创建自建节点 (直连 / 落地 / 中转接落地 三合一) -->
   <div id="modalCreateNode" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
-    <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[88vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
-      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
-        <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">🌐 创建自建 Sing-box 节点</h3>
+    <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[90vh] flex flex-col">
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
+      
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div id="createNodeModalIcon" class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 flex items-center justify-center text-sm font-bold">
+            ⚡
+          </div>
+          <div>
+            <h3 id="createNodeModalTitle" class="text-base font-bold text-slate-800 dark:text-slate-100">新建自建节点</h3>
+            <p id="createNodeModalSubtitle" class="text-[11px] text-slate-400">请选择要创建的节点类型与路由拓扑</p>
+          </div>
+        </div>
         <button onclick="closeModal('modalCreateNode')" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div class="overflow-y-auto py-4 space-y-3.5 flex-1 text-xs">
-        <div>
-          <label id="createNodeServerSelectTitle" class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">所属服务器 (线路/入口机)</label>
-          <button type="button" id="btnPickRelayServer" onclick="openServerPicker('main')" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/80 hover:bg-purple-50/50 dark:hover:bg-purple-950/20 hover:border-purple-300 dark:hover:border-purple-700/60 transition-all flex items-center justify-between text-left group shadow-sm btn-tap">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0">
-                <i data-lucide="server" class="w-4 h-4"></i>
-              </div>
-              <div class="min-w-0">
-                <span id="createNodeServerSelectName" class="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm truncate block">请选择服务器</span>
-              </div>
-            </div>
-            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-hover:text-purple-500 transition-colors shrink-0"></i>
+      <!-- 3-Segment Mode Switcher: 直连节点 / 落地节点 / 中转接落地 -->
+      <div class="pt-3 pb-1 shrink-0">
+        <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-zinc-800/80 rounded-2xl border border-slate-200/60 dark:border-zinc-700/60">
+          <button type="button" id="tabModeDirect" onclick="switchCreateNodeMode('direct')" class="py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center gap-0.5 btn-tap bg-white dark:bg-zinc-700 text-purple-600 dark:text-purple-300 shadow-sm">
+            <span class="text-sm">🟢</span>
+            <span>直连节点</span>
           </button>
-          <input type="hidden" id="createNodeServerSelect" value="">
-
-          <!-- IP Version / Address Selector (IPv4 vs IPv6) -->
-          <div id="createNodeIpVersionSection" class="mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block font-semibold text-slate-600 dark:text-slate-400 text-xs">出网 IP 协议版本</label>
-              <span id="createNodeIpTypeBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-semibold">自动探测</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2" id="createNodeIpVersionGrid">
-              <button type="button" id="btnIpVersionV4" onclick="setCreateNodeIpVersion('v4')" class="p-2.5 rounded-xl border text-left transition-all btn-tap group">
-                <div class="flex items-center justify-between mb-0.5">
-                  <span class="font-bold text-xs flex items-center gap-1.5">
-                    <span id="dotIpV4" class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span>IPv4 节点</span>
-                  </span>
-                  <span id="badgeIpV4" class="text-[9px] px-1 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-slate-300">v4</span>
-                </div>
-                <div id="createNodeIpv4Display" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">未检测到</div>
-              </button>
-              <button type="button" id="btnIpVersionV6" onclick="setCreateNodeIpVersion('v6')" class="p-2.5 rounded-xl border text-left transition-all btn-tap group">
-                <div class="flex items-center justify-between mb-0.5">
-                  <span class="font-bold text-xs flex items-center gap-1.5">
-                    <span id="dotIpV6" class="w-2 h-2 rounded-full bg-purple-500"></span>
-                    <span>IPv6 节点</span>
-                  </span>
-                  <span id="badgeIpV6" class="text-[9px] px-1 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-slate-300">v6</span>
-                </div>
-                <div id="createNodeIpv6Display" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">未检测到</div>
-              </button>
-            </div>
-            <input type="hidden" id="createNodeSelectedIpVersion" value="v4">
-            <input type="hidden" id="createNodeSelectedIp" value="">
-            <div id="createNodeIpHint" class="mt-1.5 text-[11px]"></div>
-          </div>
-          <!-- Alert if no realm servers -->
-          <div id="createNodeNoRealmAlert" class="hidden mt-2 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-200 text-xs space-y-1">
-            <div class="font-bold flex items-center gap-1.5">
-              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600"></i>
-              <span>当前暂无在线并支持 Realm 的中转线路机</span>
-            </div>
-            <p class="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-              选择【线路-落地方案】的前提是中转机已部署 Realm 转发服务且在线。请先在一键安装脚本中加入 <code>--with-realm</code> 参数或在服务器管理中启用。
-            </p>
-          </div>
+          <button type="button" id="tabModeLanding" onclick="switchCreateNodeMode('landing')" class="py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center gap-0.5 btn-tap text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+            <span class="text-sm">🎯</span>
+            <span>落地节点</span>
+          </button>
+          <button type="button" id="tabModeRelay" onclick="switchCreateNodeMode('relay')" class="py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center gap-0.5 btn-tap text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
+            <span class="text-sm">✈️</span>
+            <span>中转接落地</span>
+          </button>
         </div>
+      </div>
 
-        <!-- Realm 中转落地配置 -->
-        <div class="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50/70 via-purple-50/40 to-pink-50/30 dark:from-indigo-950/20 dark:via-purple-950/20 dark:to-pink-950/10 border border-indigo-100 dark:border-indigo-900/40 space-y-3">
-          <div class="flex items-center justify-between">
-            <label for="createNodeEnableRelay" class="flex items-center gap-2 cursor-pointer select-none">
-              <input type="checkbox" id="createNodeEnableRelay" onchange="toggleCreateNodeRelayFields()" class="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-slate-300 dark:border-zinc-700 cursor-pointer">
-              <span class="font-bold text-slate-700 dark:text-slate-200 text-xs">✈️ 启用 Realm 端口中转落地模式 (海外出口机)</span>
-            </label>
-            <span id="createNodeRelayBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-500 font-medium">默认直连</span>
-          </div>
-
-          <div id="createNodeRelayFields" class="hidden pt-2.5 border-t border-indigo-100/80 dark:border-indigo-900/30 space-y-3">
-            <div>
-              <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">🎯 目标海外落地服务器 (Landing VPS)</label>
-              <button type="button" id="btnPickLandingServer" onclick="openServerPicker('landing')" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 hover:border-indigo-300 dark:hover:border-indigo-700/60 transition-all flex items-center justify-between text-left group shadow-sm btn-tap">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
-                    <i data-lucide="radio" class="w-4 h-4"></i>
-                  </div>
-                  <div class="min-w-0">
-                    <span id="createNodeLandingServerSelectName" class="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm truncate block">请选择目标落地服务器</span>
-                  </div>
+      <div class="overflow-y-auto py-3 space-y-3.5 flex-1 text-xs">
+        <!-- Section A: 直连节点 / 落地节点 表单 (Mode: direct & landing) -->
+        <div id="sectionDirectOrLandingForm" class="space-y-3.5">
+          <div>
+            <label id="createNodeServerSelectTitle" class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">所属服务器</label>
+            <button type="button" id="btnPickServer" onclick="openServerPicker('main')" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/80 hover:bg-purple-50/50 dark:hover:bg-purple-950/20 hover:border-purple-300 dark:hover:border-purple-700/60 transition-all flex items-center justify-between text-left group shadow-sm btn-tap">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0">
+                  <i data-lucide="server" class="w-4 h-4"></i>
                 </div>
-                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors shrink-0"></i>
-              </button>
-              <input type="hidden" id="createNodeLandingServerSelect" value="">
-              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">负责运行 Sing-box 核心解密并出网（支持原生IP/流媒体解锁）。</p>
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">中转机开放端口 (客户端连接端口)</label>
-                <input type="number" id="createNodeRelayPort" placeholder="NAT机请填分配的映射端口" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus:outline-none">
-              </div>
-              <div class="flex flex-col justify-end">
-                <div class="text-[11px] text-indigo-600 dark:text-indigo-400 leading-tight">
-                  中转机上的 Realm 将自动监听该端口并转发至落地机（NAT机请填服务商分配的公网端口）。
+                <div class="min-w-0">
+                  <span id="createNodeServerSelectName" class="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm truncate block">请选择服务器</span>
                 </div>
               </div>
-            </div>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-hover:text-purple-500 transition-colors shrink-0"></i>
+            </button>
+            <input type="hidden" id="createNodeServerSelect" value="">
 
-            <div class="p-2.5 rounded-xl bg-white/70 dark:bg-zinc-800/60 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-1.5 border border-indigo-100/50 dark:border-indigo-900/20">
-              <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5"></i>
-              <span><strong>转发拓扑：</strong>客户端 ➔ 入口线路机 (Realm) ➔ 海外落地机 (Sing-box) ➔ 目标互联网。国内客户端享受中转机低延迟直连，出口展现落地机纯净IP。</span>
+            <!-- IP Version / Address Selector (IPv4 vs IPv6) -->
+            <div id="createNodeIpVersionSection" class="mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block font-semibold text-slate-600 dark:text-slate-400 text-xs">出网 IP 协议版本</label>
+                <span id="createNodeIpTypeBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 font-semibold">自动探测</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2" id="createNodeIpVersionGrid">
+                <button type="button" id="btnIpVersionV4" onclick="setCreateNodeIpVersion('v4')" class="p-2.5 rounded-xl border text-left transition-all btn-tap group">
+                  <div class="flex items-center justify-between mb-0.5">
+                    <span class="font-bold text-xs flex items-center gap-1.5">
+                      <span id="dotIpV4" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span>IPv4 节点</span>
+                    </span>
+                    <span id="badgeIpV4" class="text-[9px] px-1 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-slate-300">v4</span>
+                  </div>
+                  <div id="createNodeIpv4Display" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">未检测到</div>
+                </button>
+                <button type="button" id="btnIpVersionV6" onclick="setCreateNodeIpVersion('v6')" class="p-2.5 rounded-xl border text-left transition-all btn-tap group">
+                  <div class="flex items-center justify-between mb-0.5">
+                    <span class="font-bold text-xs flex items-center gap-1.5">
+                      <span id="dotIpV6" class="w-2 h-2 rounded-full bg-purple-500"></span>
+                      <span>IPv6 节点</span>
+                    </span>
+                    <span id="badgeIpV6" class="text-[9px] px-1 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-slate-300">v6</span>
+                  </div>
+                  <div id="createNodeIpv6Display" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">未检测到</div>
+                </button>
+              </div>
+              <input type="hidden" id="createNodeSelectedIpVersion" value="v4">
+              <input type="hidden" id="createNodeSelectedIp" value="">
+              <div id="createNodeIpHint" class="mt-1.5 text-[11px]"></div>
             </div>
           </div>
-        </div>
-        <div>
-          <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">协议类型</label>
-          <select id="createNodeProtocol" onchange="toggleProtocolFields()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
-            <option value="vless_reality">VLESS + Reality (极力推荐)</option>
-            <option value="hysteria2">Hysteria 2 (UDP 高速抗阻断)</option>
-            <option value="tuic">TUIC v5 (QUIC 高性能协议)</option>
-            <option value="trojan">Trojan (标准 TLS 伪装)</option>
-            <option value="vmess_ws">VMess + WebSocket</option>
-          </select>
-        </div>
-        <div class="grid grid-cols-2 gap-3 items-end">
+
+          <div>
+            <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">协议类型</label>
+            <select id="createNodeProtocol" onchange="toggleProtocolFields()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+              <option value="vless_reality">VLESS + Reality (极力推荐)</option>
+              <option value="hysteria2">Hysteria 2 (UDP 高速抗阻断)</option>
+              <option value="tuic">TUIC v5 (QUIC 高性能协议)</option>
+              <option value="trojan">Trojan (标准 TLS 伪装)</option>
+              <option value="vmess_ws">VMess + WebSocket</option>
+            </select>
+          </div>
           <div>
             <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">节点名称</label>
-            <input type="text" id="createNodeName" oninput="onNodeNameInput()" placeholder="输入节点名称" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            <input type="text" id="createNodeName" oninput="onNodeNameInput()" placeholder="节点显示名称" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
           </div>
-          <div>
+          <div id="createNodePortRow">
             <div class="flex items-center justify-between mb-1">
               <div class="flex items-center gap-2">
                 <label id="createNodePortLabel" class="block font-semibold text-slate-600 dark:text-slate-400">服务端口</label>
@@ -2230,51 +2278,165 @@
                   <span>🎲 换一个</span>
                 </button>
               </div>
+              <button type="button" onclick="checkCurrentNativePortReachability()" id="btnCheckNativePort" class="text-[11px] text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-semibold flex items-center gap-1 transition-colors px-2 py-0.5 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-950/30 btn-tap" title="检测该端口公网映射与连通性">
+                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                <span id="btnCheckNativePortText">测公网通不通</span>
+              </button>
             </div>
-            <input type="number" id="createNodePort" placeholder="例如: 28419" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none font-mono">
+            <input type="number" id="createNodePort" oninput="const s=document.getElementById('createNodePortStatus'); if(s) s.innerHTML='';" placeholder="例如: 28419" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none font-mono">
+            <div id="createNodePortStatus" class="mt-1"></div>
           </div>
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block font-semibold text-slate-600 dark:text-slate-400">伪装域名 (SNI)</label>
-            <div class="relative">
-              <select onchange="applySniPreset(this.value, 'createNodeSni'); this.selectedIndex=0;" class="text-[11px] bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 font-semibold border border-purple-200 dark:border-purple-800/60 rounded-lg px-2 py-0.5 outline-none cursor-pointer hover:bg-purple-100 transition-colors">
-                <option value="" disabled selected>⚡ 选择热门大厂域名...</option>
-                <option value="addons.mozilla.org">Mozilla · addons.mozilla.org (默认推荐)</option>
-                <option value="www.microsoft.com">微软 · www.microsoft.com</option>
-                <option value="gateway.icloud.com">苹果 · gateway.icloud.com (iCloud)</option>
-                <option value="www.apple.com">苹果 · www.apple.com</option>
-                <option value="aws.amazon.com">亚马逊 · aws.amazon.com</option>
-                <option value="dl.google.com">谷歌 · dl.google.com</option>
-                <option value="www.speedtest.net">测速网 · www.speedtest.net</option>
-                <option value="dash.cloudflare.com">Cloudflare · dash.cloudflare.com</option>
-              </select>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block font-semibold text-slate-600 dark:text-slate-400">伪装域名 (SNI)</label>
+              <div class="relative">
+                <select onchange="applySniPreset(this.value, 'createNodeSni'); this.selectedIndex=0;" class="text-[11px] bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 font-semibold border border-purple-200 dark:border-purple-800/60 rounded-lg px-2 py-0.5 outline-none cursor-pointer hover:bg-purple-100 transition-colors">
+                  <option value="" disabled selected>⚡ 选择热门大厂域名...</option>
+                  <option value="addons.mozilla.org">Mozilla · addons.mozilla.org (默认推荐)</option>
+                  <option value="www.microsoft.com">微软 · www.microsoft.com</option>
+                  <option value="gateway.icloud.com">苹果 · gateway.icloud.com (iCloud)</option>
+                  <option value="www.apple.com">苹果 · www.apple.com</option>
+                  <option value="aws.amazon.com">亚马逊 · aws.amazon.com</option>
+                  <option value="dl.google.com">谷歌 · dl.google.com</option>
+                  <option value="www.speedtest.net">测速网 · www.speedtest.net</option>
+                  <option value="dash.cloudflare.com">Cloudflare · dash.cloudflare.com</option>
+                </select>
+              </div>
+            </div>
+            <input type="text" id="createNodeSni" list="sniPresetList" placeholder="addons.mozilla.org" value="addons.mozilla.org" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            <datalist id="sniPresetList">
+              <option value="addons.mozilla.org">Mozilla 插件中心</option>
+              <option value="www.microsoft.com">微软官网</option>
+              <option value="gateway.icloud.com">Apple iCloud 网关</option>
+              <option value="www.apple.com">Apple 官网</option>
+              <option value="aws.amazon.com">亚马逊 AWS</option>
+              <option value="dl.google.com">Google 下载中心</option>
+              <option value="www.speedtest.net">Speedtest 测速网</option>
+              <option value="dash.cloudflare.com">Cloudflare 控制台</option>
+            </datalist>
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" onclick="applySniPreset('addons.mozilla.org', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Mozilla</button>
+              <button type="button" onclick="applySniPreset('www.microsoft.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Microsoft</button>
+              <button type="button" onclick="applySniPreset('gateway.icloud.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">iCloud</button>
+              <button type="button" onclick="applySniPreset('www.apple.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Apple</button>
+              <button type="button" onclick="applySniPreset('aws.amazon.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">AWS</button>
+              <button type="button" onclick="applySniPreset('dl.google.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Google</button>
             </div>
           </div>
-          <input type="text" id="createNodeSni" list="sniPresetList" placeholder="addons.mozilla.org" value="addons.mozilla.org" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
-          <datalist id="sniPresetList">
-            <option value="addons.mozilla.org">Mozilla 插件中心</option>
-            <option value="www.microsoft.com">微软官网</option>
-            <option value="gateway.icloud.com">Apple iCloud 网关</option>
-            <option value="www.apple.com">Apple 官网</option>
-            <option value="aws.amazon.com">亚马逊 AWS</option>
-            <option value="dl.google.com">Google 下载中心</option>
-            <option value="www.speedtest.net">Speedtest 测速网</option>
-            <option value="dash.cloudflare.com">Cloudflare 控制台</option>
-          </datalist>
-          <div class="flex flex-wrap gap-1.5 mt-2">
-            <button type="button" onclick="applySniPreset('addons.mozilla.org', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Mozilla</button>
-            <button type="button" onclick="applySniPreset('www.microsoft.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Microsoft</button>
-            <button type="button" onclick="applySniPreset('gateway.icloud.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">iCloud</button>
-            <button type="button" onclick="applySniPreset('www.apple.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Apple</button>
-            <button type="button" onclick="applySniPreset('aws.amazon.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">AWS</button>
-            <button type="button" onclick="applySniPreset('dl.google.com', 'createNodeSni')" class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-purple-100 hover:text-purple-600 dark:hover:bg-purple-950/40 dark:hover:text-purple-300 text-slate-500 transition-colors btn-tap">Google</button>
-          </div>
+
+          <button id="btnSubmitDirectOrLanding" onclick="submitCreateNativeNode()" class="w-full py-3 rounded-xl font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md shadow-purple-500/20 btn-tap">
+            一键生成并部署自建节点
+          </button>
         </div>
 
-        <button onclick="submitCreateNativeNode()" class="w-full py-3 rounded-xl font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md shadow-purple-500/20 btn-tap">
-          一键生成并部署自建节点
-        </button>
+        <!-- Section B: 中转接落地专属表单 (Mode: relay) -->
+        <div id="sectionRelayForm" class="hidden space-y-3.5">
+          <!-- 1. 中转入口线路机 -->
+          <div>
+            <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">✈️ 中转入口服务器</label>
+            <button type="button" onclick="openServerPicker('relay_entry')" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/80 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 hover:border-indigo-300 dark:hover:border-indigo-700/60 transition-all flex items-center justify-between text-left group shadow-sm btn-tap">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                  <i data-lucide="git-branch" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0">
+                  <span id="createRelayServerName" class="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm truncate block">请选择中转服务器</span>
+                  <span id="createRelayServerIpHint" class="text-[11px] text-slate-400 block truncate"></span>
+                </div>
+              </div>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors shrink-0"></i>
+            </button>
+            <input type="hidden" id="createRelayServerUuid" value="">
+          </div>
+
+          <!-- 2. 关联已有落地节点 -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block font-semibold text-slate-600 dark:text-slate-400">🎯 关联落地节点</label>
+              <button type="button" onclick="switchCreateNodeMode('landing')" class="text-[10px] text-pink-600 dark:text-pink-400 hover:underline font-semibold flex items-center gap-0.5">
+                <span>➕ 新建落地节点</span>
+              </button>
+            </div>
+            <select id="createRelayTargetNodeSelect" onchange="onRelayTargetNodeChange()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none font-bold text-slate-800 dark:text-slate-100 text-xs">
+              <option value="" disabled selected>请选择目标落地节点...</option>
+            </select>
+            <div id="createRelayTargetNodeCard" class="hidden mt-2 p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/80 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div id="targetNodeBadge" class="text-[10px] font-bold text-purple-600 dark:text-purple-400"></div>
+                  <div id="targetNodeName" class="font-bold text-xs text-slate-800 dark:text-slate-100 truncate"></div>
+                  <div id="targetNodeDetail" class="text-[11px] text-slate-500 font-mono"></div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="checkCurrentLandingNodePortReachability()" id="btnCheckLandingPort" class="px-2 py-1 rounded-lg bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-300 hover:bg-pink-100 dark:hover:bg-pink-900/60 text-[10px] font-bold flex items-center gap-1 transition-colors btn-tap" title="检测落地节点公网端口是否通畅">
+                    <i data-lucide="zap" class="w-3 h-3"></i>
+                    <span id="btnCheckLandingPortText">测落地端口</span>
+                  </button>
+                  <div class="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 text-[10px] font-bold shrink-0">
+                    ✓ 核心就绪
+                  </div>
+                </div>
+              </div>
+              <div id="targetNodePortStatus"></div>
+            </div>
+          </div>
+
+          <!-- 3. 中转机开放端口 -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block font-semibold text-slate-600 dark:text-slate-400">中转开放端口</label>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="checkCurrentRelayPortReachability()" id="btnCheckRelayPort" class="text-[10px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 flex items-center gap-1 font-semibold px-1.5 py-0.5 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/30 btn-tap" title="检测中转机该端口公网是否通畅">
+                  <i data-lucide="zap" class="w-3 h-3"></i>
+                  <span id="btnCheckRelayPortText">测端口通不通</span>
+                </button>
+                <button type="button" onclick="autoSuggestRelayPort()" class="text-[10px] text-slate-500 dark:text-slate-400 hover:text-indigo-600 flex items-center gap-1 font-semibold">
+                  <i data-lucide="sparkles" class="w-3 h-3"></i>
+                  <span>智能分配</span>
+                </button>
+              </div>
+            </div>
+            <input type="number" id="createRelayPort" oninput="onRelayPortInputChange()" placeholder="11102" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none font-mono text-sm">
+            <div id="createRelayPortStatus" class="mt-1"></div>
+          </div>
+
+          <!-- 4. 中转节点名称 -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block font-semibold text-slate-600 dark:text-slate-400">节点名称</label>
+              <button type="button" onclick="resetRelayDefaultName()" class="text-[10px] text-slate-400 hover:text-indigo-500 transition">恢复默认</button>
+            </div>
+            <input type="text" id="createRelayNodeName" placeholder="中转节点显示名称" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+          </div>
+
+          <!-- 5. 可视化拓扑实时预览 -->
+          <div class="p-3 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-purple-50/50 to-pink-50/40 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-pink-950/10 border border-indigo-100 dark:border-indigo-900/30 space-y-2">
+            <div class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+              <i data-lucide="route" class="w-3.5 h-3.5"></i>
+              <span>转发拓扑预览</span>
+            </div>
+            <div class="flex items-center justify-between text-xs py-1">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-slate-200 text-[10px]">客户端</span>
+              </div>
+              <span class="text-slate-400 font-mono text-xs">➔</span>
+              <div class="flex items-center gap-1 min-w-0 max-w-[40%]">
+                <span class="text-indigo-600 dark:text-indigo-400 font-bold">✈️</span>
+                <span id="topoRelayName" class="font-bold text-slate-700 dark:text-slate-200 truncate">中转机:端口</span>
+              </div>
+              <span class="text-slate-400 font-mono text-xs">➔</span>
+              <div class="flex items-center gap-1 min-w-0 max-w-[40%]">
+                <span class="text-pink-600 dark:text-pink-400 font-bold">🎯</span>
+                <span id="topoLandingName" class="font-bold text-slate-700 dark:text-slate-200 truncate">落地机:端口</span>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="submitCreateRelayNode()" class="w-full py-3 rounded-xl font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-500/20 btn-tap flex items-center justify-center gap-2">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>一键生成并部署 Realm 中转接落地节点</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -2328,7 +2490,7 @@
   <!-- Modal: 统一主题服务器选择抽屉 (Macaron Bento Style) -->
   <div id="modalServerPicker" class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[75vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800 shrink-0">
         <div class="flex items-center gap-2.5">
           <div id="serverPickerIcon" class="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0">
@@ -2355,7 +2517,7 @@
   <!-- Modal: 自定义告警规则参数配置 (Alert Rule Config Modal) -->
   <div id="modalAlertRuleConfig" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[88vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800 shrink-0">
         <div class="flex items-center gap-2.5 min-w-0">
           <div id="ruleConfigIconContainer" class="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0">
@@ -2390,7 +2552,7 @@
   <!-- Modal E: 导入外部节点 -->
   <div id="modalImportNode" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
-      <div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing sm:hidden touch-none" title="按住小横条下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full pointer-events-none"></div></div>
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
         <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">📥 批量导入外部节点链接</h3>
         <button onclick="closeModal('modalImportNode')" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
@@ -2411,7 +2573,7 @@
   <!-- Modal F: 移动端“更多”菜单抽屉 -->
   <div id="sheetMore" class="fixed inset-0 z-50 flex items-end justify-center p-0 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
     <div class="sheet-panel w-full bg-white dark:bg-zinc-900 rounded-t-3xl p-5 shadow-2xl border-t border-slate-200 dark:border-zinc-800 pb-10 transition-transform duration-200">
-      <div onclick="closeModal('sheetMore')" class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded-full mx-auto mb-3 cursor-pointer transition btn-tap" title="点击收回"></div>
+      <div class="sheet-drag-handle w-full py-2.5 -mt-2 mb-1 flex justify-center items-center cursor-grab active:cursor-grabbing touch-none" onclick="closeModal('sheetMore')" title="点击或下拉收回"><div class="w-12 h-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded-full pointer-events-none transition"></div></div>
       
       <div class="flex items-center justify-between mb-3 px-1">
         <div class="flex items-center gap-1.5">
@@ -2423,7 +2585,7 @@
         </button>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
         <button onclick="switchTab('theme'); closeModal('sheetMore')" class="p-3 rounded-2xl bg-fuchsia-50 dark:bg-fuchsia-950/20 text-fuchsia-600 flex flex-col items-center gap-2 btn-tap">
           <i data-lucide="palette" class="w-6 h-6"></i>
           <span class="text-xs font-bold">主题设置</span>
@@ -2443,6 +2605,10 @@
         <button onclick="switchTab('settings'); closeModal('sheetMore')" class="p-3 rounded-2xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-slate-200 flex flex-col items-center gap-2 btn-tap">
           <i data-lucide="settings" class="w-6 h-6"></i>
           <span class="text-xs font-bold">系统设置</span>
+        </button>
+        <button onclick="showBlockedIpsModal(); closeModal('sheetMore')" class="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/20 text-rose-600 flex flex-col items-center gap-2 btn-tap">
+          <i data-lucide="shield-alert" class="w-6 h-6"></i>
+          <span class="text-xs font-bold">防火墙拦截</span>
         </button>
       </div>
 
@@ -2531,7 +2697,6 @@
       }
       await checkAuthAndLoad();
       startRealtimePolling();
-      checkSystemUpdate(false);
     });
 
     function initLucide() {
@@ -2678,7 +2843,7 @@
     }
     function openClientImportModal() { openModal('modalClientImport'); generateUniversalQr(); }
     function openCreateUserModal() { openModal('modalCreateUser'); }
-    function openCreateNodeModal() {
+    function openCreateNodeModal(initialMode = 'direct', targetLandingNodeId = null) {
       // Defensively purge any search box pollution
       const searchEl = document.getElementById('nodeSearchInput');
       if (searchEl && (searchEl.value.toLowerCase() === 'admin' || searchEl.value.toLowerCase() === 'root')) {
@@ -2689,16 +2854,18 @@
       state.nodeNameUserModified = false;
       const nameInput = document.getElementById('createNodeName');
       if (nameInput) nameInput.value = '';
-      const chk = document.getElementById('createNodeEnableRelay');
-      if (chk) chk.checked = false;
-      const rPort = document.getElementById('createNodeRelayPort');
-      if (rPort) rPort.value = '';
       const sniInput = document.getElementById('createNodeSni');
       if (sniInput && !sniInput.value) sniInput.value = 'addons.mozilla.org';
-      toggleCreateNodeRelayFields();
-      populateServerSelectForNode();
+
+      const portStatus = document.getElementById('createNodePortStatus');
+      if (portStatus) portStatus.innerHTML = '';
+      const landingPortStatus = document.getElementById('targetNodePortStatus');
+      if (landingPortStatus) landingPortStatus.innerHTML = '';
+      const relayPortStatus = document.getElementById('createRelayPortStatus');
+      if (relayPortStatus) relayPortStatus.innerHTML = '';
+
+      switchCreateNodeMode(initialMode, targetLandingNodeId);
       randomizeCreateNodePort(true);
-      updateCreateNodeDefaultName();
       openModal('modalCreateNode');
     }
     function openImportNodeModal() { openModal('modalImportNode'); }
@@ -2720,43 +2887,94 @@
       }
     });
 
-    // Mobile swipe-down to dismiss for bottom sheets
+    // Mobile swipe-down to dismiss for bottom sheets (Strictly requires dragging the top handle bar)
     (function initBottomSheetSwipe() {
       document.addEventListener('DOMContentLoaded', () => {
-        const sheets = ['sheetMore', 'modalEditServer', 'modalPingTask', 'modalServerDeploy', 'modalImportThemeUrl', 'modalUploadThemeZip', 'modalAddServer', 'modalClientImport', 'modalCreateUser', 'modalCreateNode', 'modalImportNode'];
-        sheets.forEach(id => {
-          const sheet = document.getElementById(id);
-          if (!sheet) return;
+        document.querySelectorAll('.sheet-backdrop').forEach(sheet => {
+          const id = sheet.id;
+          if (!id || id === 'loginOverlay') return;
           const panel = sheet.querySelector('.sheet-panel');
           if (!panel) return;
+
           let startY = 0;
           let currentY = 0;
           let isDragging = false;
 
-          panel.addEventListener('touchstart', (e) => {
-            if (panel.scrollTop > 5) return;
-            startY = e.touches[0].clientY;
+          const onStart = (clientY, target) => {
+            // ONLY trigger drag if user touches the top handle bar
+            const handle = target.closest('.sheet-drag-handle') ||
+                           (target.classList && target.classList.contains('w-12') && target.classList.contains('h-1.5')) ||
+                           target.closest('.w-12.h-1\\.5');
+            if (!handle) {
+              isDragging = false;
+              return false;
+            }
+            startY = clientY;
             currentY = startY;
             isDragging = true;
+            panel.style.transition = 'none';
+            return true;
+          };
+
+          const onMove = (clientY) => {
+            if (!isDragging) return;
+            currentY = clientY;
+            const diff = currentY - startY;
+            if (diff > 0) {
+              panel.style.transform = `translateY(${diff}px)`;
+            } else {
+              panel.style.transform = '';
+            }
+          };
+
+          const finishDrag = () => {
+            if (!isDragging) return;
+            isDragging = false;
+            const diff = currentY - startY;
+            panel.style.transition = 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)';
+            if (diff > 60) {
+              panel.style.transform = 'translateY(100%)';
+              setTimeout(() => {
+                closeModal(id);
+                panel.style.transform = '';
+                panel.style.transition = '';
+              }, 200);
+            } else {
+              panel.style.transform = '';
+              setTimeout(() => {
+                panel.style.transition = '';
+              }, 220);
+            }
+          };
+
+          // Touch events on panel
+          panel.addEventListener('touchstart', (e) => {
+            if (e.touches && e.touches[0]) {
+              onStart(e.touches[0].clientY, e.target);
+            }
           }, { passive: true });
 
           panel.addEventListener('touchmove', (e) => {
             if (!isDragging) return;
-            currentY = e.touches[0].clientY;
-            const diff = currentY - startY;
-            if (diff > 0) {
-              panel.style.transform = `translateY(${diff}px)`;
+            if (e.touches && e.touches[0]) {
+              onMove(e.touches[0].clientY);
             }
           }, { passive: true });
 
-          panel.addEventListener('touchend', () => {
-            if (!isDragging) return;
-            isDragging = false;
-            const diff = currentY - startY;
-            if (diff > 70) {
-              closeModal(id);
-            } else {
-              panel.style.transform = '';
+          panel.addEventListener('touchend', finishDrag);
+          panel.addEventListener('touchcancel', finishDrag);
+
+          // Mouse drag support on handle
+          panel.addEventListener('mousedown', (e) => {
+            if (onStart(e.clientY, e.target)) {
+              const onMouseMove = (ev) => onMove(ev.clientY);
+              const onMouseUp = () => {
+                window.removeEventListener('mousemove', onMouseMove);
+                window.removeEventListener('mouseup', onMouseUp);
+                finishDrag();
+              };
+              window.addEventListener('mousemove', onMouseMove);
+              window.addEventListener('mouseup', onMouseUp);
             }
           });
         });
@@ -2794,27 +3012,55 @@
       const p = document.getElementById('loginPassword').value.trim();
       const btn = document.getElementById('loginSubmitBtn');
       btn.disabled = true;
-      btn.innerText = '正在验证登录...';
+      btn.innerText = '正在智能识别身份...';
 
       try {
-        const res = await fetch('/api/login', {
+        // 1. Try Admin login first (/api/login)
+        let isAdmin = false;
+        try {
+          const adminRes = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, password: p })
+          });
+          if (adminRes.ok) {
+            const adminData = await adminRes.json().catch(() => null);
+            if (adminData && adminData.status !== 'error') {
+              isAdmin = true;
+            }
+          }
+        } catch (_) {}
+
+        if (isAdmin) {
+          showToast('👑 管理员身份验证通过，欢迎进入管理控制台！', 'success');
+          document.getElementById('loginOverlay').classList.add('hidden');
+          await refreshData();
+          return;
+        }
+
+        // 2. Try User subscription login (/api/node-mgr/user/login)
+        const userRes = await fetch('/api/node-mgr/user/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: u, password: p })
-        });
-        const data = await res.json();
-        if (res.ok && data.status !== 'error') {
-          showToast('🎉 登录成功，欢迎进入管理控制台！', 'success');
-          document.getElementById('loginOverlay').classList.add('hidden');
-          await refreshData();
-        } else {
-          showToast(data.message || '用户名或密码错误', 'error');
+        }).then(r => r.json()).catch(() => null);
+
+        if (userRes && userRes.ok && userRes.token) {
+          showToast(`👤 欢迎回来【${userRes.user?.name || u}】！正在进入用户中心...`, 'success');
+          localStorage.setItem('komari_sub_token', userRes.token);
+          setTimeout(() => {
+            window.location.href = `/user/?token=${encodeURIComponent(userRes.token)}`;
+          }, 500);
+          return;
         }
+
+        // 3. Both failed
+        showToast('用户名或密码错误，请核对后重试', 'error');
       } catch (err) {
-        showToast('登录请求失败: ' + err.message, 'error');
+        showToast('登录验证异常: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = '<span>进入管理控制台</span><i data-lucide="arrow-right" class="w-4 h-4"></i>';
+        btn.innerHTML = '<span>立即登录</span><i data-lucide="arrow-right" class="w-4 h-4"></i>';
         initLucide();
       }
     }
@@ -2837,7 +3083,8 @@
         loadRules(),
         loadAlerts(),
         loadSystem(),
-        loadSystemConfigs()
+        loadSystemConfigs(),
+        checkSystemUpdate(false)
       ]);
       initLucide();
     }
@@ -3226,6 +3473,14 @@
           vmess_ws: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
         };
         const badgeColor = protoBadges[n.protocol] || 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-slate-300';
+        const protoLabels = {
+          vless_reality: 'VLESS Reality',
+          hysteria2: 'Hysteria 2',
+          tuic: 'TUIC',
+          trojan: 'Trojan',
+          vmess_ws: 'VMess WS'
+        };
+        const protoText = protoLabels[n.protocol] || (n.protocol || 'CUSTOM').toUpperCase().replace('_', ' ');
 
         const lat = state.nodeLatencies[n.id] !== undefined ? state.nodeLatencies[n.id] : n.ping_ms;
         let latBadge = '';
@@ -3233,7 +3488,7 @@
           latBadge = `<span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold bg-purple-100 text-purple-700 status-pulse">测速中</span>`;
         } else if (typeof lat === 'number' && lat > 0) {
           const c = lat < 100 ? 'bg-emerald-100 text-emerald-700' : (lat < 220 ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700');
-          latBadge = `<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-bold ${c}">⚡ ${lat} ms</span>`;
+          latBadge = `<span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold ${c}">⚡ ${lat} ms</span>`;
         } else if (lat === -1) {
           latBadge = `<span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold bg-rose-100 text-rose-700">超时</span>`;
         }
@@ -3289,91 +3544,122 @@
           statusDot = `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 status-pulse"></span>在线</span>`;
         }
 
+        // 判定该节点所对应的主机是否确实拥有 IPv6
+        const directSrv = state.servers?.find(s => s.uuid === n.server_uuid);
+        const relaySrv = n.is_relay ? state.servers?.find(s => s.uuid === n.relay_server_uuid) : null;
+        const hostSrv = n.is_relay ? (relaySrv || directSrv) : directSrv;
+        const serverHasIpv6 = !!(hostSrv && (hostSrv.ipv6 || hostSrv.ipv6_address || hostSrv.ip_v6));
+
+        // 关键路由信息：服务器、端口、中转
+        const routeInfoHtml = n.is_relay ? `
+          <div class="p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-purple-50/60 to-pink-50/40 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-pink-950/10 border border-indigo-100/80 dark:border-indigo-900/40 flex items-center justify-between text-xs">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-5 h-5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs shrink-0 font-bold">✈️</span>
+              <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.relay_server_name || '中转机')}</span>
+              <span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 font-bold shrink-0">:${n.relay_port || n.port}</span>
+            </div>
+            <div class="flex items-center gap-1 text-slate-400 dark:text-slate-500 shrink-0 px-1 font-mono font-bold text-xs">➔</div>
+            <div class="flex items-center gap-1.5 min-w-0 justify-end">
+              <span class="w-5 h-5 rounded-md bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center text-xs shrink-0 font-bold">🎯</span>
+              <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.server_name || '落地机')}</span>
+              <span class="font-mono text-[11px] text-pink-600 dark:text-pink-400 font-bold shrink-0">:${n.port}</span>
+            </div>
+          </div>
+        ` : `
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-zinc-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs shrink-0">
+                <i data-lucide="server" class="w-3 h-3"></i>
+              </span>
+              <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.server_name || '自建服务器')}</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-zinc-800 px-2 py-0.5 rounded-lg border border-slate-200/60 dark:border-zinc-700">
+              <span class="text-slate-400 font-sans text-[10px]">端口:</span>
+              <span class="font-bold text-purple-600 dark:text-purple-400">${n.port || '-'}</span>
+              <span class="text-slate-300 dark:text-zinc-600">·</span>
+              <span class="truncate max-w-[130px] sm:max-w-none text-slate-500">${n.server_ip || '127.0.0.1'}</span>
+            </div>
+          </div>
+        `;
+
         return `
-          <div class="bento-card p-4 sm:p-5 flex flex-col space-y-3 border-slate-100 dark:border-zinc-800/80 hover:border-purple-200 dark:hover:border-purple-900/40 transition-all ${cardOfflineBorder}">
+          <div class="bento-card p-4 sm:p-5 flex flex-col justify-between space-y-3 relative overflow-hidden transition-all duration-200 border-slate-100 dark:border-zinc-800/80 hover:border-purple-200 dark:hover:border-purple-900/40 ${cardOfflineBorder}">
             <!-- Row 1: Header (Protocol, Name, Latency, Status) -->
             <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-2 flex-wrap min-w-0">
-                <span class="inline-flex items-center px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider ${badgeColor}">
-                  ${n.protocol.replace('_', ' ')}
-                </span>
-                <h3 class="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 break-words">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${badgeColor} shrink-0">
+                    ${protoText}
+                  </span>
+                  ${n.is_relay 
+                    ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/40 shrink-0">✈️ 中转</span>' 
+                    : (n.is_landing || (n.name && n.name.includes('[落地]')))
+                      ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-300 border border-pink-200/60 dark:border-pink-800/40 shrink-0" title="该节点仅作为出网底座运行，不推送到用户客户端订阅">🎯 落地底座 (不入订阅)</span>'
+                      : '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40 shrink-0">🟢 直连</span>'
+                  }
+                  ${n.name.includes('[IPv6]') ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 shrink-0">IPv6</span>' : ''}
+                  ${n.is_external ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 shrink-0">外部</span>' : ''}
+                </div>
+                <h3 class="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 break-words leading-snug">
                   ${escapeHtml(n.name)}
                 </h3>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
                 ${latBadge}
                 ${statusDot}
               </div>
             </div>
 
-            <!-- Row 2: Metadata Info Pills (Server, IP:Port, SNI, IPv6) -->
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              ${n.is_relay ? `
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-indigo-500/10 via-purple-500/15 to-pink-500/10 border border-indigo-200/80 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-semibold">
-                  <i data-lucide="plane-takeoff" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i>
-                  <span>中转: ${escapeHtml(n.relay_server_name || '线路机')} (${n.relay_server_ip || '-'}:${n.relay_port || n.port}) ➔ 落地: ${escapeHtml(n.server_name || '落地机')}</span>
-                </span>
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">Realm 中转</span>
-              ` : `
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-slate-300 font-medium">
-                  <i data-lucide="server" class="w-3 h-3 text-slate-400"></i>
-                  <span>${escapeHtml(n.server_name || '自建')}</span>
-                </span>
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-mono">
-                  <i data-lucide="network" class="w-3 h-3 text-slate-400"></i>
-                  <span>${n.server_ip || '127.0.0.1'}:${n.port || '-'}</span>
-                </span>
-              `}
-              ${n.sni ? `
-                <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 font-mono text-[10px]">
-                  <i data-lucide="shield" class="w-3 h-3 text-purple-400"></i>
-                  <span>${escapeHtml(n.sni)}</span>
-                </span>
-              ` : ''}
-              ${n.name.includes('[IPv6]') ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">IPv6</span>` : ''}
-              ${n.is_external ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">外部</span>` : ''}
-            </div>
+            <!-- Row 2: 核心关键信息展示 (服务器、端口、中转/直连拓扑) -->
+            ${routeInfoHtml}
             ${offlineBanner}
 
-            <!-- Row 3: Actions Toolbar -->
-            <div class="pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <!-- Ping button -->
-                <button onclick="pingSingleNode(${n.id})" id="ping-btn-${n.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center gap-1">
+            <!-- Row 3: 底部操作栏 (紧凑单行排布，不折行不凌乱) -->
+            <div class="pt-2.5 border-t border-slate-100 dark:border-zinc-800/70 flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1 sm:gap-1.5 flex-nowrap overflow-x-auto no-scrollbar py-0.5">
+                <!-- 测速 -->
+                <button onclick="pingSingleNode(${n.id})" id="ping-btn-${n.id}" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="实时测速">
                   <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                   <span>测速</span>
                 </button>
 
-                <!-- Edit Node -->
-                <button onclick="openEditNodeModal(${n.id})" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center gap-1">
-                  <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                  <span>编辑</span>
-                </button>
+                <!-- 为自建落地底座节点挂载 Realm 端口中转 -->
+                ${(!n.is_relay && !n.is_external && (n.is_landing || (n.name && n.name.includes('[落地]')))) ? `
+                  <button onclick="openCreateNodeModal('relay', ${n.id})" class="px-2.5 py-1 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="为此落地底座挂载 Realm 端口中转">
+                    <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                    <span>+中转</span>
+                  </button>
+                ` : ''}
 
-                <!-- Copy Link -->
-                <button onclick="copyNodeLink(${n.id})" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 transition btn-tap flex items-center gap-1">
+                <!-- 复制 -->
+                <button onclick="copyNodeLink(${n.id})" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="复制节点直连链接">
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   <span>复制</span>
                 </button>
 
-                <!-- Clone IPv6 -->
-                ${(!n.is_external && !n.name.includes('[IPv6]')) ? `
-                  <button onclick="cloneIpv6Node(${n.id})" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-blue-700 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap flex items-center gap-1">
+                <!-- 编辑 -->
+                <button onclick="openEditNodeModal(${n.id})" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="编辑节点参数">
+                  <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                  <span>编辑</span>
+                </button>
+
+                <!-- 克隆 IPv6 (仅当对应服务器真的有 IPv6 时才渲染，绝不占用无 IPv6 机器的空间) -->
+                ${(!n.is_external && !n.name.includes('[IPv6]') && serverHasIpv6) ? `
+                  <button onclick="cloneIpv6Node(${n.id})" class="px-2 py-1 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="克隆该节点的 IPv6 入口">
                     <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-                    <span>克隆 IPv6</span>
+                    <span>IPv6</span>
                   </button>
                 ` : ''}
               </div>
 
-              <div class="flex items-center gap-1.5">
-                <!-- Enabled Toggle -->
-                <button onclick="toggleNodeEnabled(${n.id}, ${n.enabled ? 'false' : 'true'})" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold ${n.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-slate-200 text-slate-500'} btn-tap">
+              <div class="flex items-center gap-1 shrink-0 pl-1">
+                <!-- 启用/停用轻量切换 -->
+                <button onclick="toggleNodeEnabled(${n.id}, ${n.enabled ? 'false' : 'true'})" class="px-2 py-1 rounded-lg text-xs font-bold transition btn-tap whitespace-nowrap ${n.enabled ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40' : 'bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500'}" title="点击切换状态">
                   ${n.enabled ? '已启用' : '已停用'}
                 </button>
 
-                <!-- Delete -->
-                <button onclick="deleteNode(${n.id}, '${escapeHtml(n.name)}')" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition btn-tap" title="删除节点">
+                <!-- 删除 -->
+                <button onclick="deleteNode(${n.id}, '${escapeHtml(n.name)}')" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition btn-tap shrink-0" title="删除节点">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
                 </button>
               </div>
@@ -3387,9 +3673,12 @@
     // 3. USERS SUBSCRIPTIONS DATA
     async function loadUsers() {
       try {
-        const res = await fetch('/api/node-mgr/sub/users').then(r => r.json());
-        if (res.ok && res.users) {
-          state.users = res.users.map(u => {
+        const [usersRes, titleRes] = await Promise.all([
+          fetch('/api/node-mgr/sub/users').then(r => r.json()),
+          fetch('/api/node-mgr/sub/title').then(r => r.json()).catch(() => null)
+        ]);
+        if (usersRes && usersRes.ok && usersRes.users) {
+          state.users = usersRes.users.map(u => {
             if (u.sub_url && (u.sub_url.includes('127.0.0.1') || u.sub_url.includes('localhost'))) {
               u.sub_url = u.sub_url.replace(/https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/, location.origin);
             }
@@ -3399,10 +3688,40 @@
             return u;
           });
           renderUsersList();
-          document.getElementById('badgeUserCount').textContent = res.users.length;
+          document.getElementById('badgeUserCount').textContent = usersRes.users.length;
+        }
+        if (titleRes && titleRes.ok && titleRes.sub_title) {
+          state.subTitle = titleRes.sub_title;
+          const input = document.getElementById('globalSubTitleInput');
+          if (input) input.value = titleRes.sub_title;
         }
       } catch (e) {
         console.error('Load users error:', e);
+      }
+    }
+
+    async function saveGlobalSubTitle() {
+      const input = document.getElementById('globalSubTitleInput');
+      const title = (input?.value || '').trim();
+      if (!title) {
+        showToast('订阅名称不能为空', 'warn');
+        return;
+      }
+      try {
+        const res = await fetch('/api/node-mgr/sub/title', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sub_title: title })
+        }).then(r => r.json());
+        if (res.ok) {
+          state.subTitle = title;
+          showToast(`✅ 客户端订阅名称已成功保存为【${title}】！`, 'success');
+          loadUsers();
+        } else {
+          showToast(res.error || '保存失败', 'error');
+        }
+      } catch (e) {
+        showToast('保存失败: ' + e.message, 'error');
       }
     }
 
@@ -3490,11 +3809,28 @@
                   <span class="text-slate-400 font-medium">登录密码:</span>
                   <span class="font-bold text-slate-700 dark:text-slate-200 font-mono select-all">${escapeHtml(u.password || 'password123')}</span>
                 </div>
+                <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-zinc-800">
+                  <span class="text-slate-400 font-medium">用户门户:</span>
+                  <div class="flex items-center gap-1.5">
+                    <a href="${escapeHtml(portalUrl)}" target="_blank" class="px-2 py-0.5 rounded-lg bg-pink-100/70 text-pink-700 hover:bg-pink-100 dark:bg-pink-950/60 dark:text-pink-300 font-bold text-[10px] flex items-center gap-1">
+                      <span>直达门户</span>
+                      <i data-lucide="external-link" class="w-3 h-3"></i>
+                    </a>
+                    <button onclick="copyText('${escapeHtml(portalUrl)}', '用户专属门户免密直达链接已复制！')" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5" title="复制门户直达链接">
+                      <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
             <!-- Actions -->
             <div class="pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between gap-1.5 text-xs">
+              <button onclick="copyText('${escapeHtml(u.sub_url)}', '【${escapeHtml(u.name)}】专属订阅链接已复制！')" class="px-2.5 py-1.5 rounded-xl font-bold text-pink-700 bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 transition btn-tap flex items-center justify-center gap-1" title="复制专属订阅链接">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>复制订阅</span>
+              </button>
+
               <button onclick="openEditUserModal(${u.id})" class="flex-1 py-1.5 rounded-xl font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center justify-center gap-1" title="编辑账号密码、配额与有效期">
                 <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                 <span>编辑</span>
@@ -4994,6 +5330,65 @@
       copyText(text, '一键安装命令已复制到剪贴板！');
     }
 
+    async function showBlockedIpsModal() {
+      openModal('modalBlockedIps');
+      await refreshBlockedIpsList();
+    }
+
+    async function refreshBlockedIpsList() {
+      const listEl = document.getElementById('blockedIpsList');
+      if (!listEl) return;
+      try {
+        const res = await fetch('/api/node-mgr/security/blocked-ips');
+        const data = await res.json();
+        const ips = data.blocked_ips || [];
+        if (ips.length === 0) {
+          listEl.innerHTML = `
+            <div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/30">
+              <i data-lucide="shield-check" class="w-8 h-8 text-emerald-500 mx-auto mb-2"></i>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-200">当前无任何拦截 IP</div>
+              <div class="text-[11px] text-slate-400 mt-1">所有服务器通信畅通，底层防火墙正常运转中</div>
+            </div>`;
+        } else {
+          listEl.innerHTML = ips.map(ip => `
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                <span class="text-xs font-mono font-bold text-slate-800 dark:text-slate-100">${escapeHtml(ip)}</span>
+              </div>
+              <button onclick="unblockIp('${escapeHtml(ip)}')" class="px-3 py-1 rounded-lg bg-white dark:bg-zinc-700 border border-slate-200 dark:border-zinc-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold transition flex items-center gap-1 btn-tap">
+                <i data-lucide="unlock" class="w-3 h-3"></i>
+                <span>解除拦截</span>
+              </button>
+            </div>
+          `).join('');
+        }
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {
+        listEl.innerHTML = `<div class="p-3 text-center text-xs text-rose-500">加载失败: ${e.message}</div>`;
+      }
+    }
+
+    async function unblockIp(targetIp) {
+      if (targetIp === 'all' && !confirm('确认要解封当前所有被拦截的 IP 吗？')) return;
+      try {
+        const res = await fetch('/api/node-mgr/security/unblock-ip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ip: targetIp })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast(data.message || '解封成功', 'success');
+          await refreshBlockedIpsList();
+        } else {
+          showToast(data.error || '解封失败', 'error');
+        }
+      } catch (e) {
+        showToast('请求失败: ' + e.message, 'error');
+      }
+    }
+
     function setEditDeployCmdTool(tool) {
       if (tool) state.editDeployTool = tool;
       const currentTool = state.editDeployTool || 'wget';
@@ -5701,23 +6096,19 @@
     }
 
     async function cloneIpv6Node(id) {
-      const node = state.nodes.find(n => n.id === id);
-      const server = node ? state.servers.find(s => s.uuid === node.server_uuid) : null;
-      const v6 = server ? (server.custom_ipv6 || server.ipv6 || '') : '';
-      if (!v6 || !v6.includes(':')) {
-        showToast(`【${(node && node.server_name) || '该服务器'}】尚未检测到有效 IPv6 地址，无法克隆 IPv6 节点！请在服务器设置中填入或通过部署指令指定 IPv6。`, 'error');
-        return;
-      }
-      const cloneName = (node && node.name && node.name.includes('[IPv6]')) ? node.name : `${(node && node.name) || 'Node'} [IPv6]`;
-      if (state.nodes.some(n => n.name && n.name.trim().toLowerCase() === cloneName.toLowerCase())) {
-        showToast(`已存在名为【${cloneName}】的 IPv6 节点，无需重复创建！`, 'info');
-        return;
+      const orig = state.nodes && state.nodes.find(n => n.id === id);
+      if (orig) {
+        const expectedName = `${orig.name} [IPv6]`;
+        if (state.nodes.some(n => n.name.trim().toLowerCase() === expectedName.toLowerCase())) {
+          showToast(`已存在名为【${expectedName}】的 IPv6 节点，无需重复克隆`, 'warn');
+          return;
+        }
       }
       try {
         const res = await fetch('/api/node-mgr/nodes/ipv6', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, ipv6: v6 })
+          body: JSON.stringify({ id })
         }).then(r => r.json());
         if (res.ok) {
           showToast('🎉 已成功基于该机器 IPv6 地址克隆新节点！', 'success');
@@ -5800,12 +6191,6 @@
         showToast('节点名称不能为空', 'error');
         return;
       }
-      if (state.nodes.some(n => n.id !== id && n.name && n.name.trim().toLowerCase() === name.toLowerCase())) {
-        showToast(`已存在名为【${name}】的其他节点，名称不可重复！`, 'error');
-        const ni = document.getElementById('editNodeName');
-        if (ni) { ni.focus(); ni.select(); }
-        return;
-      }
       if (!server_ip) {
         showToast('连接地址不能为空', 'error');
         return;
@@ -5830,6 +6215,11 @@
           showToast(`端口冲突！中转机【${rName}】上的另一中转节点【${conflictRelay.name}】已占用端口 ${effectiveRelayPort}。请修改为其他独立端口！`, 'warn');
           return;
         }
+      }
+
+      if (state.nodes && state.nodes.some(n => n.id != id && n.name.trim().toLowerCase() === name.toLowerCase())) {
+        showToast(`已存在名为【${name}】的其他节点，请更换节点名称`, 'warn');
+        return;
       }
 
       const btn = document.getElementById('btnSubmitEditNode');
@@ -5968,8 +6358,44 @@
       state.nodeNameUserModified = !!val;
     }
 
+    function getRegionMeta(serverOrName, optRegion = '') {
+      let name = '';
+      let region = optRegion;
+      if (typeof serverOrName === 'object' && serverOrName !== null) {
+        name = serverOrName.name || '';
+        region = serverOrName.region || optRegion || '';
+      } else if (typeof serverOrName === 'string') {
+        name = serverOrName;
+        const matchedSrv = state.servers?.find(s => s.name === name);
+        if (matchedSrv && matchedSrv.region) region = matchedSrv.region;
+      }
+
+      const text = `${name} ${region}`.toLowerCase();
+      if (/hk|hong\s*kong|香港|广港|深港/.test(text)) return { flag: '🇭🇰', name: '香港', short: '香港' };
+      if (/jp|japan|日本|东京|大阪|软银|樱花|tokyo|osaka|沪日/.test(text)) {
+        const isTokyo = /东京|tokyo/.test(text);
+        return { flag: '🇯🇵', name: '日本', short: isTokyo ? '东京' : '日本' };
+      }
+      if (/sg|singapore|新加坡|狮城|广新/.test(text)) return { flag: '🇸🇬', name: '新加坡', short: '狮城' };
+      if (/us|united\s*states|america|美国|美西|美东|洛杉矶|圣何塞|硅谷|凤凰城|芝加哥|纽约|达拉斯|波特兰|西雅图/.test(text)) return { flag: '🇺🇸', name: '美国', short: '美国' };
+      if (/tw|taiwan|台湾|台北|台中|彰化/.test(text)) return { flag: '🇹🇼', name: '台湾', short: '台湾' };
+      if (/kr|korea|韩国|首尔|春川|沪韩/.test(text)) return { flag: '🇰🇷', name: '韩国', short: '首尔' };
+      if (/uk|gb|britain|england|英国|伦敦/.test(text)) return { flag: '🇬🇧', name: '英国', short: '英国' };
+      if (/de|germany|德国|法兰克福|京德/.test(text)) return { flag: '🇩🇪', name: '德国', short: '德国' };
+      if (/fr|france|法国|巴黎/.test(text)) return { flag: '🇫🇷', name: '法国', short: '法国' };
+      if (/ca|canada|加拿大|多伦多|温哥华/.test(text)) return { flag: '🇨🇦', name: '加拿大', short: '加拿大' };
+      if (/au|australia|澳大利亚|澳洲|悉尼|墨尔本/.test(text)) return { flag: '🇦🇺', name: '澳大利亚', short: '澳洲' };
+      if (/ru|russia|俄罗斯|莫斯科|伯力|海参崴/.test(text)) return { flag: '🇷🇺', name: '俄罗斯', short: '俄罗斯' };
+      if (/nl|netherlands|荷兰|阿姆斯特丹/.test(text)) return { flag: '🇳🇱', name: '荷兰', short: '荷兰' };
+      if (/my|malaysia|马来|马来西亚|吉隆坡/.test(text)) return { flag: '🇲🇾', name: '马来西亚', short: '大马' };
+      if (/th|thailand|泰国|曼谷/.test(text)) return { flag: '🇹🇭', name: '泰国', short: '泰国' };
+      if (/cn|china|中国|广州|上海|北京|深圳|镇江|常州|徐州/.test(text)) return { flag: '🇨🇳', name: '中国', short: '国内' };
+
+      const flag = getRegionFlag(serverOrName, optRegion);
+      return { flag: flag || '🌐', name: name || '通用', short: name || '通用' };
+    }
+
     function updateCreateNodeDefaultName() {
-      const isRelay = !!document.getElementById('createNodeEnableRelay')?.checked;
       const mainUuid = document.getElementById('createNodeServerSelect')?.value;
       const mainSrv = state.servers.find(s => s.uuid === mainUuid);
       const mainName = mainSrv ? mainSrv.name : '';
@@ -5985,30 +6411,21 @@
       };
       const protoLabel = protoLabels[proto] || 'Reality';
 
+      const meta = getRegionMeta(mainSrv || mainName);
+      const regionCount = (state.nodes || []).filter(n => !n.is_relay && (n.name?.includes(meta.name) || n.name?.includes(meta.flag))).length;
+      const seq = String(regionCount + 1).padStart(2, '0');
+
+      const isLanding = state.currentCreateNodeMode === 'landing';
+      const modeSuffix = isLanding ? '[落地]' : '[直连]';
+
       const isV6 = (state.createNodeSelectedIpVersion === 'v6') || (document.getElementById('createNodeSelectedIpVersion')?.value === 'v6');
       const v6Suffix = isV6 ? ' [IPv6]' : '';
 
       let autoName = '';
-      if (isRelay) {
-        const landingUuid = document.getElementById('createNodeLandingServerSelect')?.value;
-        const landingSrv = state.servers.find(s => s.uuid === landingUuid);
-        const landingName = landingSrv ? landingSrv.name : '';
-        const landingFlag = getRegionFlag(landingSrv || landingName);
-
-        if (mainName && landingName) {
-          autoName = `${landingFlag} ${mainName} 🛩 ${landingName}`;
-        } else if (mainName) {
-          autoName = `${landingFlag} ${mainName} 🛩 目标落地`;
-        } else {
-          autoName = `🛩 中转落地节点`;
-        }
+      if (mainName) {
+        autoName = `${meta.flag} ${meta.name} ${seq} | ${mainName}${v6Suffix} ${modeSuffix}`;
       } else {
-        const flag = getRegionFlag(mainSrv || mainName);
-        if (mainName) {
-          autoName = `${flag} ${mainName}${v6Suffix} - ${protoLabel}`;
-        } else {
-          autoName = `🌐 自建节点${v6Suffix} - ${protoLabel}`;
-        }
+        autoName = `${meta.flag} 自建节点 ${seq} | ${protoLabel}${v6Suffix} ${modeSuffix}`;
       }
 
       const nameInput = document.getElementById('createNodeName');
@@ -6020,7 +6437,7 @@
       }
     }
 
-    let currentPickerTarget = 'main'; // 'main' or 'landing'
+    let currentPickerTarget = 'main'; // 'main', 'relay_entry', 'relay_for_node', 'landing'
 
     function setLandingPickerFilter(onlyMarked) {
       state.pickerLandingOnlyMarked = onlyMarked;
@@ -6029,7 +6446,6 @@
 
     function openServerPicker(target) {
       currentPickerTarget = target;
-      const isRelay = document.getElementById('createNodeEnableRelay')?.checked;
       const titleEl = document.getElementById('serverPickerTitle');
       const subTitleEl = document.getElementById('serverPickerSubtitle');
       const iconEl = document.getElementById('serverPickerIcon');
@@ -6039,26 +6455,39 @@
       let candidates = [];
       let selectedUuid = '';
 
+      if (tabsEl) {
+        tabsEl.classList.add('hidden');
+        tabsEl.classList.remove('flex');
+        tabsEl.innerHTML = '';
+      }
+
       if (target === 'main') {
-        if (tabsEl) {
-          tabsEl.classList.add('hidden');
-          tabsEl.classList.remove('flex');
-          tabsEl.innerHTML = '';
-        }
         selectedUuid = document.getElementById('createNodeServerSelect')?.value || '';
-        if (isRelay) {
-          titleEl.textContent = '选择中转线路机';
-          subTitleEl.textContent = '仅展示已在线并就绪 Realm 转发的服务器';
-          iconEl.innerHTML = '<i data-lucide="git-branch" class="w-4 h-4 text-purple-600 dark:text-purple-300"></i>';
-          candidates = state.servers.filter(srv => 
-            (srv.realm_online || srv.realm_installed || srv.has_realm) && (srv.server_online || srv.probe_online)
-          );
-        } else {
-          titleEl.textContent = '选择所属服务器';
-          subTitleEl.textContent = '仅展示 Sing-box 核心在线的服务器';
-          iconEl.innerHTML = '<i data-lucide="server" class="w-4 h-4 text-purple-600 dark:text-purple-300"></i>';
-          candidates = state.servers.filter(srv => srv.singbox_online);
-        }
+        const isLanding = state.currentCreateNodeMode === 'landing';
+        titleEl.textContent = isLanding ? '选择所属海外落地服务器' : '选择所属直连服务器';
+        subTitleEl.textContent = '仅展示 Sing-box 核心在线的主机';
+        iconEl.innerHTML = '<i data-lucide="server" class="w-4 h-4 text-purple-600 dark:text-purple-300"></i>';
+        candidates = state.servers.filter(srv => srv.singbox_online || srv.server_online || srv.probe_online);
+      } else if (target === 'relay_entry') {
+        selectedUuid = document.getElementById('createRelayServerUuid')?.value || '';
+        titleEl.textContent = '选择中转入口线路机 (Realm 转发机)';
+        subTitleEl.textContent = '仅展示支持 Realm 转发且在线的服务器';
+        iconEl.innerHTML = '<i data-lucide="git-branch" class="w-4 h-4 text-indigo-600 dark:text-indigo-300"></i>';
+
+        const targetId = parseInt(document.getElementById('createRelayTargetNodeSelect')?.value);
+        const targetNode = (state.nodes || []).find(n => n.id === targetId);
+        const landingUuid = targetNode ? targetNode.server_uuid : '';
+
+        candidates = state.servers.filter(srv => 
+          srv.uuid !== landingUuid &&
+          (srv.realm_online || srv.realm_installed || srv.has_realm || srv.server_online || srv.probe_online)
+        );
+      } else if (target === 'relay_for_node') {
+        selectedUuid = document.getElementById('addRelayServerUuid')?.value || '';
+        titleEl.textContent = '选择中转线路机';
+        subTitleEl.textContent = '仅展示支持 Realm 转发且在线的服务器';
+        iconEl.innerHTML = '<i data-lucide="git-branch" class="w-4 h-4 text-indigo-600 dark:text-indigo-300"></i>';
+        candidates = state.servers.filter(srv => srv.uuid !== state.addRelaySourceLandingUuid && (srv.realm_online || srv.realm_installed || srv.has_realm || srv.server_online || srv.probe_online));
       } else {
         selectedUuid = document.getElementById('createNodeLandingServerSelect')?.value || '';
         titleEl.textContent = '选择目标海外落地机';
@@ -6088,13 +6517,8 @@
             ? `已筛选已标记为落地机的服务器 (共 ${markedLanding.length} 台)`
             : `展示全部 Sing-box 在线目标服务器 (共 ${allCandidates.length} 台)`;
         } else {
-          if (tabsEl) {
-            tabsEl.classList.add('hidden');
-            tabsEl.classList.remove('flex');
-            tabsEl.innerHTML = '';
-          }
           candidates = allCandidates;
-          subTitleEl.textContent = '仅展示 Sing-box 在线的目标服务器 (可去服务器管理中设为落地机)';
+          subTitleEl.textContent = '仅展示 Sing-box 在线的目标服务器';
         }
       }
 
@@ -6112,6 +6536,9 @@
           const landingTag = srv.is_landing 
             ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-100 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/40 shrink-0">🎯 落地机</span>` 
             : '';
+          const realmTag = (srv.realm_online || srv.realm_installed)
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40 shrink-0">✈️ Realm</span>`
+            : '';
           return `
             <div onclick="selectServerFromPicker('${srv.uuid}')" class="p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between btn-tap ${isSelected ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 shadow-sm' : 'border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/60 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-800 dark:text-slate-200'}">
               <div class="flex items-center gap-3 min-w-0">
@@ -6122,6 +6549,7 @@
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 ${landingTag}
+                ${realmTag}
                 ${isSelected 
                   ? '<div class="w-6 h-6 rounded-full bg-purple-600 text-white flex items-center justify-center shrink-0"><i data-lucide="check" class="w-3.5 h-3.5"></i></div>' 
                   : '<div class="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-zinc-600 shrink-0"></div>'}
@@ -6143,18 +6571,9 @@
         const input = document.getElementById('createNodeServerSelect');
         const display = document.getElementById('createNodeServerSelectName');
         if (input) input.value = uuid;
-        if (display) display.textContent = srv.name;
-
-        // If relay mode, check if landing needs reset
-        const isRelay = document.getElementById('createNodeEnableRelay')?.checked;
-        if (isRelay) {
-          const landingInput = document.getElementById('createNodeLandingServerSelect');
-          if (landingInput && landingInput.value === uuid) {
-            landingInput.value = '';
-            const landingDisplay = document.getElementById('createNodeLandingServerSelectName');
-            if (landingDisplay) landingDisplay.textContent = '请选择目标落地服务器';
-          }
-        }
+        if (display) display.textContent = `${getRegionFlag(srv)} ${srv.name}`;
+        const portStatus = document.getElementById('createNodePortStatus');
+        if (portStatus) portStatus.innerHTML = '';
         updateCreateNodeIpHint();
         updateCreateNodeDefaultName();
         const curPort = parseInt(document.getElementById('createNodePort')?.value);
@@ -6162,20 +6581,25 @@
         if (!curPort || used.has(curPort)) {
           randomizeCreateNodePort(true);
         }
+      } else if (currentPickerTarget === 'relay_entry') {
+        const input = document.getElementById('createRelayServerUuid');
+        const display = document.getElementById('createRelayServerName');
+        const hint = document.getElementById('createRelayServerIpHint');
+        if (input) input.value = uuid;
+        if (display) display.textContent = `${getRegionFlag(srv)} ${srv.name}`;
+        if (hint) hint.textContent = srv.custom_ip || srv.ipv4 || srv.ipv6 || '';
+        const relayStatus = document.getElementById('createRelayPortStatus');
+        if (relayStatus) relayStatus.innerHTML = '';
+        autoSuggestRelayPort();
+        resetRelayDefaultName();
+        updateRelayTopoPreview();
+      } else if (currentPickerTarget === 'relay_for_node') {
+        selectRelayServerForAddRelay(uuid);
       } else {
         const input = document.getElementById('createNodeLandingServerSelect');
         const display = document.getElementById('createNodeLandingServerSelectName');
         if (input) input.value = uuid;
-        if (display) display.textContent = srv.name;
-
-        // Auto-match port if landing server already has a node
-        const landingNode = state.nodes.find(n => n.server_uuid === uuid && !n.is_relay);
-        if (landingNode && landingNode.port) {
-          const portInput = document.getElementById('createNodePort');
-          if (portInput && (!portInput.value || portInput.value == 20082)) {
-            portInput.value = landingNode.port;
-          }
-        }
+        if (display) display.textContent = `${getRegionFlag(srv)} ${srv.name}`;
         updateCreateNodeDefaultName();
       }
 
@@ -6183,79 +6607,30 @@
     }
 
     function populateServerSelectForNode() {
-      const isRelay = document.getElementById('createNodeEnableRelay')?.checked;
       const input = document.getElementById('createNodeServerSelect');
       const display = document.getElementById('createNodeServerSelectName');
-      const landingInput = document.getElementById('createNodeLandingServerSelect');
-      const landingDisplay = document.getElementById('createNodeLandingServerSelectName');
-      const noRealmAlert = document.getElementById('createNodeNoRealmAlert');
-      const titleEl = document.getElementById('createNodeServerSelectTitle');
-      const badgeEl = document.getElementById('createNodeRelayBadge');
-
       if (!input || !display) return;
 
-      if (isRelay) {
-        if (titleEl) titleEl.textContent = '✈️ 中转线路机 (入口机，须安装 Realm 转发组件)';
-        if (badgeEl) {
-          badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 font-bold';
-          badgeEl.textContent = '中转落地模式';
-        }
-
-        const realmServers = state.servers.filter(srv => 
-          (srv.realm_online || srv.realm_installed || srv.has_realm) && (srv.server_online || srv.probe_online)
-        );
-        if (realmServers.length === 0) {
-          input.value = '';
-          display.textContent = '⚠️ 暂无在线的 Realm 中转机';
-          if (noRealmAlert) noRealmAlert.classList.remove('hidden');
-        } else {
-          if (noRealmAlert) noRealmAlert.classList.add('hidden');
-          if (!input.value || !realmServers.some(srv => srv.uuid === input.value)) {
-            input.value = realmServers[0].uuid;
-            display.textContent = realmServers[0].name;
+      const onlineServers = state.servers.filter(srv => srv.singbox_online || srv.server_online || srv.probe_online);
+      if (onlineServers.length > 0) {
+        if (!input.value || !onlineServers.some(srv => srv.uuid === input.value)) {
+          if (state.currentCreateNodeMode === 'landing') {
+            const landingCandidate = onlineServers.find(s => s.is_landing || /家宽|落地|解锁/i.test(s.name));
+            const pick = landingCandidate || onlineServers[0];
+            input.value = pick.uuid;
+            display.textContent = `${getRegionFlag(pick)} ${pick.name}`;
           } else {
-            const current = realmServers.find(srv => srv.uuid === input.value);
-            if (current) display.textContent = current.name;
-          }
-        }
-
-        const landingServers = state.servers.filter(srv => srv.singbox_online && srv.uuid !== input.value);
-        const markedLanding = landingServers.filter(srv => srv.is_landing);
-        const preferredLandingServers = markedLanding.length > 0 ? markedLanding : landingServers;
-        if (preferredLandingServers.length > 0) {
-          if (!landingInput.value || !landingServers.some(srv => srv.uuid === landingInput.value)) {
-            landingInput.value = preferredLandingServers[0].uuid;
-            if (landingDisplay) landingDisplay.textContent = preferredLandingServers[0].name;
-          } else {
-            const curLanding = landingServers.find(srv => srv.uuid === landingInput.value);
-            if (curLanding && landingDisplay) landingDisplay.textContent = curLanding.name;
+            const pick = onlineServers[0];
+            input.value = pick.uuid;
+            display.textContent = `${getRegionFlag(pick)} ${pick.name}`;
           }
         } else {
-          landingInput.value = '';
-          if (landingDisplay) landingDisplay.textContent = '请选择目标落地服务器';
+          const cur = onlineServers.find(srv => srv.uuid === input.value);
+          if (cur) display.textContent = `${getRegionFlag(cur)} ${cur.name}`;
         }
       } else {
-        if (titleEl) titleEl.textContent = '所属服务器 (直连节点，在此服务器直接运行 Sing-box)';
-        if (badgeEl) {
-          badgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-500 font-medium';
-          badgeEl.textContent = '默认直连';
-        }
-        if (noRealmAlert) noRealmAlert.classList.add('hidden');
-
-        // Only servers where Sing-box is online!
-        const onlineServers = state.servers.filter(srv => srv.singbox_online);
-        if (onlineServers.length > 0) {
-          if (!input.value || !onlineServers.some(srv => srv.uuid === input.value)) {
-            input.value = onlineServers[0].uuid;
-            display.textContent = onlineServers[0].name;
-          } else {
-            const cur = onlineServers.find(srv => srv.uuid === input.value);
-            if (cur) display.textContent = cur.name;
-          }
-        } else {
-          input.value = '';
-          display.textContent = '⚠️ 暂无 Sing-box 在线的服务器';
-        }
+        input.value = '';
+        display.textContent = '⚠️ 暂无在线的服务器';
       }
 
       updateCreateNodeIpHint();
@@ -6263,19 +6638,386 @@
       initLucide();
     }
 
-    function toggleCreateNodeRelayFields() {
-      const enabled = document.getElementById('createNodeEnableRelay')?.checked;
-      const fields = document.getElementById('createNodeRelayFields');
-      if (fields) {
-        fields.classList.toggle('hidden', !enabled);
+    // ==========================================
+    // 3-Way Mode Switcher: 直连节点 / 落地节点 / 中转接落地
+    // ==========================================
+    function switchCreateNodeMode(mode, targetLandingNodeId = null) {
+      if (mode !== 'direct' && mode !== 'landing' && mode !== 'relay') {
+        mode = 'direct';
       }
-      const portLabel = document.getElementById('createNodePortLabel');
-      if (portLabel) {
-        portLabel.textContent = enabled ? '落地机端口' : '服务端口';
+      state.currentCreateNodeMode = mode;
+
+      const tabDirect = document.getElementById('tabModeDirect');
+      const tabLanding = document.getElementById('tabModeLanding');
+      const tabRelay = document.getElementById('tabModeRelay');
+
+      const secDirectOrLanding = document.getElementById('sectionDirectOrLandingForm');
+      const secRelay = document.getElementById('sectionRelayForm');
+
+      const modalIcon = document.getElementById('createNodeModalIcon');
+      const modalTitle = document.getElementById('createNodeModalTitle');
+      const modalSub = document.getElementById('createNodeModalSubtitle');
+      const serverSelectTitle = document.getElementById('createNodeServerSelectTitle');
+      const submitBtn = document.getElementById('btnSubmitDirectOrLanding');
+
+      // Reset tabs styling
+      const activeClass = ['bg-white', 'dark:bg-zinc-700', 'text-purple-600', 'dark:text-purple-300', 'shadow-sm'];
+      const inactiveClass = ['text-slate-500', 'hover:text-slate-800', 'dark:hover:text-slate-200'];
+
+      [tabDirect, tabLanding, tabRelay].forEach(tab => {
+        if (!tab) return;
+        tab.classList.remove(...activeClass);
+        tab.classList.add(...inactiveClass);
+      });
+
+      if (mode === 'direct') {
+        tabDirect?.classList.add(...activeClass);
+        tabDirect?.classList.remove(...inactiveClass);
+        secDirectOrLanding?.classList.remove('hidden');
+        secRelay?.classList.add('hidden');
+
+        if (modalIcon) modalIcon.innerHTML = '🟢';
+        if (modalTitle) modalTitle.textContent = '新建直连节点';
+        if (modalSub) modalSub.textContent = '客户端直连出网';
+        if (serverSelectTitle) serverSelectTitle.textContent = '所属服务器';
+        if (submitBtn) submitBtn.textContent = '一键生成并部署直连节点';
+
+        populateServerSelectForNode();
+        updateCreateNodeDefaultName();
+      } else if (mode === 'landing') {
+        tabLanding?.classList.add(...activeClass);
+        tabLanding?.classList.remove(...inactiveClass);
+        secDirectOrLanding?.classList.remove('hidden');
+        secRelay?.classList.add('hidden');
+
+        if (modalIcon) modalIcon.innerHTML = '🎯';
+        if (modalTitle) modalTitle.textContent = '新建落地节点';
+        if (modalSub) modalSub.textContent = '出网节点（不推送到客户端订阅）';
+        if (serverSelectTitle) serverSelectTitle.textContent = '所属服务器';
+        if (submitBtn) submitBtn.textContent = '一键生成并部署落地节点';
+
+        populateServerSelectForNode();
+        updateCreateNodeDefaultName();
+      } else if (mode === 'relay') {
+        tabRelay?.classList.add(...activeClass);
+        tabRelay?.classList.remove(...inactiveClass);
+        secDirectOrLanding?.classList.add('hidden');
+        secRelay?.classList.remove('hidden');
+
+        if (modalIcon) modalIcon.innerHTML = '✈️';
+        if (modalTitle) modalTitle.textContent = '新建中转接落地节点';
+        if (modalSub) modalSub.textContent = '通过中转机转发至落地节点';
+
+        populateRelayTargetLandingNodes(targetLandingNodeId);
+        populateRelayEntryServers();
+        autoSuggestRelayPort();
+        resetRelayDefaultName();
+        updateRelayTopoPreview();
       }
-      populateServerSelectForNode();
-      updateCreateNodeDefaultName();
+
       initLucide();
+    }
+
+    function populateRelayTargetLandingNodes(selectedNodeId = null) {
+      const selectEl = document.getElementById('createRelayTargetNodeSelect');
+      if (!selectEl) return;
+
+      // 仅严格筛选落地底座节点 (is_landing = 1 或名称包含[落地])，直连节点严禁混入
+      const candidateNodes = (state.nodes || []).filter(n => 
+        !n.is_relay && !n.is_external && (n.is_landing === 1 || (n.name && n.name.includes('[落地]')))
+      );
+
+      if (candidateNodes.length === 0) {
+        selectEl.innerHTML = '<option value="" disabled selected>⚠️ 暂无已创建的落地节点，请先在上方切换到【🎯 落地节点】创建</option>';
+        onRelayTargetNodeChange();
+        return;
+      }
+
+      selectEl.innerHTML = candidateNodes.map(n => {
+        return `<option value="${n.id}">🎯 ${escapeHtml(n.name)} (${escapeHtml(n.server_name || '')}:${n.port})</option>`;
+      }).join('');
+
+      if (selectedNodeId && candidateNodes.some(n => n.id === parseInt(selectedNodeId))) {
+        selectEl.value = String(selectedNodeId);
+      } else {
+        selectEl.value = String(candidateNodes[0].id);
+      }
+
+      onRelayTargetNodeChange();
+    }
+
+    function onRelayTargetNodeChange() {
+      const selectEl = document.getElementById('createRelayTargetNodeSelect');
+      const cardEl = document.getElementById('createRelayTargetNodeCard');
+      const badgeEl = document.getElementById('targetNodeBadge');
+      const nameEl = document.getElementById('targetNodeName');
+      const detailEl = document.getElementById('targetNodeDetail');
+      const targetPortStatus = document.getElementById('targetNodePortStatus');
+      if (targetPortStatus) targetPortStatus.innerHTML = '';
+
+      const targetId = parseInt(selectEl?.value);
+      const targetNode = (state.nodes || []).find(n => n.id === targetId && !n.is_relay && !n.is_external && (n.is_landing === 1 || (n.name && n.name.includes('[落地]'))));
+
+      if (!targetNode) {
+        if (cardEl) cardEl.classList.add('hidden');
+        const previewLanding = document.getElementById('topoLandingName');
+        if (previewLanding) previewLanding.textContent = '暂无落地机';
+        return;
+      }
+
+      if (cardEl) cardEl.classList.remove('hidden');
+      badgeEl.textContent = '🎯 专属海外落地底座';
+      nameEl.textContent = targetNode.name;
+      detailEl.textContent = `${targetNode.server_name || '落地机'} · ${targetNode.server_ip || '-'}:${targetNode.port || '-'}`;
+
+      populateRelayEntryServers();
+      autoSuggestRelayPort();
+      resetRelayDefaultName();
+      updateRelayTopoPreview();
+    }
+
+    function populateRelayEntryServers() {
+      const input = document.getElementById('createRelayServerUuid');
+      const display = document.getElementById('createRelayServerName');
+      const hint = document.getElementById('createRelayServerIpHint');
+      if (!input || !display) return;
+
+      const targetId = parseInt(document.getElementById('createRelayTargetNodeSelect')?.value);
+      const targetNode = (state.nodes || []).find(n => n.id === targetId);
+      const landingServerUuid = targetNode ? targetNode.server_uuid : '';
+
+      const candidates = (state.servers || []).filter(srv => 
+        srv.uuid !== landingServerUuid && 
+        (srv.realm_online || srv.realm_installed || srv.has_realm || srv.server_online || srv.probe_online)
+      );
+
+      if (candidates.length > 0) {
+        const currentSelected = candidates.find(s => s.uuid === input.value);
+        const chosen = currentSelected || candidates.find(s => s.realm_online || s.realm_installed) || candidates[0];
+        input.value = chosen.uuid;
+        display.textContent = `${getRegionFlag(chosen)} ${chosen.name}`;
+        if (hint) hint.textContent = chosen.custom_ip || chosen.ipv4 || chosen.ipv6 || '';
+      } else {
+        input.value = '';
+        display.textContent = '⚠️ 暂无可用中转线路机 (需支持 Realm)';
+        if (hint) hint.textContent = '';
+      }
+    }
+
+    function getUsedPortsForServer(serverUuid) {
+      const used = new Set([22, 53, 80, 443, 8080, 8443, 9090, 25774, 25775]);
+      if (!serverUuid) return used;
+      (state.nodes || []).forEach(n => {
+        if (n.server_uuid === serverUuid && n.port) {
+          used.add(parseInt(n.port));
+        }
+        if (n.relay_server_uuid === serverUuid) {
+          if (n.relay_port) used.add(parseInt(n.relay_port));
+          else if (n.port) used.add(parseInt(n.port));
+        }
+      });
+      return used;
+    }
+
+    function getRandomUnusedPort(serverUuid, minPort = 10000, maxPort = 60000) {
+      const used = getUsedPortsForServer(serverUuid);
+      for (let i = 0; i < 200; i++) {
+        const p = Math.floor(Math.random() * (maxPort - minPort + 1)) + minPort;
+        if (!used.has(p)) return p;
+      }
+      for (let p = minPort; p <= maxPort; p++) {
+        if (!used.has(p)) return p;
+      }
+      return 20082;
+    }
+
+    function randomizeCreateNodePort(force = true) {
+      const srvUuid = document.getElementById('createNodeServerSelect')?.value;
+      const portInput = document.getElementById('createNodePort');
+      if (!portInput) return;
+      const cur = parseInt(portInput.value);
+      const used = getUsedPortsForServer(srvUuid);
+      if (!force && cur >= 10000 && cur <= 65535 && !used.has(cur)) {
+        return;
+      }
+      portInput.value = getRandomUnusedPort(srvUuid, 10000, 60000);
+      const portStatus = document.getElementById('createNodePortStatus');
+      if (portStatus) portStatus.innerHTML = '';
+    }
+
+    function autoSuggestRelayPort() {
+      const relayUuid = document.getElementById('createRelayServerUuid')?.value;
+      const recommended = getRandomUnusedPort(relayUuid, 10000, 60000);
+      const portInput = document.getElementById('createRelayPort');
+      if (portInput) portInput.value = recommended;
+      onRelayPortInputChange();
+    }
+
+    function onRelayPortInputChange() {
+      const relayUuid = document.getElementById('createRelayServerUuid')?.value;
+      const port = parseInt(document.getElementById('createRelayPort')?.value);
+      const statusEl = document.getElementById('createRelayPortStatus');
+      if (!statusEl) return;
+
+      if (!port || port <= 0 || port > 65535) {
+        statusEl.innerHTML = '<span class="text-rose-500 font-semibold">⚠️ 请输入有效端口范围 (1 - 65535)</span>';
+        return;
+      }
+
+      if (relayUuid) {
+        const conflictDirect = (state.nodes || []).find(n => n.server_uuid === relayUuid && !n.is_relay && n.port === port);
+        const conflictRelay = (state.nodes || []).find(n => n.relay_server_uuid === relayUuid && (n.relay_port || n.port) === port);
+        if (conflictDirect) {
+          statusEl.innerHTML = `<span class="text-rose-500 font-bold">⚠️ 端口冲突！中转机上的直连节点【${escapeHtml(conflictDirect.name)}】已占用端口 ${port}</span>`;
+          return;
+        }
+        if (conflictRelay) {
+          statusEl.innerHTML = `<span class="text-rose-500 font-bold">⚠️ 端口冲突！中转机上已存在使用端口 ${port} 的中转节点【${escapeHtml(conflictRelay.name)}】</span>`;
+          return;
+        }
+      }
+
+      statusEl.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-semibold">✓ 端口 ${port} 在当前中转机上空闲可用</span>`;
+      updateRelayTopoPreview();
+    }
+
+    function resetRelayDefaultName() {
+      const relayUuid = document.getElementById('createRelayServerUuid')?.value;
+      const relaySrv = (state.servers || []).find(s => s.uuid === relayUuid);
+      const relayName = relaySrv ? relaySrv.name : '中转机';
+      const relayFlag = relaySrv ? getRegionFlag(relaySrv) : '✈️';
+      const relayCity = getCityKeyword(relayName);
+
+      const targetId = parseInt(document.getElementById('createRelayTargetNodeSelect')?.value);
+      const targetNode = (state.nodes || []).find(n => n.id === targetId);
+
+      const landingCleanName = (targetNode?.name || '落地节点')
+        .replace(/\[直连\]/g, '')
+        .replace(/\[自建\]/g, '')
+        .replace(/\[落地\]/g, '')
+        .trim();
+
+      const generatedName = `${relayFlag} ${relayCity} ➔ ${landingCleanName} [${relayName}中转]`;
+      const nameInput = document.getElementById('createRelayNodeName');
+      if (nameInput) nameInput.value = generatedName;
+      updateRelayTopoPreview();
+    }
+
+    function getCityKeyword(name) {
+      if (!name) return '中转';
+      if (/香港|hong\s*kong|hk/i.test(name)) return '香港';
+      if (/日本|东京|tokyo/i.test(name)) return '东京';
+      if (/大阪|osaka/i.test(name)) return '大阪';
+      if (/新加坡|狮城|singapore|sg/i.test(name)) return '狮城';
+      if (/台湾|台北|taiwan|taipei/i.test(name)) return '台湾';
+      if (/韩国|首尔|korea|seoul/i.test(name)) return '首尔';
+      if (/美国|美西|美东|洛杉矶|硅谷|us/i.test(name)) return '美国';
+      if (/英国|伦敦|uk|london/i.test(name)) return '英国';
+      if (/德国|法兰克福|germany/i.test(name)) return '德国';
+      return name;
+    }
+
+    function updateRelayTopoPreview() {
+      const relayUuid = document.getElementById('createRelayServerUuid')?.value;
+      const relaySrv = (state.servers || []).find(s => s.uuid === relayUuid);
+      const rPort = document.getElementById('createRelayPort')?.value || '11102';
+
+      const targetId = parseInt(document.getElementById('createRelayTargetNodeSelect')?.value);
+      const targetNode = (state.nodes || []).find(n => n.id === targetId);
+      const lPort = targetNode ? targetNode.port : '20082';
+
+      const previewRelay = document.getElementById('topoRelayName');
+      const previewLanding = document.getElementById('topoLandingName');
+
+      if (previewRelay) previewRelay.textContent = `${relaySrv ? relaySrv.name : '中转机'}:${rPort}`;
+      if (previewLanding) previewLanding.textContent = `${targetNode ? targetNode.server_name : '落地机'}:${lPort}`;
+    }
+
+    async function submitCreateRelayNode() {
+      const targetId = parseInt(document.getElementById('createRelayTargetNodeSelect')?.value);
+      const targetNode = (state.nodes || []).find(n => n.id === targetId && !n.is_relay && !n.is_external && (n.is_landing === 1 || (n.name && n.name.includes('[落地]'))));
+      if (!targetNode) {
+        showToast('请选择目标落地节点。若尚未创建，请先切换到【🎯 落地节点】创建！', 'warn');
+        return;
+      }
+
+      const relayUuid = document.getElementById('createRelayServerUuid')?.value;
+      const relaySrv = (state.servers || []).find(s => s.uuid === relayUuid);
+      if (!relayUuid || !relaySrv) {
+        showToast('请选择中转服务器', 'warn');
+        return;
+      }
+
+      const relayPort = parseInt(document.getElementById('createRelayPort')?.value);
+      if (!relayPort || relayPort <= 0 || relayPort > 65535) {
+        showToast('请输入有效的中转端口 (1 - 65535)', 'warn');
+        return;
+      }
+
+      // Conflict check
+      const conflictDirect = (state.nodes || []).find(n => n.server_uuid === relayUuid && !n.is_relay && n.port === relayPort);
+      const conflictRelay = (state.nodes || []).find(n => n.relay_server_uuid === relayUuid && (n.relay_port || n.port) === relayPort);
+      if (conflictDirect) {
+        showToast(`端口冲突！中转机上的直连节点【${conflictDirect.name}】已占用端口 ${relayPort}`, 'error');
+        return;
+      }
+      if (conflictRelay) {
+        showToast(`端口冲突！中转机上已存在使用端口 ${relayPort} 的中转节点【${conflictRelay.name}】`, 'error');
+        return;
+      }
+
+      const nameInput = document.getElementById('createRelayNodeName');
+      const finalName = nameInput?.value.trim() || `${getRegionFlag(relaySrv)} ${relaySrv.name} ➔ ${targetNode.name}`;
+
+      if (state.nodes && state.nodes.some(n => n.name.trim().toLowerCase() === finalName.toLowerCase())) {
+        showToast(`已存在名为【${finalName}】的节点，请更换节点名称`, 'warn');
+        return;
+      }
+
+      const payload = {
+        source_node_id: targetNode.id,
+        server_uuid: targetNode.server_uuid,
+        server_name: targetNode.server_name,
+        server_ip: targetNode.server_ip,
+        port: targetNode.port,
+        protocol: targetNode.protocol,
+        name: finalName,
+        sni: targetNode.sni,
+        uuid_or_passwd: targetNode.uuid_or_passwd,
+        public_key: targetNode.public_key,
+        short_id: targetNode.short_id,
+        flow: targetNode.flow,
+        ws_path: targetNode.ws_path || '',
+        enabled: 1,
+        is_relay: 1,
+        relay_server_uuid: relaySrv.uuid,
+        relay_server_name: relaySrv.name,
+        relay_server_ip: relaySrv.custom_ip || relaySrv.ipv4 || relaySrv.ipv6 || '',
+        relay_port: relayPort,
+        is_landing: 0
+      };
+
+      try {
+        const res = await fetch('/api/node-mgr/nodes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json());
+
+        if (res.ok) {
+          showToast(`🎉 Realm 中转接落地节点【${finalName}】创建成功！中转规则已自动下发。`, 'success');
+          closeModal('modalCreateNode');
+          loadNodes();
+        } else {
+          showToast(res.error || '创建中转节点失败', 'error');
+        }
+      } catch(e) {
+        showToast('创建中转节点失败: ' + e.message, 'error');
+      }
+    }
+
+    function toggleCreateNodeRelayFields() {
+      // Compatibility stub
     }
 
     function setCreateNodeIpVersion(ver) {
@@ -6398,47 +7140,6 @@
       renderIpVersionButtons(srv);
     }
 
-    function getUsedPortsForServer(serverUuid) {
-      const used = new Set([22, 53, 80, 443, 8080, 8443, 9090, 25774, 25775]);
-      if (!serverUuid) return used;
-      (state.nodes || []).forEach(n => {
-        if (n.server_uuid === serverUuid && n.port) {
-          used.add(parseInt(n.port));
-        }
-        if (n.relay_server_uuid === serverUuid) {
-          if (n.relay_port) used.add(parseInt(n.relay_port));
-          else if (n.port) used.add(parseInt(n.port));
-        }
-      });
-      return used;
-    }
-
-    function getRandomUnusedPort(serverUuid, minPort = 10000, maxPort = 60000) {
-      const used = getUsedPortsForServer(serverUuid);
-      for (let i = 0; i < 200; i++) {
-        const p = Math.floor(Math.random() * (maxPort - minPort + 1)) + minPort;
-        if (!used.has(p)) return p;
-      }
-      for (let p = minPort; p <= maxPort; p++) {
-        if (!used.has(p)) return p;
-      }
-      return 20082;
-    }
-
-    function randomizeCreateNodePort(force = true) {
-      const srvUuid = document.getElementById('createNodeServerSelect')?.value;
-      const portInput = document.getElementById('createNodePort');
-      if (!portInput) return;
-      const cur = parseInt(portInput.value);
-      const used = getUsedPortsForServer(srvUuid);
-      if (!force && cur >= 10000 && cur <= 65535 && !used.has(cur)) {
-        return;
-      }
-      portInput.value = getRandomUnusedPort(srvUuid, 10000, 60000);
-      const portStatus = document.getElementById('createNodePortStatus');
-      if (portStatus) portStatus.innerHTML = '';
-    }
-
     function toggleProtocolFields() {
       // Automatic defaults
       const portInput = document.getElementById('createNodePort');
@@ -6453,80 +7154,36 @@
       const sel = document.getElementById('createNodeServerSelect');
       const srvUuid = sel ? sel.value : '';
       const srv = state.servers.find(s => s.uuid === srvUuid);
-      const serverName = srv ? srv.name : '';
+      const isLanding = state.currentCreateNodeMode === 'landing' ? 1 : 0;
+
+      if (!srvUuid || !srv) {
+        showToast(isLanding ? '请选择所属海外落地服务器' : '请选择所属服务器', 'warn');
+        return;
+      }
+      const serverName = srv.name || '';
       const isV6 = (state.createNodeSelectedIpVersion === 'v6') || (document.getElementById('createNodeSelectedIpVersion')?.value === 'v6');
       const serverIp = isV6
-        ? (srv ? (srv.custom_ipv6 || srv.ipv6 || srv.custom_ip || srv.ipv4 || '') : '')
-        : (srv ? (srv.custom_ip || srv.ipv4 || srv.custom_ipv6 || srv.ipv6 || '') : '');
-
-      const isRelay = document.getElementById('createNodeEnableRelay')?.checked ? 1 : 0;
-      let finalServerUuid = srvUuid;
-      let finalServerName = serverName;
-      let finalServerIp = serverIp;
-      let relayServerUuid = '';
-      let relayServerName = '';
-      let relayServerIp = '';
-      let relayPort = 0;
-
-      if (isRelay) {
-        if (!srvUuid) {
-          showToast('请选择已安装 Realm 的中转线路机', 'warn');
-          return;
-        }
-        const srvObj = state.servers.find(s => s.uuid === srvUuid);
-        if (srvObj && !srvObj.has_realm && !srvObj.realm_installed && !srvObj.realm_online) {
-          showToast(`服务器【${srvObj.name}】未安装 Realm 转发组件，无法作为中转线路机`, 'error');
-          return;
-        }
-
-        const landingSel = document.getElementById('createNodeLandingServerSelect');
-        const landingUuid = landingSel ? landingSel.value : '';
-        const landingSrv = state.servers.find(s => s.uuid === landingUuid);
-
-        if (!landingUuid) {
-          showToast('启用中转模式时，必须选择目标海外落地机', 'warn');
-          return;
-        }
-        if (landingUuid === srvUuid) {
-          showToast('中转线路机与目标海外落地机不能是同一台服务器', 'warn');
-          return;
-        }
-
-        // Sing-box decrypts and exits on Landing VPS!
-        finalServerUuid = landingUuid;
-        finalServerName = landingSrv ? landingSrv.name : '';
-        finalServerIp = landingSrv ? (landingSrv.custom_ip || landingSrv.ipv4 || landingSrv.ipv6 || '') : '';
-
-        // Realm port forwarder runs on Relay VPS!
-        relayServerUuid = srvUuid;
-        relayServerName = serverName;
-        relayServerIp = serverIp;
-        const rPortVal = document.getElementById('createNodeRelayPort')?.value;
-        relayPort = rPortVal ? parseInt(rPortVal) : 0;
-      }
-
+        ? (srv.custom_ipv6 || srv.ipv6 || srv.custom_ip || srv.ipv4 || '')
+        : (srv.custom_ip || srv.ipv4 || srv.custom_ipv6 || srv.ipv6 || '');
       let port = parseInt(document.getElementById('createNodePort').value);
       if (!port || port < 1 || port > 65535) {
-        port = getRandomUnusedPort(finalServerUuid, 10000, 60000);
+        port = getRandomUnusedPort(srvUuid, 10000, 60000);
         document.getElementById('createNodePort').value = port;
       }
+      const proto = document.getElementById('createNodeProtocol')?.value || 'vless_reality';
 
-      // Anti-collision check: Ensure relay port does not conflict with existing native Sing-box node or another relay node on relay server
-      if (isRelay) {
-        const effectiveRelayPort = relayPort || port;
-        const conflictNative = state.nodes.find(n => n.server_uuid === relayServerUuid && n.port === effectiveRelayPort && !n.is_relay);
-        if (conflictNative) {
-          showToast(`端口冲突！中转机【${relayServerName}】上的 Sing-box 节点【${conflictNative.name}】已占用端口 ${effectiveRelayPort}。请在【中转机开放端口】中填入不同的独立端口（如 11102 / 20082）！`, 'warn');
-          return;
-        }
-        const conflictRelay = state.nodes.find(n => n.relay_server_uuid === relayServerUuid && (n.relay_port || n.port) === effectiveRelayPort);
-        if (conflictRelay) {
-          showToast(`端口冲突！中转机【${relayServerName}】上已存在使用端口 ${effectiveRelayPort} 的中转节点【${conflictRelay.name}】。请填入不同的中转机端口！`, 'warn');
-          return;
-        }
+      // Anti-collision check on server (both direct and relay nodes)
+      const conflictNative = state.nodes.find(n => n.server_uuid === srvUuid && n.port === port && !n.is_relay);
+      if (conflictNative) {
+        showToast(`端口冲突！主机【${serverName}】上已存在使用端口 ${port} 的直连节点【${conflictNative.name}】。请更换端口！`, 'warn');
+        return;
+      }
+      const conflictRelay = state.nodes.find(n => n.relay_server_uuid === srvUuid && (n.relay_port || n.port) === port);
+      if (conflictRelay) {
+        showToast(`端口冲突！主机【${serverName}】上已存在使用端口 ${port} 的中转节点【${conflictRelay.name}】。同一台主机上的直连节点与中转端口不能重复！`, 'warn');
+        return;
       }
 
-      const proto = document.getElementById('createNodeProtocol')?.value || 'vless_reality';
       const protoLabels = {
         'vless_reality': 'Reality',
         'hysteria2': 'Hysteria 2',
@@ -6535,38 +7192,30 @@
         'vmess_ws': 'VMess'
       };
       const protoLabel = protoLabels[proto] || 'Reality';
-      const landingFlag = getRegionFlag(finalServerName);
-      const mainFlag = getRegionFlag(relayServerName || finalServerName);
-
-      const defaultNodeName = isRelay 
-        ? `${landingFlag} ${relayServerName || '中转'} 🛩 ${finalServerName || '落地'}`
-        : `${mainFlag} ${finalServerName || '自建'} - ${protoLabel}`;
+      const mainFlag = getRegionFlag(srv);
+      const modeSuffix = isLanding ? '[落地]' : '[直连]';
+      const defaultNodeName = `${mainFlag} ${serverName} - ${protoLabel} ${modeSuffix}`;
 
       const nameInput = document.getElementById('createNodeName');
       const inputName = nameInput ? nameInput.value.trim() : '';
       const finalName = inputName || defaultNodeName;
 
-      // Duplicate name check before submit
-      if (state.nodes.some(n => n.name && n.name.trim().toLowerCase() === finalName.toLowerCase())) {
-        showToast(`已存在名为【${finalName}】的节点，请更换节点名称！`, 'error');
-        if (nameInput) { nameInput.focus(); nameInput.select(); }
+      if (state.nodes && state.nodes.some(n => n.name.trim().toLowerCase() === finalName.toLowerCase())) {
+        showToast(`已存在名为【${finalName}】的节点，请更换节点名称`, 'warn');
         return;
       }
 
       const payload = {
-        server_uuid: finalServerUuid,
-        server_name: finalServerName,
-        server_ip: finalServerIp,
+        server_uuid: srvUuid,
+        server_name: serverName,
+        server_ip: serverIp,
         protocol: proto,
         name: finalName,
         port: port,
         sni: document.getElementById('createNodeSni').value.trim() || 'addons.mozilla.org',
         enabled: 1,
-        is_relay: isRelay,
-        relay_server_uuid: relayServerUuid,
-        relay_server_name: relayServerName,
-        relay_server_ip: relayServerIp,
-        relay_port: relayPort || port
+        is_relay: 0,
+        is_landing: isLanding
       };
 
       try {
@@ -6576,7 +7225,10 @@
           body: JSON.stringify(payload)
         }).then(r => r.json());
         if (res.ok) {
-          showToast(isRelay ? '🎉 中转落地节点创建成功！Realm 转发与 Sing-box 配置已同步。' : '🎉 自建节点创建成功！核心配置已自动下发。', 'success');
+          const successMsg = isLanding
+            ? `🎉 自建落地底座节点【${finalName}】创建成功！核心配置已自动下发。您现在可以使用【中转接落地】挂载线路机访问。`
+            : `🎉 自建直连节点【${finalName}】创建成功！核心配置已自动下发。`;
+          showToast(successMsg, 'success');
           closeModal('modalCreateNode');
           loadNodes();
         } else {
@@ -6585,6 +7237,179 @@
       } catch(e) {
         showToast('创建失败: ' + e.message, 'error');
       }
+    }
+
+    // ==========================================
+    // Real-Time Port Reachability Diagnostics (连通性/端口映射判定)
+    // ==========================================
+    async function checkPortConnectivity(ip, port, serverUuid, statusElId, btnTextId = null) {
+      const statusEl = document.getElementById(statusElId);
+      const btnTextEl = btnTextId ? document.getElementById(btnTextId) : null;
+      const originalBtnText = btnTextEl ? btnTextEl.textContent : '';
+
+      if (!port || port <= 0 || port > 65535) {
+        if (statusEl) {
+          statusEl.innerHTML = '<span class="text-rose-500 font-semibold text-xs">⚠️ 请先输入有效端口号 (1 - 65535)</span>';
+        }
+        return;
+      }
+
+      if (!ip && !serverUuid) {
+        if (statusEl) {
+          statusEl.innerHTML = '<span class="text-amber-500 font-semibold text-xs">⚠️ 请先选择目标服务器以获取 IP</span>';
+        }
+        return;
+      }
+
+      if (btnTextEl) btnTextEl.innerHTML = '<span class="inline-block animate-spin mr-1">⏳</span>探测中...';
+      if (statusEl) {
+        statusEl.innerHTML = `<div class="p-2 rounded-xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 text-xs text-slate-500 flex items-center gap-2">
+          <span class="inline-block animate-spin text-purple-600">🌀</span>
+          <span>正在从主控 VPS 发送 TCP 握手包探测 <b>${escapeHtml(ip || '目标服务器')}:${port}</b> 连通性...</span>
+        </div>`;
+      }
+
+      try {
+        const query = new URLSearchParams({
+          port: String(port)
+        });
+        if (ip) query.append('ip', ip);
+        if (serverUuid) query.append('server_uuid', serverUuid);
+
+        const res = await fetch(`/api/node-mgr/nodes/check-port?${query.toString()}`).then(r => r.json());
+
+        if (!statusEl) return;
+
+        if (res.status === 'listening') {
+          statusEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-start gap-2">
+              <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold flex items-center gap-1.5 flex-wrap">
+                  <span>✓ 端口完全通畅！已有服务在监听响应</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">${res.rtt_ms}ms</span>
+                </div>
+                <div class="text-[11px] opacity-80 mt-0.5">公网端口开放，TCP 三次握手成功 (SYN-ACK)，该端口已成功对外提供服务。</div>
+              </div>
+            </div>`;
+        } else if (res.status === 'reachable_idle') {
+          statusEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-200 text-xs flex items-start gap-2">
+              <i data-lucide="check-circle-2" class="w-4 h-4 text-teal-600 shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold flex items-center gap-1.5 flex-wrap">
+                  <span>✓ 端口公网映射通畅！目标主机响应正常</span>
+                  <span class="px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/60 font-mono text-[11px] text-teal-700 dark:text-teal-300">${res.rtt_ms}ms</span>
+                </div>
+                <div class="text-[11px] opacity-80 mt-0.5">成功收到目标主机内核 RST 响应，光猫/路由器 NAT 映射和云安全组完全畅通！当前端口空闲可分配。</div>
+              </div>
+            </div>`;
+        } else if (res.status === 'timeout_blocked') {
+          statusEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold">❌ 探测超时 (2秒无响应)！端口不通或未做公网映射</div>
+                <div class="text-[11px] opacity-80 mt-0.5">TCP 数据包被丢弃。若该服务器处于家庭宽带/内网 NAT 环境，请先在光猫/路由器上配置端口转发；若是云服务器，请在云控制台安全组入站规则中放行该端口。</div>
+              </div>
+            </div>`;
+        } else if (res.status === 'firewall_rejected') {
+          statusEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold">⚠️ 防火墙拦截！主机系统拒绝入站连接</div>
+                <div class="text-[11px] opacity-80 mt-0.5">目标主机响应不可达 (No route to host)。请检查主机本地防火墙 (ufw/iptables) 是否放行了端口 ${port}。</div>
+              </div>
+            </div>`;
+        } else {
+          statusEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-slate-300 text-xs flex items-start gap-2">
+              <i data-lucide="help-circle" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i>
+              <div class="min-w-0">
+                <div class="font-bold">${escapeHtml(res.message || '探测未完成')}</div>
+                ${res.detail ? `<div class="text-[11px] opacity-80 mt-0.5">${escapeHtml(res.detail)}</div>` : ''}
+              </div>
+            </div>`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.innerHTML = `
+            <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs">
+              ❌ 网络请求失败: ${escapeHtml(err.message)}
+            </div>`;
+        }
+      } finally {
+        if (btnTextEl && originalBtnText) {
+          btnTextEl.textContent = originalBtnText;
+        }
+        initLucide();
+      }
+    }
+
+    function checkCurrentNativePortReachability() {
+      const sel = document.getElementById('createNodeServerSelect');
+      const srvUuid = sel ? sel.value : '';
+      const srv = state.servers.find(s => s.uuid === srvUuid);
+      const isV6 = (state.createNodeSelectedIpVersion === 'v6') || (document.getElementById('createNodeSelectedIpVersion')?.value === 'v6');
+      const ip = isV6 ? (srv?.custom_ipv6 || srv?.ipv6 || '') : (srv?.custom_ip || srv?.ipv4 || '');
+      const port = parseInt(document.getElementById('createNodePort')?.value);
+      checkPortConnectivity(ip, port, srvUuid, 'createNodePortStatus', 'btnCheckNativePortText');
+    }
+
+    function checkCurrentRelayPortReachability() {
+      const relayUuid = document.getElementById('createRelayServerUuid')?.value;
+      const relaySrv = state.servers.find(s => s.uuid === relayUuid);
+      const ip = relaySrv ? (relaySrv.custom_ip || relaySrv.ipv4 || relaySrv.ipv6 || '') : '';
+      const port = parseInt(document.getElementById('createRelayPort')?.value);
+      checkPortConnectivity(ip, port, relayUuid, 'createRelayPortStatus', 'btnCheckRelayPortText');
+    }
+
+    function checkCurrentLandingNodePortReachability() {
+      const targetId = parseInt(document.getElementById('createRelayTargetNodeSelect')?.value);
+      const targetNode = (state.nodes || []).find(n => n.id === targetId);
+      if (!targetNode) {
+        showToast('请先选择目标落地底座节点', 'warn');
+        return;
+      }
+      checkPortConnectivity(targetNode.server_ip, targetNode.port, targetNode.server_uuid, 'targetNodePortStatus', 'btnCheckLandingPortText');
+    }
+
+    // ==========================================
+    // Backward compatibility for Realm relay
+    // ==========================================
+    let currentAddRelayLandingNode = null;
+
+    function openAddRelayModalForNode(nodeId) {
+      openCreateNodeModal('relay', nodeId);
+    }
+
+    function selectRelayServerForAddRelay(uuid) {
+      const srv = state.servers.find(s => s.uuid === uuid);
+      if (!srv) return;
+      document.getElementById('addRelayServerUuid').value = uuid;
+      document.getElementById('addRelayServerSelectName').textContent = `${getRegionFlag(srv)} ${srv.name}`;
+      document.getElementById('addRelayServerIpHint').textContent = srv.custom_ip || srv.ipv4 || srv.ipv6 || '';
+
+      autoSuggestRelayPort();
+      resetAddRelayDefaultName();
+      updateAddRelayPreview();
+    }
+
+    function onAddRelayPortChange() {
+      onRelayPortInputChange();
+    }
+
+    function resetAddRelayDefaultName() {
+      resetRelayDefaultName();
+    }
+
+    function updateAddRelayPreview() {
+      updateRelayTopoPreview();
+    }
+
+    async function submitAddRelayNode() {
+      await submitCreateRelayNode();
     }
 
     async function submitImportExternalNodes() {
@@ -7519,18 +8344,18 @@
             window.location.reload();
           }, 3500);
         } else {
-          showToast(`升级失败: ${(res && res.error) || '未知错误'}`, 'error');
+          showToast(res.error || '在线平滑升级失败', 'error');
           if (upgradeBtn) {
             upgradeBtn.disabled = false;
-            upgradeBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>立即在线升级</span>`;
+            upgradeBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>重试在线升级</span>`;
             initLucide();
           }
         }
-      } catch (err) {
-        showToast(`升级异常: ${err.message}`, 'error');
+      } catch (e) {
+        showToast('升级执行失败: ' + e.message, 'error');
         if (upgradeBtn) {
           upgradeBtn.disabled = false;
-          upgradeBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>立即在线升级</span>`;
+          upgradeBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>重试在线升级</span>`;
           initLucide();
         }
       }
