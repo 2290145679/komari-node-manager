@@ -2629,6 +2629,34 @@
     </div>
   </div>
 
+  <!-- Calibrate Node Traffic Modal -->
+  <div id="modalCalibrateTraffic" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-sm hidden sheet-backdrop">
+    <div class="w-full sm:max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <span>⚙️ 节点流量校准</span>
+        </h3>
+        <button onclick="closeModal('modalCalibrateTraffic')" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input type="hidden" id="calibrateTrafficUuid">
+      <div class="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 text-xs space-y-1">
+        <div class="text-slate-500 dark:text-slate-400">目标服务器：<span id="calibrateTrafficServerName" class="font-bold text-slate-800 dark:text-slate-100"></span></div>
+        <div class="text-slate-500 dark:text-slate-400">当前记录：<span id="calibrateTrafficCurrent" class="font-mono font-bold text-purple-600 dark:text-purple-400"></span></div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">校准为总流量 (GB)</label>
+        <input type="number" id="calibrateTrafficGb" step="0.01" min="0" placeholder="例如: 120.5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-sm font-mono font-bold focus:outline-none focus:border-purple-500">
+        <p class="mt-1.5 text-[11px] text-slate-400">将按当前节点权重或均分比例同步校准该主机名下代理节点的累计流量记录。</p>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button onclick="closeModal('modalCalibrateTraffic')" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition btn-tap">取消</button>
+        <button id="btnSubmitCalibrateTraffic" onclick="submitCalibrateTraffic()" class="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white shadow-sm transition btn-tap">确认校准</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
@@ -2956,11 +2984,19 @@
     // ==============================================================
     // DATA FETCHING & SYNC ENGINE
     // ==============================================================
+    function showLoginOverlayIfUnauthorized(resp) {
+      if (resp && resp.status === 401) {
+        const ov = document.getElementById('loginOverlay');
+        if (ov) ov.classList.remove('hidden');
+        return true;
+      }
+      return false;
+    }
+
     async function checkAuthAndLoad() {
       try {
         const res = await fetch('/api/admin/client/list');
-        if (res.status === 401) {
-          document.getElementById('loginOverlay').classList.remove('hidden');
+        if (showLoginOverlayIfUnauthorized(res)) {
           return;
         }
         document.getElementById('loginOverlay').classList.add('hidden');
@@ -3063,7 +3099,9 @@
     // 1. SERVERS / PROBE DATA
     async function loadServers(quiet = false) {
       try {
-        const res = await fetch('/api/node-mgr/servers?_t=' + Date.now()).then(r => r.json());
+        const resp = await fetch('/api/node-mgr/servers?_t=' + Date.now());
+        if (showLoginOverlayIfUnauthorized(resp)) return;
+        const res = await resp.json();
         if (res.ok && res.servers) {
           state.servers = res.servers;
           updateProbeStats(res);
@@ -3346,7 +3384,9 @@
     // 2. NODES DATA
     async function loadNodes() {
       try {
-        const res = await fetch('/api/node-mgr/nodes').then(r => r.json());
+        const resp = await fetch('/api/node-mgr/nodes');
+        if (showLoginOverlayIfUnauthorized(resp)) return;
+        const res = await resp.json();
         if (res.ok && res.nodes) {
           state.nodes = res.nodes;
           // Clear autofilled username like 'admin' or 'root' if browser aggressively filled search
@@ -4394,6 +4434,7 @@
                   <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300">${nodes.length} 个节点</span>
                 </div>
                 <div class="flex items-center gap-2">
+                  <button type="button" onclick="openCalibrateTrafficModal('${escapeHtml(s.uuid)}')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900/70 transition btn-tap">⚙️ 校准</button>
                   <span class="font-mono text-purple-600 dark:text-purple-400 font-bold">${formatBytes(sNodeTot)}</span>
                   <span class="text-[11px] text-slate-400 font-normal">(${pct}%)</span>
                 </div>
@@ -6944,7 +6985,6 @@
         sni: targetNode.sni,
         uuid_or_passwd: targetNode.uuid_or_passwd,
         public_key: targetNode.public_key,
-        private_key: targetNode.private_key,
         short_id: targetNode.short_id,
         flow: targetNode.flow,
         ws_path: targetNode.ws_path || '',
@@ -7659,11 +7699,54 @@
     async function resetTrafficBaseline() {
       if (!confirm('确定要将所有服务器的流量基线统计清零吗？')) return;
       try {
-        await fetch('/api/node-mgr/traffic/reset', { method: 'POST' });
+        const resp = await fetch('/api/node-mgr/traffic/reset', { method: 'POST' });
+        if (showLoginOverlayIfUnauthorized(resp)) return;
         showToast('流量基线已清零重置！', 'success');
         refreshData();
       } catch(e) {
         showToast('清零失败', 'error');
+      }
+    }
+
+    function openCalibrateTrafficModal(uuid) {
+      const srv = (state.servers || []).find(s => s.uuid === uuid);
+      if (!srv) return;
+      const curBytes = srv.node_traffic_total || 0;
+      document.getElementById('calibrateTrafficUuid').value = uuid;
+      document.getElementById('calibrateTrafficServerName').textContent = srv.name || uuid;
+      document.getElementById('calibrateTrafficCurrent').textContent = formatBytes(curBytes);
+      document.getElementById('calibrateTrafficGb').value = (curBytes / (1024 * 1024 * 1024)).toFixed(2);
+      openModal('modalCalibrateTraffic');
+    }
+
+    async function submitCalibrateTraffic() {
+      const uuid = document.getElementById('calibrateTrafficUuid').value;
+      const gb = parseFloat(document.getElementById('calibrateTrafficGb').value);
+      if (!uuid || isNaN(gb) || gb < 0) {
+        showToast('请输入有效的非负 GB 数值', 'error');
+        return;
+      }
+      const btn = document.getElementById('btnSubmitCalibrateTraffic');
+      if (btn) btn.disabled = true;
+      try {
+        const resp = await fetch('/api/node-mgr/traffic/calibrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uuid, traffic_gb: gb })
+        });
+        if (showLoginOverlayIfUnauthorized(resp)) return;
+        const res = await resp.json();
+        if (res.ok) {
+          showToast(res.msg || '节点流量校准成功！', 'success');
+          closeModal('modalCalibrateTraffic');
+          await refreshData();
+        } else {
+          showToast(res.error || '校准失败', 'error');
+        }
+      } catch (e) {
+        showToast('校准请求失败: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 

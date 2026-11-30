@@ -20,6 +20,8 @@ import zipfile
 import shutil
 import html
 import gzip
+import hashlib
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.server import HTTPServer, ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -32,11 +34,20 @@ def _sqlite_connect_with_timeout(*args, **kwargs):
     return _orig_sqlite_connect(*args, **kwargs)
 sqlite3.connect = _sqlite_connect_with_timeout
 
+@contextmanager
+def _db_conn(db_path):
+    """Context manager guaranteeing SQLite connections close even on error."""
+    conn = sqlite3.connect(db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
 BASE_DIR = "/opt/komari-pro" if os.path.exists("/opt/komari-pro") else "/opt/komari"
-DATA_DIR = os.path.join(BASE_DIR, "data")
+DATA_DIR = os.environ.get("KOMARI_DATA_DIR", "").strip() or os.path.join(BASE_DIR, "data")
 NODES_DB = os.path.join(DATA_DIR, "nodes.db")
-KOMARI_DB = os.path.join(DATA_DIR, "komari.db") if os.path.exists(os.path.join(DATA_DIR, "komari.db")) else "/opt/komari/data/komari.db"
-METRICS_DB = os.path.join(DATA_DIR, "metrics.db") if os.path.exists(os.path.join(DATA_DIR, "metrics.db")) else "/opt/komari/data/metrics.db"
+KOMARI_DB = os.path.join(DATA_DIR, "komari.db") if (os.environ.get("KOMARI_DATA_DIR") or os.path.exists(os.path.join(DATA_DIR, "komari.db"))) else "/opt/komari/data/komari.db"
+METRICS_DB = os.path.join(DATA_DIR, "metrics.db") if (os.environ.get("KOMARI_DATA_DIR") or os.path.exists(os.path.join(DATA_DIR, "metrics.db"))) else "/opt/komari/data/metrics.db"
 CERT_DIR = os.path.join(DATA_DIR, "certs")
 PORT = 25775
 
@@ -1768,8 +1779,55 @@ def parse_proxy_link(link):
 
 
 _stats_cache = {"ts": 0, "data": None}
+_stats_cache_lock = threading.Lock()
 _basic_servers_cache = {"ts": 0, "data": []}
 _node_latency_cache = {}
+_probe_inflight = set()
+_probe_inflight_lock = threading.Lock()
+
+def invalidate_stats_cache():
+    """Clear the cached server/traffic stats payload."""
+    with _stats_cache_lock:
+        _stats_cache["ts"] = 0
+        _stats_cache["data"] = None
+
+def _schedule_async_probe(nid, nname, target_ip, nport, nproto, nsni, token):
+    """Run fallback TCP/TLS probe in a deduped background thread so HTTP requests stay non-blocking."""
+    if not target_ip or not nport:
+        return
+    with _probe_inflight_lock:
+        if nid in _probe_inflight:
+            return
+        _probe_inflight.add(nid)
+
+    def _worker():
+        try:
+            res = ping_node_handshake(target_ip, nport, protocol=nproto, sni=nsni, timeout=2.5)
+            if res.get("success"):
+                now_ts = int(time.time())
+                _node_latency_cache[nid] = {
+                    "ok": True,
+                    "node_id": nid,
+                    "node_name": nname,
+                    "latency_ms": res.get("latency_ms"),
+                    "handshake_type": res.get("handshake_type", "TCP"),
+                    "ts": now_ts
+                }
+                if token:
+                    try:
+                        with _db_conn(NODES_DB) as conn_hb:
+                            conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, now_ts))
+                            conn_hb.commit()
+                    except Exception:
+                        pass
+                invalidate_stats_cache()
+        except Exception:
+            pass
+        finally:
+            with _probe_inflight_lock:
+                _probe_inflight.discard(nid)
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 def get_servers_basic():
     """
@@ -1799,13 +1857,14 @@ def get_servers_basic():
 
 def get_cached_servers_with_stats():
     global _stats_cache
-    now = time.time()
-    if _stats_cache["data"] and (now - _stats_cache["ts"]) < 3.0:
-        return _stats_cache["data"]
-    data = get_servers_with_stats()
-    _stats_cache["ts"] = now
-    _stats_cache["data"] = data
-    return data
+    with _stats_cache_lock:
+        now = time.time()
+        if _stats_cache["data"] and (now - _stats_cache["ts"]) < 3.0:
+            return _stats_cache["data"]
+        data = get_servers_with_stats()
+        _stats_cache["ts"] = time.time()
+        _stats_cache["data"] = data
+        return data
 
 def get_servers_with_stats():
     servers = []
@@ -2013,9 +2072,21 @@ def get_servers_with_stats():
         last_seen = heartbeats.get(token, 0)
         is_online = (now - last_seen) <= 75 if last_seen > 0 else False
 
+        r_last_seen = realm_heartbeats.get(token, 0)
+        is_realm_online = (now - r_last_seen) <= 90 if r_last_seen > 0 else False
+        r_conf = realm_configs.get(uuid_val, (0, '', 0, ''))
+        is_realm_configured = bool(r_conf[0]) if isinstance(r_conf, (list, tuple)) else bool(r_conf)
+        custom_ip = str(r_conf[1] if isinstance(r_conf, (list, tuple)) and len(r_conf) > 1 else '').strip()
+        is_landing = bool(r_conf[2]) if isinstance(r_conf, (list, tuple)) and len(r_conf) > 2 else False
+        custom_ipv6 = str(r_conf[3] if isinstance(r_conf, (list, tuple)) and len(r_conf) > 3 else '').strip()
+        if custom_ip:
+            ip4 = custom_ip
+        if custom_ipv6:
+            ip6 = custom_ipv6
+
         # Dual-channel health fallback:
         # If agent heartbeat is overdue but host machine is online (probe alive),
-        # verify whether Sing-box is actually running via real TCP/TLS handshake on any of its nodes.
+        # check cached handshake or schedule an async probe without blocking HTTP threads.
         if not is_online and is_probe_online and uuid_val in nodes_by_server:
             for snode in nodes_by_server[uuid_val]:
                 nid, _, nname, nip, nport, n_enabled, nproto, nsni = snode[:8]
@@ -2029,40 +2100,8 @@ def get_servers_with_stats():
                     break
                 target_ip = nip or custom_ip or ip4
                 if target_ip and nport:
-                    res = ping_node_handshake(target_ip, nport, protocol=nproto, sni=nsni, timeout=2.5)
-                    if res.get("success"):
-                        is_online = True
-                        last_seen = now
-                        heartbeats[token] = now
-                        _node_latency_cache[nid] = {
-                            "ok": True,
-                            "node_id": nid,
-                            "node_name": nname,
-                            "latency_ms": res.get("latency_ms"),
-                            "handshake_type": res.get("handshake_type", "TCP"),
-                            "ts": now
-                        }
-                        try:
-                            conn_hb = sqlite3.connect(NODES_DB)
-                            c_hb = conn_hb.cursor()
-                            c_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, now))
-                            conn_hb.commit()
-                            conn_hb.close()
-                        except Exception:
-                            pass
-                        break
+                    _schedule_async_probe(nid, nname, target_ip, nport, nproto, nsni, token)
 
-        r_last_seen = realm_heartbeats.get(token, 0)
-        is_realm_online = (now - r_last_seen) <= 90 if r_last_seen > 0 else False
-        r_conf = realm_configs.get(uuid_val, (0, '', 0, ''))
-        is_realm_configured = bool(r_conf[0]) if isinstance(r_conf, (list, tuple)) else bool(r_conf)
-        custom_ip = str(r_conf[1] if isinstance(r_conf, (list, tuple)) and len(r_conf) > 1 else '').strip()
-        is_landing = bool(r_conf[2]) if isinstance(r_conf, (list, tuple)) and len(r_conf) > 2 else False
-        custom_ipv6 = str(r_conf[3] if isinstance(r_conf, (list, tuple)) and len(r_conf) > 3 else '').strip()
-        if custom_ip:
-            ip4 = custom_ip
-        if custom_ipv6:
-            ip6 = custom_ipv6
         is_relay_assigned = uuid_val in active_relay_uuids
         has_realm = is_realm_online or (r_last_seen > 0) or is_realm_configured or is_relay_assigned
 
@@ -3989,6 +4028,55 @@ def record_server_node_traffic(server_uuid, server_delta, node_deltas=None):
         except Exception as e:
             print(f"[Traffic] Failed to record server node traffic: {e}")
 
+def calibrate_server_node_traffic(server_uuid, traffic_bytes):
+    """Calibrate recorded node proxy traffic for a server and proportionally align its nodes."""
+    if not server_uuid:
+        raise ValueError("missing server uuid")
+    target_bytes = max(0, int(traffic_bytes))
+    with _traffic_lock:
+        with _db_conn(NODES_DB) as conn:
+            c = conn.cursor()
+            c.execute('''
+                CREATE TABLE IF NOT EXISTS server_node_traffic (
+                    server_uuid TEXT PRIMARY KEY,
+                    traffic_used_bytes INTEGER DEFAULT 0,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            c.execute("PRAGMA table_info(nodes)")
+            cols = [r[1] for r in c.fetchall()]
+            if "traffic_used_bytes" not in cols:
+                c.execute("ALTER TABLE nodes ADD COLUMN traffic_used_bytes INTEGER DEFAULT 0")
+
+            c.execute("""
+                INSERT INTO server_node_traffic (server_uuid, traffic_used_bytes, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(server_uuid) DO UPDATE SET
+                traffic_used_bytes = excluded.traffic_used_bytes,
+                updated_at = CURRENT_TIMESTAMP
+            """, (server_uuid, target_bytes))
+
+            c.execute("SELECT id, COALESCE(traffic_used_bytes, 0), COALESCE(enabled, 1) FROM nodes WHERE server_uuid = ? ORDER BY id ASC", (server_uuid,))
+            rows = c.fetchall()
+            if rows:
+                cur_sum = sum(max(0, int(r[1])) for r in rows)
+                if cur_sum > 0:
+                    allocs = [(r[0], (target_bytes * max(0, int(r[1]))) // cur_sum) for r in rows]
+                    rem = target_bytes - sum(a[1] for a in allocs)
+                    if rem != 0:
+                        max_idx = max(range(len(rows)), key=lambda i: max(0, int(rows[i][1])))
+                        allocs[max_idx] = (allocs[max_idx][0], allocs[max_idx][1] + rem)
+                else:
+                    active_ids = [r[0] for r in rows if r[2]] or [r[0] for r in rows]
+                    per = target_bytes // len(active_ids)
+                    rem = target_bytes % len(active_ids)
+                    active_map = {nid: per + (rem if i == 0 else 0) for i, nid in enumerate(active_ids)}
+                    allocs = [(r[0], active_map.get(r[0], 0)) for r in rows]
+                c.executemany("UPDATE nodes SET traffic_used_bytes = ? WHERE id = ?", [(val, nid) for nid, val in allocs])
+            conn.commit()
+    invalidate_stats_cache()
+    return target_bytes
+
 def terminate_clash_connections():
     try:
         req = urllib.request.Request("http://127.0.0.1:9090/connections", method="DELETE")
@@ -4391,7 +4479,7 @@ fi
 
 if [ -n "$CUSTOM_IP" ] || [ -n "$CUSTOM_IPV6" ]; then
   echo "[Info] 本机公网入站 IPv4: ${CUSTOM_IP:-未分配}, IPv6: ${CUSTOM_IPV6:-未分配}"
-  curl -s -k -m 6 "$MASTER_URL/api/node-mgr/agent/set-server-ip?token=$TOKEN&ip=$CUSTOM_IP&ipv6=$CUSTOM_IPV6" >/dev/null 2>&1 || true
+  curl -s -k -m 6 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/set-server-ip?ip=$CUSTOM_IP&ipv6=$CUSTOM_IPV6" >/dev/null 2>&1 || true
 fi
 
 echo "======================================================"
@@ -4910,9 +4998,9 @@ if deltas or node_deltas:
             "server_traffic": tot_d
         }).encode()
         post_req = urllib.request.Request(
-            f"{master_url}/api/node-mgr/agent/report-traffic?token={token}",
+            f"{master_url}/api/node-mgr/agent/report-traffic",
             data=post_data,
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json", "X-Agent-Token": token}
         )
         urllib.request.urlopen(post_req, timeout=5)
     except Exception: pass
@@ -4934,7 +5022,12 @@ if deltas or node_deltas:
       fi
     fi
 
-    HTTP_CODE=$(curl -k -s -m 10 -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config?token=$TOKEN" 2>/dev/null || echo "000")
+    CFG_ETAG=$(cat /etc/sing-box/config.etag 2>/dev/null || true)
+    if [ -n "$CFG_ETAG" ] && [ -f "$CONFIG_FILE" ]; then
+      HTTP_CODE=$(curl -k -s -m 10 -D /tmp/node_cfg.hdr -H "X-Agent-Token: $TOKEN" -H "If-None-Match: $CFG_ETAG" -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || echo "000")
+    else
+      HTTP_CODE=$(curl -k -s -m 10 -D /tmp/node_cfg.hdr -H "X-Agent-Token: $TOKEN" -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || echo "000")
+    fi
     if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
       UNAUTH_FAIL_COUNT=$((UNAUTH_FAIL_COUNT + 1))
       echo "[NodeSync] Token unauthorized ($HTTP_CODE). Server might be deleted on master (attempt $UNAUTH_FAIL_COUNT/5)."
@@ -4951,9 +5044,12 @@ if deltas or node_deltas:
       continue
     fi
 
-    if [ "$HTTP_CODE" = "200" ]; then
+    if [ "$HTTP_CODE" = "304" ]; then
+      UNAUTH_FAIL_COUNT=0
+    elif [ "$HTTP_CODE" = "200" ]; then
       UNAUTH_FAIL_COUNT=0
       RES=$(cat /tmp/node_cfg.tmp 2>/dev/null || true)
+      NEW_ETAG=$(grep -i '^etag:' /tmp/node_cfg.hdr 2>/dev/null | head -n1 | sed 's/^[eE][tT][aA][gG]:[[:space:]]*//;s/\r//g' || true)
       if [ -n "$RES" ] && echo "$RES" | grep -q '"inbounds"'; then
       NEW_MD5=$(echo "$RES" | md5sum | awk '{print $1}')
       OLD_MD5=$(cat "$MD5_FILE" 2>/dev/null || true)
@@ -4963,6 +5059,7 @@ if deltas or node_deltas:
         if /usr/local/bin/sing-box check -c /tmp/new_config.json >/dev/null 2>&1; then
           mv /tmp/new_config.json "$CONFIG_FILE"
           echo "$NEW_MD5" > "$MD5_FILE"
+          [ -n "$NEW_ETAG" ] && echo "$NEW_ETAG" > /etc/sing-box/config.etag
 
           # Auto open firewall ports for all inbounds only when port list changes
           PORTS=$(grep -oE '"listen_port"[[:space:]]*:[[:space:]]*[0-9]+' "$CONFIG_FILE" | grep -oE '[0-9]+' | sort -u)
@@ -4993,12 +5090,28 @@ if deltas or node_deltas:
         else
           echo "[NodeSync] Invalid config from master, skipping."
         fi
+      else
+        [ -n "$NEW_ETAG" ] && echo "$NEW_ETAG" > /etc/sing-box/config.etag
       fi
     fi
   fi
 
     # Sync Realm port forward rules
-    REALM_RES=$(curl -k -s -m 10 "$MASTER_URL/api/node-mgr/agent/realm-config?token=$TOKEN" 2>/dev/null || true)
+    REALM_ETAG=$(cat /etc/realm/config.etag 2>/dev/null || true)
+    if [ -n "$REALM_ETAG" ] && [ -f /etc/realm/config.toml ]; then
+      REALM_HTTP=$(curl -k -s -m 10 -D /tmp/realm_cfg.hdr -H "X-Agent-Token: $TOKEN" -H "If-None-Match: $REALM_ETAG" -o /tmp/realm_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || echo "000")
+    else
+      REALM_HTTP=$(curl -k -s -m 10 -D /tmp/realm_cfg.hdr -H "X-Agent-Token: $TOKEN" -o /tmp/realm_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || echo "000")
+    fi
+    REALM_RES=""
+    if [ "$REALM_HTTP" = "200" ]; then
+      REALM_RES=$(cat /tmp/realm_cfg.tmp 2>/dev/null || true)
+      NEW_REALM_ETAG=$(grep -i '^etag:' /tmp/realm_cfg.hdr 2>/dev/null | head -n1 | sed 's/^[eE][tT][aA][gG]:[[:space:]]*//;s/\r//g' || true)
+      if [ -n "$NEW_REALM_ETAG" ]; then
+        mkdir -p /etc/realm
+        echo "$NEW_REALM_ETAG" > /etc/realm/config.etag
+      fi
+    fi
     if [ -n "$REALM_RES" ] && echo "$REALM_RES" | grep -q '\[network\]'; then
       ARCH=$(uname -m)
       case "$ARCH" in
@@ -5123,14 +5236,14 @@ REOF
         SYNC_IPV6=$(curl -s6 -m 4 https://api64.ipify.org 2>/dev/null || curl -s6 -m 4 https://ifconfig.me 2>/dev/null || curl -s6 -m 4 https://icanhazip.com 2>/dev/null || curl -s6 -m 4 https://ipv6.icanhazip.com 2>/dev/null || wget -6 -qO- https://api64.ipify.org 2>/dev/null || true)
       fi
       if [[ "$SYNC_IPV6" =~ : ]] && ! [[ "$SYNC_IPV6" =~ ^(fd|fe80) ]]; then
-        curl -s -k -m 6 "$MASTER_URL/api/node-mgr/agent/set-server-ip?token=$TOKEN&ipv6=$SYNC_IPV6" >/dev/null 2>&1 || true
+        curl -s -k -m 6 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/set-server-ip?ipv6=$SYNC_IPV6" >/dev/null 2>&1 || true
       fi
     fi
   fi
 
   # 3. Auto-update Sync Script Check (every 60s, i.e., TICK % 12 == 0)
   if [ $((TICK % 12)) -eq 0 ]; then
-    NEW_SYNC=$(curl -k -s -m 10 "$MASTER_URL/api/node-mgr/agent/sync-script?token=$TOKEN" 2>/dev/null || true)
+    NEW_SYNC=$(curl -k -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/sync-script" 2>/dev/null || true)
     if [ -n "$NEW_SYNC" ] && echo "$NEW_SYNC" | grep -q 'komari-pro-node-sync'; then
       SYNC_MD5=$(echo "$NEW_SYNC" | md5sum | awk '{print $1}')
       CUR_MD5=$(md5sum /usr/local/bin/komari-pro-node-sync.sh 2>/dev/null | awk '{print $1}')
@@ -5154,7 +5267,7 @@ chmod +x /usr/local/bin/komari-pro-node-sync.sh
 
 # Fetch and apply initial config immediately
 echo "Fetching initial proxy configuration..."
-INIT_CFG=$(curl -k -s -m 10 "$MASTER_URL/api/node-mgr/agent/config?token=$TOKEN" 2>/dev/null || true)
+INIT_CFG=$(curl -k -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || true)
 if [ -n "$INIT_CFG" ] && echo "$INIT_CFG" | grep -q '"inbounds"'; then
   echo "$INIT_CFG" > /etc/sing-box/config.json
   echo "$INIT_CFG" | md5sum | awk '{print $1}' > /etc/sing-box/config.md5
@@ -5257,7 +5370,7 @@ EOF
 
     # Fetch and apply initial Realm rules immediately
     echo "Fetching initial Realm forwarding configuration..."
-    INIT_REALM=$(curl -k -s -m 10 "$MASTER_URL/api/node-mgr/agent/realm-config?token=$TOKEN" 2>/dev/null || true)
+    INIT_REALM=$(curl -k -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || true)
     if [ -n "$INIT_REALM" ] && echo "$INIT_REALM" | grep -q '\[network\]'; then
       echo "$INIT_REALM" > /etc/realm/config.toml
       echo "$INIT_REALM" | md5sum | awk '{print $1}' > /etc/realm/config.md5
@@ -6421,6 +6534,48 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             return str(self.client_address[0])
         return ""
 
+    def _extract_agent_token(self, query, body=None):
+        """Extract agent token from X-Agent-Token header first, falling back to query/body."""
+        hdr_tok = (self.headers.get("X-Agent-Token") or "").strip()
+        if hdr_tok:
+            return hdr_tok
+        q_tok = (query.get("token", [""])[0] or query.get("uuid", [""])[0] or "").strip()
+        if q_tok:
+            return q_tok
+        if isinstance(body, dict):
+            return str(body.get("token") or body.get("uuid") or body.get("server_uuid") or "").strip()
+        return ""
+
+    def _send_with_etag(self, payload, content_type="application/json; charset=utf-8", is_json=True):
+        """Send JSON or text response with ETag header, replying 304 Not Modified on If-None-Match hit."""
+        raw_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8") if is_json else str(payload).encode("utf-8")
+        etag = f'"{hashlib.md5(raw_bytes).hexdigest()}"'
+        headers = {"ETag": etag, "Cache-Control": "no-cache"}
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if inm:
+            candidates = []
+            for part in inm.split(","):
+                tag = part.strip()
+                if tag.startswith("W/"):
+                    tag = tag[2:].strip()
+                candidates.append(tag)
+            plain_etag = etag.strip('"')
+            if "*" in candidates or etag in candidates or plain_etag in [c.strip('"') for c in candidates]:
+                try:
+                    self.send_response(304)
+                    for k, v in headers.items():
+                        self.send_header(k, v)
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+        if is_json:
+            self._send_json(payload, 200, extra_headers=headers)
+        else:
+            self._send_text(payload, 200, content_type=content_type, extra_headers=headers)
+
     def _send_json(self, data, status=200, extra_headers=None):
         try:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -6429,7 +6584,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-Token, If-None-Match")
             if extra_headers:
                 for k, v in extra_headers.items():
                     self.send_header(k, str(v))
@@ -6457,7 +6612,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-Token, If-None-Match")
         self.end_headers()
 
     def do_HEAD(self):
@@ -6468,7 +6623,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
 
-        # Public endpoints that bypass admin authentication (including dashboard overview queries)
+        # Public endpoints that bypass admin authentication (only subscription, portal, and token-verified agent APIs)
         is_public = (
             path.startswith("/sub/") or
             path in ["/install-node.sh", "/install-node-pro.sh", "/user", "/user/", "/portal", "/portal/", "/pro/user", "/pro/user/"] or
@@ -6478,17 +6633,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             path.startswith("/api/agent/") or
             path.startswith("/api/user/") or
             path.startswith("/api/node-mgr/user/") or
-            path == "/api/node-mgr/theme/preview" or
-            path in [
-                "/api/servers", "/api/node-mgr/servers",
-                "/api/nodes", "/api/node-mgr/nodes",
-                "/api/system/status", "/api/node-mgr/system/status",
-                "/api/bbr/status", "/api/node-mgr/bbr/status",
-                "/api/ping-tasks", "/api/node-mgr/ping-tasks",
-                "/api/sub/rules", "/api/node-mgr/sub/rules",
-                "/api/sub/rules/presets", "/api/node-mgr/sub/rules/presets",
-                "/api/sub/title", "/api/node-mgr/sub/title"
-            ]
+            path == "/api/node-mgr/theme/preview"
         )
 
         if not is_public and (path.startswith("/api/") or path.startswith("/api/node-mgr/")):
@@ -7233,6 +7378,7 @@ rules:
                     n["is_online"] = False
                     n["node_status"] = "failover"
                     n["status_text"] = "⚠️ 故障熔断中"
+                n.pop("private_key", None)
 
             self._send_json({"ok": True, "nodes": nodes})
             return
@@ -7668,35 +7814,29 @@ rules:
 
         # Realm config sync endpoint for relay servers
         if path == "/api/agent/realm-config" or path == "/api/node-mgr/agent/realm-config":
-            token = query.get("token", [""])[0]
+            token = self._extract_agent_token(query)
             if not token:
                 self._send_text("# error: missing token\n", 400)
                 return
 
             # Record Realm heartbeat
             try:
-                conn_hb = sqlite3.connect(NODES_DB)
-                c_hb = conn_hb.cursor()
-                c_hb.execute("CREATE TABLE IF NOT EXISTS realm_heartbeats (token TEXT PRIMARY KEY, last_seen INTEGER)")
-                c_hb.execute("INSERT OR REPLACE INTO realm_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
-                conn_hb.commit()
-                conn_hb.close()
+                with _db_conn(NODES_DB) as conn_hb:
+                    c_hb = conn_hb.cursor()
+                    c_hb.execute("CREATE TABLE IF NOT EXISTS realm_heartbeats (token TEXT PRIMARY KEY, last_seen INTEGER)")
+                    c_hb.execute("INSERT OR REPLACE INTO realm_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
+                    conn_hb.commit()
             except Exception:
                 pass
 
             servers = get_servers()
-            matched = None
-            for s in servers:
-                if s["token"] == token or s["uuid"] == token:
-                    matched = s
-                    break
-
+            matched = next((s for s in servers if s["token"] == token or s["uuid"] == token), None)
             suuid = matched["uuid"] if matched else token
-            conn = sqlite3.connect(NODES_DB)
-            c = conn.cursor()
-            c.execute("SELECT id, name, port, server_ip, relay_port FROM nodes WHERE relay_server_uuid = ? AND is_relay = 1 AND enabled = 1", (suuid,))
-            rows = c.fetchall()
-            conn.close()
+
+            with _db_conn(NODES_DB) as conn:
+                c = conn.cursor()
+                c.execute("SELECT id, name, port, server_ip, relay_port FROM nodes WHERE relay_server_uuid = ? AND is_relay = 1 AND enabled = 1", (suuid,))
+                rows = c.fetchall()
 
             toml_lines = [
                 "[log]",
@@ -7720,53 +7860,42 @@ rules:
                     toml_lines.append(f'remote = "{target_ip}:{port}"')
                     toml_lines.append("")
 
-            self._send_text("\n".join(toml_lines), 200, "text/plain; charset=utf-8")
+            self._send_with_etag("\n".join(toml_lines), content_type="text/plain; charset=utf-8", is_json=False)
             return
 
         # Agent config sync endpoint
         if path == "/api/agent/config" or path == "/api/node-mgr/agent/config":
-            token = query.get("token", [""])[0]
+            token = self._extract_agent_token(query)
             if not token:
                 self._send_json({"error": "missing token"}, 400)
                 return
-            
+
             # Record heartbeat
             try:
-                conn_hb = sqlite3.connect(NODES_DB)
-                c_hb = conn_hb.cursor()
-                c_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
-                conn_hb.commit()
-                conn_hb.close()
-            except Exception as e:
+                with _db_conn(NODES_DB) as conn_hb:
+                    conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
+                    conn_hb.commit()
+            except Exception:
                 pass
 
             # Find client by token in komari.db
             servers = get_servers()
-            matched = None
-            for s in servers:
-                if s["token"] == token or s["uuid"] == token:
-                    matched = s
-                    break
-            
-            conn = sqlite3.connect(NODES_DB)
-            c = conn.cursor()
-            if matched:
-                c.execute("SELECT * FROM nodes WHERE server_uuid = ? AND enabled = 1", (matched["uuid"],))
-            else:
-                # Fallback: token might directly match server_uuid
-                c.execute("SELECT * FROM nodes WHERE server_uuid = ? AND enabled = 1", (token,))
-            
-            cols = [d[0] for d in c.description]
-            nodes = [dict(zip(cols, row)) for row in c.fetchall()]
-            conn.close()
+            matched = next((s for s in servers if s["token"] == token or s["uuid"] == token), None)
+            target_uuid = matched["uuid"] if matched else token
+
+            with _db_conn(NODES_DB) as conn:
+                c = conn.cursor()
+                c.execute("SELECT * FROM nodes WHERE server_uuid = ? AND enabled = 1", (target_uuid,))
+                cols = [d[0] for d in c.description]
+                nodes = [dict(zip(cols, row)) for row in c.fetchall()]
 
             config = build_sing_box_config(nodes)
-            self._send_json(config)
+            self._send_with_etag(config, is_json=True)
             return
 
         # Agent Register/Lock Server IP Endpoint (永恒防错机制)
         if path in ["/api/agent/set-server-ip", "/api/node-mgr/agent/set-server-ip", "/api/servers/set-ip", "/api/node-mgr/servers/set-ip"]:
-            token = query.get("token", [""])[0] or query.get("uuid", [""])[0]
+            token = self._extract_agent_token(query)
             custom_ip = query.get("ip", [""])[0]
             custom_ipv6 = query.get("ipv6", [""])[0]
             ok, err, suuid = set_authoritative_server_ip(token, custom_ip, custom_ipv6)
@@ -7782,7 +7911,7 @@ rules:
 
         # Agent sync script endpoint (for live auto-update of komari-pro-node-sync.sh)
         if path in ["/api/agent/sync-script", "/api/node-mgr/agent/sync-script"]:
-            token = query.get("token", [""])[0]
+            token = self._extract_agent_token(query)
             if not token:
                 self._send_text("# error: missing token", 400)
                 return
@@ -7792,11 +7921,10 @@ rules:
             matched = any(s.get("token") == token or s.get("uuid") == token for s in servers)
             if not matched and token != "MASTER_SECRET":
                 try:
-                    conn_hb = sqlite3.connect(NODES_DB)
-                    c_hb = conn_hb.cursor()
-                    c_hb.execute("SELECT 1 FROM agent_heartbeats WHERE token = ? LIMIT 1", (token,))
-                    found = c_hb.fetchone()
-                    conn_hb.close()
+                    with _db_conn(NODES_DB) as conn_hb:
+                        c_hb = conn_hb.cursor()
+                        c_hb.execute("SELECT 1 FROM agent_heartbeats WHERE token = ? LIMIT 1", (token,))
+                        found = c_hb.fetchone()
                     if not found:
                         record_token_failure(self.get_client_ip())
                         self._send_text("# error: unauthorized token", 401)
@@ -7833,7 +7961,7 @@ rules:
 
         # Agent Register/Lock Server IP Endpoint (永恒防错机制 POST)
         if path in ["/api/agent/set-server-ip", "/api/node-mgr/agent/set-server-ip", "/api/servers/set-ip", "/api/node-mgr/servers/set-ip"]:
-            token = str(query.get("token", [""])[0] or query.get("uuid", [""])[0] or body.get("token") or body.get("uuid") or body.get("server_uuid") or "")
+            token = self._extract_agent_token(query, body)
             custom_ip = str(query.get("ip", [""])[0] or body.get("ip") or body.get("ipv4") or "").strip()
             custom_ipv6 = str(query.get("ipv6", [""])[0] or body.get("ipv6") or "").strip()
             ok, err, suuid = set_authoritative_server_ip(token, custom_ip, custom_ipv6)
@@ -7849,7 +7977,7 @@ rules:
 
         # Node Agent Traffic Reporting Endpoint
         if path in ["/api/agent/report-traffic", "/api/node-mgr/agent/report-traffic"]:
-            token = str(query.get("token", [""])[0] or body.get("token") or "")
+            token = self._extract_agent_token(query, body)
             if not token:
                 self._send_json({"error": "missing token"}, 400)
                 return
@@ -7859,11 +7987,10 @@ rules:
             matched = server_obj is not None
             if not matched and token != "MASTER_SECRET":
                 try:
-                    conn_hb = sqlite3.connect(NODES_DB)
-                    c_hb = conn_hb.cursor()
-                    c_hb.execute("SELECT 1 FROM agent_heartbeats WHERE token = ? LIMIT 1", (token,))
-                    found = c_hb.fetchone()
-                    conn_hb.close()
+                    with _db_conn(NODES_DB) as conn_hb:
+                        c_hb = conn_hb.cursor()
+                        c_hb.execute("SELECT 1 FROM agent_heartbeats WHERE token = ? LIMIT 1", (token,))
+                        found = c_hb.fetchone()
                     if not found:
                         record_token_failure(self.get_client_ip())
                         self._send_json({"error": "unauthorized token"}, 401)
@@ -8123,7 +8250,43 @@ rules:
                                (target_uuid, int(vals.get('net.total.up', 0)), int(vals.get('net.total.down', 0))))
             conn_b.commit()
             conn_b.close()
+            invalidate_stats_cache()
             self._send_json({"ok": True, "msg": "流量统计已重置归零"})
+            return
+
+        # Calibrate recorded node proxy traffic for a specific server
+        if path in ["/api/traffic/calibrate", "/api/node-mgr/traffic/calibrate"]:
+            target_uuid = str(body.get("uuid") or "").strip()
+            if not target_uuid:
+                self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
+                return
+            try:
+                if body.get("traffic_bytes") is not None:
+                    target_bytes = int(body.get("traffic_bytes"))
+                elif body.get("traffic_gb") is not None:
+                    target_bytes = int(round(float(body.get("traffic_gb")) * (1024 ** 3)))
+                else:
+                    self._send_json({"ok": False, "error": "请提供 traffic_gb 或 traffic_bytes 参数"}, 400)
+                    return
+            except (TypeError, ValueError):
+                self._send_json({"ok": False, "error": "流量数值格式无效"}, 400)
+                return
+
+            if target_bytes < 0:
+                self._send_json({"ok": False, "error": "流量不能为负数"}, 400)
+                return
+
+            try:
+                calibrated = calibrate_server_node_traffic(target_uuid, target_bytes)
+                gb_display = round(calibrated / (1024 ** 3), 2)
+                self._send_json({
+                    "ok": True,
+                    "uuid": target_uuid,
+                    "traffic_used_bytes": calibrated,
+                    "msg": f"节点流量已校准为 {gb_display} GB"
+                })
+            except Exception as e:
+                self._send_json({"ok": False, "error": f"校准失败: {e}"}, 500)
             return
 
         # Import external nodes
