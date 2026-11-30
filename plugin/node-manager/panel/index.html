@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
   
   <!-- Local Assets with CDN Fallbacks -->
-  <script src="/user/assets/tailwind.js" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
+  <script src="/user/assets/tailwind.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
   <script>
     if (typeof tailwind !== 'undefined') {
       tailwind.config = {
@@ -54,10 +54,10 @@
     }
   </script>
 
-  <!-- Lucide Icons & Chart.js & QRCode (Local first, CDN fallback) -->
-  <script src="/user/assets/lucide.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/lucide@latest/dist/umd/lucide.js'"></script>
-  <script src="/user/assets/chart.umd.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'"></script>
-  <script src="/user/assets/qrcode-lib.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js'"></script>
+  <!-- Lucide Icons & Chart.js & QRCode (Local first, CDN fallback, non-blocking defer) -->
+  <script defer src="/user/assets/lucide.min.js?v=20261130" onerror="this.onerror=null;this.src='https://unpkg.com/lucide@latest/dist/umd/lucide.js'"></script>
+  <script defer src="/user/assets/chart.umd.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'"></script>
+  <script defer src="/user/assets/qrcode-lib.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js'"></script>
 
   <style>
     /* Custom Scrollbar */
