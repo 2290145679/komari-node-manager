@@ -879,49 +879,60 @@
     <!-- TAB 5: 📈 流量统计 (TRAFFIC ANALYTICS) -->
     <section id="tab-traffic" class="tab-panel space-y-4 sm:space-y-6 hidden">
       <!-- Traffic Overview Bento -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="bento-card p-5 bg-gradient-to-br from-white to-blue-50/50 dark:from-zinc-900 dark:to-blue-950/20">
-          <div class="text-xs text-slate-500 font-medium">全网当月总流量</div>
-          <div class="text-2xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 mt-1" id="trafficTotalMonth">0 GB</div>
-          <div class="text-[11px] text-slate-400 mt-2">每月 1 号重置周期统计</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
+        <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-blue-50/50 dark:from-zinc-900 dark:to-blue-950/20 flex items-center justify-between sm:block gap-3">
+          <div>
+            <div class="text-xs text-slate-500 font-medium">全网当月总流量</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">每月 1 号重置周期统计</div>
+          </div>
+          <div class="text-xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 sm:mt-1 whitespace-nowrap" id="trafficTotalMonth">0 GB</div>
+          <div class="hidden sm:block text-[11px] text-slate-400 mt-2">每月 1 号重置周期统计</div>
         </div>
-        <div class="bento-card p-5 bg-gradient-to-br from-white to-purple-50/50 dark:from-zinc-900 dark:to-purple-950/20">
-          <div class="text-xs text-slate-500 font-medium">全网总下行消耗</div>
-          <div class="text-2xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 mt-1" id="trafficTotalDown">0 GB</div>
-          <div class="text-[11px] text-slate-400 mt-2">客户端接收数据流</div>
+        <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-purple-50/50 dark:from-zinc-900 dark:to-purple-950/20 flex items-center justify-between sm:block gap-3">
+          <div>
+            <div class="text-xs text-slate-500 font-medium">全网总下行消耗</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">客户端接收数据流</div>
+          </div>
+          <div class="text-xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 sm:mt-1 whitespace-nowrap" id="trafficTotalDown">0 GB</div>
+          <div class="hidden sm:block text-[11px] text-slate-400 mt-2">客户端接收数据流</div>
         </div>
-        <div class="bento-card p-5 bg-gradient-to-br from-white to-pink-50/50 dark:from-zinc-900 dark:to-pink-950/20">
-          <div class="text-xs text-slate-500 font-medium">全网总上行消耗</div>
-          <div class="text-2xl sm:text-3xl font-black text-pink-600 dark:text-pink-400 mt-1" id="trafficTotalUp">0 GB</div>
-          <div class="text-[11px] text-slate-400 mt-2">客户端发送数据流</div>
+        <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-pink-50/50 dark:from-zinc-900 dark:to-pink-950/20 flex items-center justify-between sm:block gap-3">
+          <div>
+            <div class="text-xs text-slate-500 font-medium">全网总上行消耗</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">客户端发送数据流</div>
+          </div>
+          <div class="text-xl sm:text-3xl font-black text-pink-600 dark:text-pink-400 sm:mt-1 whitespace-nowrap" id="trafficTotalUp">0 GB</div>
+          <div class="hidden sm:block text-[11px] text-slate-400 mt-2">客户端发送数据流</div>
         </div>
       </div>
 
       <!-- Server Ranking List -->
-      <div class="bento-card p-4 sm:p-6 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <h2 class="text-base font-bold text-slate-800 dark:text-slate-100" id="trafficRankingTitle">流量消耗占比排行</h2>
-            <span class="text-xs text-slate-400 font-normal" id="trafficRankingSubTitle">· 网卡物理总流量</span>
+      <div class="bento-card p-3.5 sm:p-6 space-y-3.5 sm:space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center justify-between gap-2 lg:contents">
+            <div class="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2 min-w-0">
+              <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap" id="trafficRankingTitle">流量消耗占比排行</h2>
+              <span class="text-xs text-slate-400 font-normal truncate" id="trafficRankingSubTitle">· 网卡物理总流量</span>
+            </div>
+
+            <!-- Action buttons for active tab -->
+            <div id="trafficTabActions" class="shrink-0 lg:order-3">
+              <button id="btnResetTrafficBaseline" onclick="resetTrafficBaseline()" class="px-3 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 rounded-xl hover:bg-rose-100 transition btn-tap whitespace-nowrap">
+                清零重置流量基线
+              </button>
+            </div>
           </div>
 
           <!-- Switcher Segmented Control -->
-          <div class="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl self-start sm:self-auto border border-slate-200/50 dark:border-zinc-700/50">
-            <button id="tabBtnTrafficNic" onclick="switchTrafficTab('nic')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm">
-              🌐 网卡总流量
+          <div class="w-full lg:w-auto grid grid-cols-3 lg:inline-flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl border border-slate-200/50 dark:border-zinc-700/50 lg:order-2">
+            <button id="tabBtnTrafficNic" onclick="switchTrafficTab('nic')" class="px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center justify-center gap-1">
+              <span>🌐</span><span>网卡总流量</span>
             </button>
-            <button id="tabBtnTrafficNode" onclick="switchTrafficTab('node')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600">
-              🚀 经过节点流量
+            <button id="tabBtnTrafficNode" onclick="switchTrafficTab('node')" class="px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center justify-center gap-1">
+              <span>🚀</span><span>经过节点流量</span>
             </button>
-            <button id="tabBtnTrafficUser" onclick="switchTrafficTab('user')" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600">
-              👥 用户流量排行
-            </button>
-          </div>
-
-          <!-- Action buttons for active tab -->
-          <div id="trafficTabActions">
-            <button id="btnResetTrafficBaseline" onclick="resetTrafficBaseline()" class="px-3 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 rounded-xl hover:bg-rose-100 transition btn-tap">
-              清零重置流量基线
+            <button id="tabBtnTrafficUser" onclick="switchTrafficTab('user')" class="px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center justify-center gap-1">
+              <span>👥</span><span>用户流量排行</span>
             </button>
           </div>
         </div>
@@ -4296,8 +4307,8 @@
     function switchTrafficTab(tab) {
       state.trafficTab = tab;
       
-      const activeCls = 'px-3 py-1.5 text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm';
-      const inactiveCls = 'px-3 py-1.5 text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600';
+      const activeCls = 'px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center justify-center gap-1';
+      const inactiveCls = 'px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center justify-center gap-1';
       
       const btnNic = document.getElementById('tabBtnTrafficNic');
       const btnNode = document.getElementById('tabBtnTrafficNode');
@@ -4311,21 +4322,21 @@
       if (tab === 'nic') {
         if (subTitle) subTitle.textContent = '· 网卡物理总流量';
         if (actions) actions.innerHTML = `
-          <button onclick="resetTrafficBaseline()" class="px-3 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 rounded-xl hover:bg-rose-100 transition btn-tap">
-            清零重置流量基线
+          <button onclick="resetTrafficBaseline()" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 rounded-xl hover:bg-rose-100 transition btn-tap whitespace-nowrap">
+            清零重置基线
           </button>
         `;
       } else if (tab === 'node') {
         if (subTitle) subTitle.textContent = '· 经过各服务器节点的业务流量';
         if (actions) actions.innerHTML = `
-          <button onclick="loadServers(true)" class="px-3 py-1.5 text-xs font-semibold text-purple-600 bg-purple-50 dark:bg-purple-950/30 rounded-xl hover:bg-purple-100 transition btn-tap flex items-center gap-1">
+          <button onclick="loadServers(true)" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-purple-600 bg-purple-50 dark:bg-purple-950/30 rounded-xl hover:bg-purple-100 transition btn-tap flex items-center gap-1 whitespace-nowrap">
             <span>🔄 刷新节点流量</span>
           </button>
         `;
       } else if (tab === 'user') {
         if (subTitle) subTitle.textContent = '· 订阅用户已消耗流量排行';
         if (actions) actions.innerHTML = `
-          <button onclick="switchTab('users')" class="px-3 py-1.5 text-xs font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/30 rounded-xl hover:bg-amber-100 transition btn-tap flex items-center gap-1">
+          <button onclick="switchTab('users')" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/30 rounded-xl hover:bg-amber-100 transition btn-tap flex items-center gap-1 whitespace-nowrap">
             <span>👥 管理用户订阅</span>
           </button>
         `;
@@ -4340,6 +4351,18 @@
       }
       
       renderTrafficRanks();
+    }
+
+    function renderTrafficRankBadge(idx) {
+      if (idx < 3) {
+        const cls = idx === 0
+          ? 'bg-amber-400 text-amber-950'
+          : idx === 1
+          ? 'bg-slate-300 text-slate-900'
+          : 'bg-amber-600 text-white';
+        return `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-black shrink-0 ${cls}">${idx + 1}</span>`;
+      }
+      return `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500 shrink-0">${idx + 1}</span>`;
     }
 
     function renderTrafficRanks() {
@@ -4358,28 +4381,26 @@
         container.innerHTML = sorted.map((s, idx) => {
           const sTot = s.traffic_total || 0;
           const pct = totalBytes > 0 ? (sTot / totalBytes * 100).toFixed(1) : 0;
-          const rankBadge = idx < 3 
-            ? `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-black ${idx === 0 ? 'bg-amber-400 text-amber-950' : idx === 1 ? 'bg-slate-300 text-slate-900' : 'bg-amber-600 text-white'}">${idx + 1}</span>`
-            : `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">${idx + 1}</span>`;
+          const rankBadge = renderTrafficRankBadge(idx);
           return `
-            <div class="p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-blue-200 transition">
-              <div class="flex items-center justify-between text-xs mb-1.5 font-semibold">
-                <div class="flex items-center gap-2">
+            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-blue-200 transition">
+              <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1 text-xs mb-2 font-semibold">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
                   ${rankBadge}
-                  <span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(s.name)}</span>
-                  <span class="text-[10px] font-mono text-slate-400 font-normal">${escapeHtml(s.ipv4 || s.ipv6 || '')}</span>
+                  <span class="font-bold text-sm sm:text-xs text-slate-800 dark:text-slate-100 truncate">${escapeHtml(s.name)}</span>
+                  <span class="hidden sm:inline text-[10px] font-mono text-slate-400 font-normal shrink-0">${escapeHtml(s.ipv4 || s.ipv6 || '')}</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="font-mono text-blue-600 dark:text-blue-400 font-bold">${formatBytes(sTot)}</span>
+                <div class="flex items-baseline gap-1.5 shrink-0 whitespace-nowrap">
+                  <span class="font-mono text-sm sm:text-xs text-blue-600 dark:text-blue-400 font-bold">${formatBytes(sTot)}</span>
                   <span class="text-[11px] text-slate-400 font-normal">(${pct}%)</span>
                 </div>
               </div>
               <div class="w-full h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full overflow-hidden mb-1.5">
                 <div class="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full" style="width: ${pct}%"></div>
               </div>
-              <div class="flex items-center justify-between text-[10px] text-slate-400">
-                <span>↓ 入网: ${formatBytes(s.traffic_down || 0)} · ↑ 出网: ${formatBytes(s.traffic_up || 0)}</span>
-                <span>实时速率: ↓${formatSpeed(s.in_rate || 0)} · ↑${formatSpeed(s.out_rate || 0)}</span>
+              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] text-slate-400">
+                <span class="whitespace-nowrap">↓ 入网: ${formatBytes(s.traffic_down || 0)} · ↑ 出网: ${formatBytes(s.traffic_up || 0)}</span>
+                <span class="whitespace-nowrap">实时: ↓${formatSpeed(s.in_rate || 0)} · ↑${formatSpeed(s.out_rate || 0)}</span>
               </div>
             </div>
           `;
@@ -4395,26 +4416,31 @@
           const sNodeTot = s.node_traffic_total || 0;
           const pct = totalNodeBytes > 0 ? (sNodeTot / totalNodeBytes * 100).toFixed(1) : 0;
           const nodes = s.nodes_traffic || [];
-          const rankBadge = idx < 3 
-            ? `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-black ${idx === 0 ? 'bg-amber-400 text-amber-950' : idx === 1 ? 'bg-slate-300 text-slate-900' : 'bg-amber-600 text-white'}">${idx + 1}</span>`
-            : `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">${idx + 1}</span>`;
+          const rankBadge = renderTrafficRankBadge(idx);
           
           let nodesHtml = '';
           if (nodes.length > 0) {
             nodesHtml = `
-              <div class="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div class="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
                 ${nodes.map(n => {
                   const nUsed = n.traffic_used || 0;
                   const nPct = sNodeTot > 0 ? (nUsed / sNodeTot * 100).toFixed(1) : 0;
                   return `
-                    <div class="flex items-center justify-between text-[11px] p-1.5 rounded-lg bg-white/70 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800">
-                      <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="px-1 py-0.5 rounded text-[9px] font-black bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 uppercase">${escapeHtml(n.protocol || 'node')}</span>
-                        <span class="font-medium text-slate-700 dark:text-slate-300 truncate">${escapeHtml(n.name)}</span>
-                        <span class="font-mono text-[10px] text-slate-400">:${n.port}</span>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 p-2.5 sm:p-2 rounded-xl sm:rounded-lg bg-white/80 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800 text-[11px]">
+                      <div class="flex items-center justify-between sm:justify-start gap-2 min-w-0 flex-1">
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 uppercase whitespace-nowrap shrink-0 hidden sm:inline-block">${escapeHtml(n.protocol || 'node')}</span>
+                        <span class="font-semibold sm:font-medium text-xs sm:text-[11px] text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.name)}</span>
+                        <span class="font-mono text-[10px] text-slate-400 whitespace-nowrap shrink-0 hidden sm:inline">:${n.port}</span>
+                        <span class="font-mono font-bold text-xs text-purple-600 dark:text-purple-400 whitespace-nowrap shrink-0 sm:hidden">${formatBytes(nUsed)}</span>
                       </div>
-                      <div class="font-mono font-bold text-purple-600 dark:text-purple-400 shrink-0 ml-2">
-                        ${formatBytes(nUsed)} <span class="text-[10px] text-slate-400 font-normal">(${nPct}%)</span>
+                      <div class="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+                        <div class="flex items-center gap-1.5 sm:hidden">
+                          <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 uppercase whitespace-nowrap">${escapeHtml(n.protocol || 'node')}</span>
+                          <span class="font-mono text-[10px] text-slate-400 whitespace-nowrap">:${n.port}</span>
+                        </div>
+                        <div class="font-mono font-bold text-purple-600 dark:text-purple-400 whitespace-nowrap">
+                          <span class="hidden sm:inline">${formatBytes(nUsed)} </span><span class="text-[10px] text-slate-400 font-normal">(${nPct}%)</span>
+                        </div>
                       </div>
                     </div>
                   `;
@@ -4426,17 +4452,21 @@
           }
 
           return `
-            <div class="p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-purple-200 transition">
-              <div class="flex items-center justify-between text-xs mb-1.5 font-semibold">
-                <div class="flex items-center gap-2">
-                  ${rankBadge}
-                  <span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(s.name)}</span>
-                  <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300">${nodes.length} 个节点</span>
+            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-purple-200 transition">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs mb-2 font-semibold">
+                <div class="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${rankBadge}
+                    <span class="font-bold text-sm sm:text-xs text-slate-800 dark:text-slate-100 truncate">${escapeHtml(s.name)}</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 whitespace-nowrap shrink-0">${nodes.length} 个节点</span>
                 </div>
-                <div class="flex items-center gap-2">
-                  <button type="button" onclick="openCalibrateTrafficModal('${escapeHtml(s.uuid)}')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900/70 transition btn-tap">⚙️ 校准</button>
-                  <span class="font-mono text-purple-600 dark:text-purple-400 font-bold">${formatBytes(sNodeTot)}</span>
-                  <span class="text-[11px] text-slate-400 font-normal">(${pct}%)</span>
+                <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-7 sm:pl-0">
+                  <button type="button" onclick="openCalibrateTrafficModal('${escapeHtml(s.uuid)}')" class="px-2.5 py-1 sm:py-0.5 rounded-lg text-[11px] sm:text-[10px] font-semibold bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900/70 transition btn-tap whitespace-nowrap shrink-0">⚙️ 校准</button>
+                  <div class="flex items-baseline gap-1 whitespace-nowrap">
+                    <span class="font-mono text-sm sm:text-xs text-purple-600 dark:text-purple-400 font-bold">${formatBytes(sNodeTot)}</span>
+                    <span class="text-[11px] text-slate-400 font-normal">(${pct}%)</span>
+                  </div>
                 </div>
               </div>
               <div class="w-full h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full overflow-hidden">
@@ -4459,41 +4489,40 @@
           const limitB = u.traffic_limit_bytes || 0;
           const sharePct = totalUserBytes > 0 ? (usedB / totalUserBytes * 100).toFixed(1) : 0;
           const quotaPct = limitB > 0 ? Math.min(100, (usedB / limitB * 100)).toFixed(1) : null;
-          
-          const rankBadge = idx < 3 
-            ? `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-black ${idx === 0 ? 'bg-amber-400 text-amber-950' : idx === 1 ? 'bg-slate-300 text-slate-900' : 'bg-amber-600 text-white'}">${idx + 1}</span>`
-            : `<span class="w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">${idx + 1}</span>`;
+          const rankBadge = renderTrafficRankBadge(idx);
           
           const isEnabled = u.enabled !== false;
           const isExh = (limitB > 0 && usedB >= limitB);
           const statusBadge = !isEnabled 
-            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">已封禁</span>`
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 whitespace-nowrap shrink-0">已封禁</span>`
             : isExh 
-            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">额度耗尽</span>`
-            : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">正常</span>`;
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 whitespace-nowrap shrink-0">额度耗尽</span>`
+            : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 whitespace-nowrap shrink-0">正常</span>`;
 
           const quotaDesc = limitB > 0 ? `${formatBytes(usedB)} / ${formatBytes(limitB)} (${quotaPct}%)` : `${formatBytes(usedB)} (不限额)`;
 
           return `
-            <div class="p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-amber-200 transition">
-              <div class="flex items-center justify-between text-xs mb-1.5 font-semibold">
-                <div class="flex items-center gap-2 min-w-0">
-                  ${rankBadge}
-                  <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(u.username || u.name || '用户')}</span>
-                  ${u.remark ? `<span class="text-[10px] text-slate-400 font-normal truncate">(${escapeHtml(u.remark)})</span>` : ''}
+            <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-850 hover:border-amber-200 transition">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs mb-2 font-semibold">
+                <div class="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${rankBadge}
+                    <span class="font-bold text-sm sm:text-xs text-slate-800 dark:text-slate-100 truncate">${escapeHtml(u.username || u.name || '用户')}</span>
+                    ${u.remark ? `<span class="text-[10px] text-slate-400 font-normal truncate">(${escapeHtml(u.remark)})</span>` : ''}
+                  </div>
                   ${statusBadge}
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="font-mono text-amber-600 dark:text-amber-400 font-bold">${quotaDesc}</span>
-                  <span class="text-[11px] text-slate-400 font-normal">全网占比 ${sharePct}%</span>
+                <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-7 sm:pl-0">
+                  <span class="font-mono text-amber-600 dark:text-amber-400 font-bold whitespace-nowrap">${quotaDesc}</span>
+                  <span class="text-[11px] text-slate-400 font-normal whitespace-nowrap">全网占比 ${sharePct}%</span>
                 </div>
               </div>
               <div class="w-full h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full overflow-hidden mb-1.5">
                 <div class="h-full bg-gradient-to-r from-amber-500 to-orange-600 rounded-full" style="width: ${quotaPct !== null ? quotaPct : sharePct}%"></div>
               </div>
-              <div class="flex items-center justify-between text-[10px] text-slate-400">
-                <span>到期时间: ${u.expire_time ? escapeHtml(u.expire_time) : '长期有效'}</span>
-                <span>累计消耗: ${formatBytes(usedB)}</span>
+              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+                <span class="whitespace-nowrap">到期: ${u.expire_time ? escapeHtml(u.expire_time) : '长期有效'}</span>
+                <span class="whitespace-nowrap">累计消耗: ${formatBytes(usedB)}</span>
               </div>
             </div>
           `;
