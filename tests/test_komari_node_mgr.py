@@ -433,6 +433,26 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         spec.loader.exec_module(sync_mod)
         self.assertTrue(sync_mod.sync_frontend(check_only=True))
 
+    def test_admin_spa_local_assets_and_ui_enhancements(self):
+        for fname in ["tailwind.js", "lucide.min.js", "chart.umd.min.js", "qrcode-lib.min.js"]:
+            st, hdrs, body = self._request("GET", f"/user/assets/{fname}", headers={"X-Forwarded-For": "203.0.113.55"})
+            self.assertEqual(st, 200, f"Expected local asset /user/assets/{fname} to be served")
+            self.assertGreater(len(body), 1000)
+            self.assertIn("javascript", hdrs.get("content-type", ""))
+
+        admin_html_path = os.path.join(REPO_ROOT, "admin-spa", "index.html")
+        with open(admin_html_path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("/user/assets/tailwind.js", html)
+        self.assertIn("/user/assets/chart.umd.min.js", html)
+        self.assertIn("/user/assets/qrcode-lib.min.js", html)
+        self.assertIn(".no-scrollbar", html)
+        self.assertIn("renderTrafficChart", html)
+        self.assertIn("renderProbeFilterBar", html)
+        self.assertIn("renderNodeFilterBar", html)
+        self.assertNotIn("qrcode@1.5.3", html)
+        self.assertNotIn("user-scalable=no", html)
+
     def test_modular_architecture_and_clean_db_init(self):
         for mod_name in ["config", "themes", "sub_builder", "db_ops", "agent_script", "traffic", "server_ops", "notifications"]:
             self.assertTrue(hasattr(self.srv_mod, mod_name), f"Missing submodule {mod_name} on server")
