@@ -35,9 +35,10 @@ def check_remote_version(force=False):
     if not force and VERSION_CACHE["data"] and (now - VERSION_CACHE["ts"] < 300):
         return VERSION_CACHE["data"]
 
+    cache_bust = f"?_={int(now)}" if force else f"?_={int(now // 60)}"
     urls = [
-        f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json",
-        f"https://ghfast.top/https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json"
+        f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json{cache_bust}",
+        f"https://ghfast.top/https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json{cache_bust}"
     ]
     remote_info = None
     for url in urls:

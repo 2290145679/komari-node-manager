@@ -211,8 +211,8 @@
           <div class="text-[10px] text-slate-400 font-medium">节点与监控管理中心</div>
         </div>
       </div>
-      <button onclick="switchTab('settings')" id="sidebarVersionBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-800/50 transition flex items-center gap-1.5 btn-tap" title="当前版本: v1.0.0 · 点击前往更新设置">
-        <span id="versionText">v1.0.0</span>
+      <button onclick="switchTab('settings')" id="sidebarVersionBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-800/50 transition flex items-center gap-1.5 btn-tap" title="当前版本: v1.1.0 · 点击前往更新设置">
+        <span id="versionText">v1.1.0</span>
         <span id="updatePulseDot" class="hidden w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
       </button>
     </div>
@@ -1197,7 +1197,7 @@
               <div>
                 <div class="flex items-center gap-2">
                   <h3 class="text-sm sm:text-base font-black text-slate-800 dark:text-slate-100">系统版本与在线升级</h3>
-                  <span id="settingsVerBadge" class="px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/40">v1.0.0</span>
+                  <span id="settingsVerBadge" class="px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/40">v1.1.0</span>
                   <span id="settingsStatusPill" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">稳定版</span>
                 </div>
               </div>
@@ -1220,7 +1220,7 @@
             <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
               <div class="flex items-center gap-2">
                 <span id="updateIcon" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                <span id="updateSummaryText" class="font-bold text-slate-700 dark:text-slate-200">当前已是最新版本 (v1.0.0)</span>
+                <span id="updateSummaryText" class="font-bold text-slate-700 dark:text-slate-200">当前已是最新版本 (v1.1.0)</span>
               </div>
               <span id="lastCheckTimeText" class="text-[11px] text-slate-400">系统就绪</span>
             </div>
@@ -9725,7 +9725,7 @@
     }
 
     // Version & Online Update System
-    const CURRENT_APP_VERSION = "1.0.0";
+    const CURRENT_APP_VERSION = "1.1.0";
 
     async function checkSystemUpdate(manual = false) {
       const btn = document.getElementById('btnCheckUpdate');

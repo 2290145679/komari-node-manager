@@ -56,7 +56,19 @@ from server_ops import *  # noqa: F401,F403
 from server_ops import _schedule_async_probe  # noqa: F401
 import notifications
 from notifications import *  # noqa: F401,F403
-import ssh_ops
+try:
+    import ssh_ops
+except ImportError:
+    _ssh_ops_dst = os.path.join(_HERE, "ssh_ops.py")
+    if not os.path.exists(_ssh_ops_dst):
+        try:
+            urllib.request.urlretrieve(
+                f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/node-mgr/ssh_ops.py",
+                _ssh_ops_dst,
+            )
+        except Exception:
+            pass
+    import ssh_ops
 
 db_ops.init_db()
 

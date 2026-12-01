@@ -86,7 +86,7 @@ def get_system_domain():
 
 DOMAIN = get_system_domain()
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_NAME = "Komari Node Manager"
 GITHUB_REPO = "2290145679/komari-node-manager"
 VERSION_CACHE = {
