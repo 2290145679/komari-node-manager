@@ -368,17 +368,8 @@ def init_db():
                 c.execute("SELECT DISTINCT server_uuid FROM nodes WHERE enabled = 1 AND is_external = 0 AND server_uuid != 'external'")
                 active_s_uuids = [r[0] for r in c.fetchall() if r[0]]
                 if active_s_uuids:
-                    shares = {
-                        "59f516a5-3269-4b6b-8e17-66c2c9b26d77": 0.58,  # AWS SG
-                        "eac12b1d-3bbb-4fd3-ae06-3a22b7cd533a": 0.28,  # 懒猫JPL
-                        "3ee03b34-419a-406a-86c0-48d02f38efc7": 0.08,  # 甲骨文2
-                        "7fe5760b-59ee-4b3b-998a-982f12d0bc91": 0.03,  # 甲骨文ARM
-                        "6d3290c6-c99a-49c0-ad54-dbd1fb391d90": 0.02,  # 甲骨文1
-                        "c6183e68-adf1-4665-b49b-67b071880d45": 0.008, # SG-GM
-                        "66f6f8e5-151d-428b-aaa6-2db8836b09cf": 0.002, # HKL
-                    }
+                    share_ratio = 1.0 / len(active_s_uuids)
                     for suuid in active_s_uuids:
-                        share_ratio = shares.get(suuid, 1.0 / len(active_s_uuids))
                         alloc_bytes = int(tot_sub_traffic * share_ratio)
                         c.execute("INSERT OR REPLACE INTO server_node_traffic (server_uuid, traffic_used_bytes, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)", (suuid, alloc_bytes))
                         c.execute("SELECT id FROM nodes WHERE server_uuid = ? AND enabled = 1", (suuid,))

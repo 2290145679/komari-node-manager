@@ -77,7 +77,7 @@ USER_DOMAIN=""
 USER_PORT=""
 
 # 5. 用户交互配置 (兼容 curl ... | sudo bash 管道模式，优先从 /dev/tty 获取终端真实交互)
-PROMPT_DOMAIN="请输入主控端域名 (直接输入域名如 jgw2.yohoo.xyz，留空或输入 N 则使用公网 IP: ${PUBLIC_IP}): "
+PROMPT_DOMAIN="请输入主控端域名 (直接输入域名如 panel.example.com，留空或输入 N 则使用公网 IP: ${PUBLIC_IP}): "
 if [ -t 0 ]; then
     read -r -p "$(echo -e "${CYAN}${PROMPT_DOMAIN}${PLAIN}")" USER_DOMAIN_RAW || true
     read -r -p "$(echo -e "${CYAN}请输入 Web 访问端口 [默认: 80]: ${PLAIN}")" USER_PORT || true
@@ -100,7 +100,7 @@ if [[ "$TRIMMED_DOMAIN" =~ ^[Yy]$ ]]; then
 elif [[ "$TRIMMED_DOMAIN" =~ ^[Nn]$ ]] || [ -z "$TRIMMED_DOMAIN" ]; then
     USER_DOMAIN=""
 else
-    # 用户直接输入了域名 (如 jgw2.yohoo.xyz)
+    # 用户直接输入了域名 (如 panel.example.com)
     USER_DOMAIN="$TRIMMED_DOMAIN"
 fi
 
@@ -250,6 +250,7 @@ else
     curl -fsSL "${REPO_BASE}/conf/komari.service" -o "${INSTALL_DIR}/conf/komari.service"
     curl -fsSL "${REPO_BASE}/conf/komari-node-mgr.service" -o "${INSTALL_DIR}/conf/komari-node-mgr.service"
     curl -fsSL "${REPO_BASE}/conf/nginx-komari.conf" -o "${INSTALL_DIR}/conf/nginx-komari.conf"
+    curl -fsSL "${REPO_BASE}/conf/cloudflare-realip.conf" -o "${INSTALL_DIR}/conf/cloudflare-realip.conf" 2>/dev/null || true
 fi
 
 # 安装终端控制中心命令 (hhub)
@@ -318,6 +319,10 @@ if [ -d /etc/nginx/sites-available ]; then
     fi
 elif [ -d /etc/nginx/conf.d ]; then
     sed -e "s|__PORT__|${WEB_PORT}|g" -e "s|__SERVER_NAME__|${NGINX_HOSTS}|g" "${INSTALL_DIR}/conf/nginx-komari.conf" > /etc/nginx/conf.d/komari.conf
+fi
+
+if [ -d /etc/nginx/conf.d ] && [ -f "${INSTALL_DIR}/conf/cloudflare-realip.conf" ]; then
+    cp -f "${INSTALL_DIR}/conf/cloudflare-realip.conf" /etc/nginx/conf.d/cloudflare-realip.conf
 fi
 
 nginx -t >/dev/null 2>&1 || warn "Nginx 语法测试有告警，请在安装后检查配置"

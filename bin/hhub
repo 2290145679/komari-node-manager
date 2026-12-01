@@ -79,7 +79,7 @@ get_current_domain() {
         fi
     fi
     if [ -z "$domain" ] && [ -f "${NODE_MGR_DIR}/server.py" ]; then
-        domain=$(grep -E '^\s*DOMAIN\s*=' "${NODE_MGR_DIR}/server.py" 2>/dev/null | head -n 1 | sed -E 's/.*=\s*"([^"]+)".*/\1/')
+        domain=$(grep -E '^\s*DOMAIN\s*=' "${NODE_MGR_DIR}/server.py" 2>/dev/null | head -n 1 | sed -nE 's/^\s*DOMAIN\s*=\s*"([^"]+)".*/\1/p')
     fi
     echo "${domain:-$(get_public_ip)}"
 }
@@ -300,7 +300,7 @@ change_domain() {
     echo -e "当前服务器公网 IP 为: ${YELLOW}${pub_ip}${PLAIN}"
     echo -e "请确保你的域名已添加 A 记录解析至此 IP 地址！\n"
 
-    read -r -p "请输入新的主控端完整域名 (例如: panel.yohoo.xyz): " new_domain
+    read -r -p "请输入新的主控端完整域名 (例如: panel.example.com): " new_domain
     new_domain=$(echo "$new_domain" | tr -d '[:space:]')
 
     if [ -z "$new_domain" ]; then
@@ -535,8 +535,16 @@ update_system() {
     for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py server.py; do
         curl -fsSL "${REPO_RAW_BASE}/node-mgr/${mod_f}" -o "${NODE_MGR_DIR}/${mod_f}"
     done
-    sed -i -E "s|^\s*DOMAIN\s*=.*|DOMAIN = \"${cur_domain}\"|g" "${NODE_MGR_DIR}/server.py"
+    if [ -n "$cur_domain" ]; then
+        sed -i -E "s|^\s*DOMAIN\s*=.*|DOMAIN = \"${cur_domain}\"|g" "${NODE_MGR_DIR}/server.py"
+    fi
     chmod +x "${NODE_MGR_DIR}/server.py"
+
+    mkdir -p "${CONF_DIR}"
+    curl -fsSL "${REPO_RAW_BASE}/conf/cloudflare-realip.conf" -o "${CONF_DIR}/cloudflare-realip.conf" 2>/dev/null || true
+    if [ -d /etc/nginx/conf.d ] && [ -f "${CONF_DIR}/cloudflare-realip.conf" ]; then
+        cp -f "${CONF_DIR}/cloudflare-realip.conf" /etc/nginx/conf.d/cloudflare-realip.conf
+    fi
 
     # 更新 hhub 自身
     curl -fsSL "${REPO_RAW_BASE}/bin/hhub" -o /usr/local/bin/hhub && chmod +x /usr/local/bin/hhub 2>/dev/null || true

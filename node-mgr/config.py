@@ -82,7 +82,7 @@ def get_system_domain():
                     return d
         except Exception:
             pass
-    return "jgw2.yohoo.xyz"
+    return "127.0.0.1"
 
 DOMAIN = get_system_domain()
 
@@ -210,7 +210,7 @@ def _validate_ip_literal(ip_str, version=None):
         return False
     return True
 
-def _validate_req_host(raw_host, fallback="jgw2.yohoo.xyz"):
+def _validate_req_host(raw_host, fallback="127.0.0.1"):
     """Validate HTTP Host header for safe inclusion inside generated URLs/scripts."""
     cand = str(raw_host or "").strip()
     if not cand:
