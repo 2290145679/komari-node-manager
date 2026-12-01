@@ -256,15 +256,21 @@
 
       <!-- ONE-CLICK CLIENT IMPORT & SUB URL CARD -->
       <div class="bento-card p-5 sm:p-6 space-y-4">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-sm">🚀</span>
             <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">一键导入客户端与专属订阅</h3>
           </div>
-          <button onclick="openQrModal()" class="px-2.5 py-1 rounded-xl text-xs font-semibold bg-pink-50 text-pink-600 dark:bg-pink-950/50 dark:text-pink-300 hover:bg-pink-100 btn-tap flex items-center gap-1">
-            <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
-            <span>手机扫码</span>
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="openResetSubConfirm()" class="px-2.5 py-1 rounded-xl text-xs font-semibold bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300 hover:bg-rose-100 btn-tap flex items-center gap-1" title="作废原订阅链接与旧 UUID，生成全新订阅">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>重置订阅</span>
+            </button>
+            <button onclick="openQrModal()" class="px-2.5 py-1 rounded-xl text-xs font-semibold bg-pink-50 text-pink-600 dark:bg-pink-950/50 dark:text-pink-300 hover:bg-pink-100 btn-tap flex items-center gap-1">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+              <span>手机扫码</span>
+            </button>
+          </div>
         </div>
 
         <!-- Universal Subscription URL Box -->
@@ -345,6 +351,25 @@
       <div id="qrCodeContainer" class="p-3 bg-white rounded-2xl inline-block shadow-inner mx-auto"></div>
       
       <p class="text-xs text-slate-500">使用 Shadowrocket、小火箭或微信相机扫描上方二维码即可一键添加</p>
+    </div>
+  </div>
+
+  <!-- CONFIRM RESET SUBSCRIPTION MODAL -->
+  <div id="confirmResetModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm hidden">
+    <div class="bento-card max-w-sm w-full p-5 sm:p-6 space-y-4 shadow-2xl">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h4 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">重置专属订阅</h4>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">重置后将立刻生成全新的订阅链接和节点 UUID，原来的订阅链接与旧节点配置会立即失效并断开旧连接，确定继续吗？</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button onclick="closeResetSubConfirm()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition btn-tap">取消</button>
+        <button id="confirmResetBtn" onclick="confirmResetSelfSub()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition btn-tap">确认重置并作废旧订阅</button>
+      </div>
     </div>
   </div>
 
@@ -700,6 +725,56 @@
 
     function closeQrModal() {
       document.getElementById('qrModal').classList.add('hidden');
+    }
+
+    function openResetSubConfirm() {
+      const m = document.getElementById('confirmResetModal');
+      if (m) {
+        m.classList.remove('hidden');
+        initLucide();
+      }
+    }
+
+    function closeResetSubConfirm() {
+      const m = document.getElementById('confirmResetModal');
+      if (m) m.classList.add('hidden');
+    }
+
+    async function confirmResetSelfSub() {
+      const token = localStorage.getItem('komari_sub_token') || (currentUserData && currentUserData.user && currentUserData.user.token) || '';
+      if (!token) {
+        closeResetSubConfirm();
+        showToast('请先登录用户中心', 'error');
+        return;
+      }
+      const btn = document.getElementById('confirmResetBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '重置中...';
+      }
+      try {
+        const res = await fetch('/api/node-mgr/user/reset-sub', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Device-Id': getPortalDeviceId() },
+          body: JSON.stringify({ token, device_id: getPortalDeviceId() })
+        }).then(r => r.json());
+        if (res && res.ok && res.user) {
+          currentUserData = res;
+          localStorage.setItem('komari_sub_token', res.token);
+          renderDashboard(res.user, res.nodes || []);
+          closeResetSubConfirm();
+          showToast('🎉 订阅已重置！原订阅链接与旧 UUID 已立即作废。', 'success');
+        } else {
+          showToast((res && res.error) || '重置订阅失败', 'error');
+        }
+      } catch (err) {
+        showToast('请求失败，请检查网络或稍后重试', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '确认重置并作废旧订阅';
+        }
+      }
     }
 
     async function handleLoginSubmit() {

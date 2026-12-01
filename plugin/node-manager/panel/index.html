@@ -1986,9 +1986,15 @@
       <div class="overflow-y-auto py-4 space-y-4 flex-1">
         <!-- Universal Sub URL Copy -->
         <div class="p-3.5 rounded-2xl bg-purple-50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold text-purple-900 dark:text-purple-300">通用聚合订阅链接</span>
-            <button onclick="copyUniversalSub()" class="text-xs font-bold text-purple-600 hover:underline">点击复制</button>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <button onclick="resetDefaultSubscriptionFromModal()" class="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1" title="作废旧链接并生成全新主订阅链接与 UUID">
+                <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                <span>重置订阅</span>
+              </button>
+              <button onclick="copyUniversalSub()" class="text-xs font-bold text-purple-600 hover:underline">点击复制</button>
+            </div>
           </div>
           <input type="text" id="universalSubInput" readonly class="w-full px-3 py-2 rounded-xl text-xs font-mono bg-white dark:bg-zinc-800 border border-purple-200 dark:border-purple-800 text-slate-700 dark:text-slate-200 focus:outline-none select-all">
         </div>
@@ -2128,9 +2134,12 @@
           </div>
         </div>
 
-        <div class="pt-2 flex items-center justify-between gap-2">
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
           <button type="button" onclick="resetUserTrafficDirect()" class="px-3 py-2.5 rounded-xl font-bold text-xs text-amber-600 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-200/60 btn-tap">
-            清零已用流量
+            清零流量
+          </button>
+          <button type="button" onclick="resetUserSubscriptionFromModal()" class="px-3 py-2.5 rounded-xl font-bold text-xs text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 border border-rose-200/60 btn-tap">
+            重置订阅
           </button>
           <button type="button" onclick="submitEditUser()" class="flex-1 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-700 hover:to-purple-700 shadow-md shadow-pink-500/20 btn-tap">
             保存用户配置
@@ -4211,8 +4220,9 @@
                 <span>清零</span>
               </button>
 
-              <button onclick="resetUserSubscription(${u.id})" class="px-2.5 py-1.5 rounded-xl font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 transition btn-tap" title="轮换重置并彻底作废旧 UUID">
+              <button onclick="resetUserSubscription(${u.id})" class="px-2.5 py-1.5 rounded-xl font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 transition btn-tap flex items-center justify-center gap-1 whitespace-nowrap" title="轮换重置订阅链接并彻底作废旧 UUID">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>重置订阅</span>
               </button>
 
               ${!isDefault ? `
@@ -8109,7 +8119,7 @@
     }
 
     async function resetUserSubscription(id) {
-      if (!await showConfirmDialog('确定要重置该用户的专属订阅吗？\n\n重置后将自动生成新订阅并彻底作废该用户的旧 UUID 凭据，旧客户端连接将立即断开！', { title: '轮换重置订阅 UUID', confirmText: '确认重置', danger: true })) return;
+      if (!await showConfirmDialog('确定要重置该用户的专属订阅吗？\n\n重置后将自动生成新订阅链接与新 UUID，原订阅链接与旧客户端配置将立刻失效！', { title: '重置订阅链接', confirmText: '确认重置', danger: true })) return false;
       try {
         const res = await fetch('/api/node-mgr/sub/users/reset', {
           method: 'POST',
@@ -8117,10 +8127,57 @@
           body: JSON.stringify({ id })
         }).then(r => r.json());
         if (res.ok) {
-          showToast('✅ 专属订阅链接已成功重置！旧 UUID 已轮换作废。', 'success');
-          loadUsers();
+          showToast('✅ 订阅已重置！原订阅链接与旧 UUID 已立即作废。', 'success');
+          await loadUsers();
+          return true;
         } else {
           showToast(res.error || '重置失败', 'error');
+          return false;
+        }
+      } catch(e) {
+        showToast('重置失败: ' + e.message, 'error');
+        return false;
+      }
+    }
+
+    async function resetUserSubscriptionFromModal() {
+      const targetId = parseInt(document.getElementById('editUserId')?.value || '0', 10);
+      if (!targetId) return;
+      const ok = await resetUserSubscription(targetId);
+      if (ok) closeModal('modalEditUser');
+    }
+
+    async function resetDefaultSubscriptionFromModal() {
+      if (!await showConfirmDialog('确定要重置默认通用聚合订阅吗？\n\n重置后将立刻生成全新订阅链接与 UUID，原订阅链接将立即失效，已导入旧订阅的客户端需重新拉取！', { title: '重置通用订阅', confirmText: '立即重置', danger: true })) return;
+      try {
+        const res = await fetch('/api/node-mgr/sub/reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        }).then(r => r.json());
+        if (res && res.ok) {
+          showToast('✅ 通用聚合订阅已重置！原链接与旧 UUID 已立即作废。', 'success');
+          await loadUsers();
+          let url = res.sub_url || '';
+          if (url.includes('127.0.0.1') || url.includes('localhost')) {
+            url = url.replace(/https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/, location.origin);
+          }
+          if (url && document.getElementById('universalSubInput')) {
+            document.getElementById('universalSubInput').value = url;
+            const canvasBox = document.getElementById('subQrcodeCanvas');
+            if (canvasBox) {
+              canvasBox.innerHTML = '';
+              if (window.QRCode) {
+                QRCode.toCanvas(url, { width: 180, margin: 1 }, (err, canvas) => {
+                  if (!err) canvasBox.appendChild(canvas);
+                });
+              }
+            }
+          } else {
+            generateUniversalQr();
+          }
+        } else {
+          showToast((res && res.error) || '重置失败', 'error');
         }
       } catch(e) {
         showToast('重置失败: ' + e.message, 'error');
