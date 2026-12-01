@@ -1486,6 +1486,39 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         conn_k.commit()
         conn_k.close()
 
+    def test_dl_artifact_whitelist_caching_and_install_script_ipv6_fallback(self):
+        fake_elf = b"\x7fELF" + (b"A" * 70000)
+
+        class _FakeDlResp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return fake_elf
+
+        with mock.patch.object(self.srv_mod.urllib.request, "urlopen", return_value=_FakeDlResp()) as mock_dl:
+            st, _, body = self._request("GET", "/api/node-mgr/dl/komari-agent-linux-amd64")
+            self.assertEqual(st, 200)
+            self.assertEqual(body, fake_elf)
+            self.assertEqual(mock_dl.call_count, 1)
+
+            # Second request must hit local $DATA_DIR/dl cache without upstream fetch
+            st2, _, body2 = self._request("GET", "/api/node-mgr/dl/komari-agent-linux-amd64")
+            self.assertEqual(st2, 200)
+            self.assertEqual(body2, fake_elf)
+            self.assertEqual(mock_dl.call_count, 1)
+
+        # Non-whitelisted file must return 404 cleanly
+        st_bad, _, _ = self._request("GET", "/api/node-mgr/dl/not-in-whitelist.bin")
+        self.assertEqual(st_bad, 404)
+
+        # Install script must contain Master IPv6 cache fallback for both sing-box and komari-agent
+        st_sh, _, raw_sh = self._request("GET", "/install-node.sh")
+        self.assertEqual(st_sh, 200)
+        sh_txt = raw_sh.decode("utf-8")
+        self.assertIn("/api/node-mgr/dl/komari-agent-linux-", sh_txt)
+        self.assertIn("komari-agent.service", sh_txt)
+        self.assertIn("IPv6-only", sh_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

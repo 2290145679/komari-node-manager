@@ -56,6 +56,72 @@ from server_ops import *  # noqa: F401,F403
 from server_ops import _schedule_async_probe  # noqa: F401
 import notifications
 from notifications import *  # noqa: F401,F403
+
+_DL_CACHE_LOCK = threading.Lock()
+_RELEASE_ARTIFACT_URLS = {
+    "komari-agent-linux-amd64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-amd64",
+    "komari-agent-linux-arm64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-arm64",
+    "sing-box-1.14.4-linux-amd64.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz",
+    "sing-box-1.14.4-linux-arm64.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64.tar.gz",
+    "sing-box-1.14.4-linux-amd64-musl.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64-musl.tar.gz",
+    "sing-box-1.14.4-linux-arm64-musl.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64-musl.tar.gz",
+}
+
+
+def get_or_cache_release_artifact(fname):
+    """Serve cached release binary from disk or fetch whitelisted upstream artifact on demand."""
+    for dl_root in [os.path.join(DATA_DIR, "dl"), "/opt/komari/data/dl", "/opt/komari-pro/data/dl"]:
+        cand = _safe_join_under(dl_root, fname)
+        if cand and os.path.exists(cand) and os.path.isfile(cand):
+            return cand
+
+    upstream_url = _RELEASE_ARTIFACT_URLS.get(fname)
+    if not upstream_url:
+        return None
+
+    dl_dir = os.path.join(DATA_DIR, "dl")
+    dest = _safe_join_under(dl_dir, fname)
+    if not dest:
+        return None
+
+    with _DL_CACHE_LOCK:
+        if os.path.exists(dest) and os.path.isfile(dest):
+            return dest
+        os.makedirs(dl_dir, exist_ok=True)
+        tmp_dest = dest + f".tmp.{secrets.token_hex(4)}"
+        try:
+            for url in (upstream_url, f"https://ghfast.top/{upstream_url}"):
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": "Komari-Node-Manager"})
+                    with urllib.request.urlopen(req, timeout=45) as resp:
+                        if resp.status == 200:
+                            data = resp.read()
+                            if len(data) < 65536:
+                                continue
+                            if fname.endswith(".tar.gz") and not data.startswith(b"\x1f\x8b"):
+                                continue
+                            if fname.startswith("komari-agent-") and not data.startswith(b"\x7fELF"):
+                                continue
+                            with open(tmp_dest, "wb") as f:
+                                f.write(data)
+                            os.chmod(tmp_dest, 0o755 if not fname.endswith(".tar.gz") else 0o644)
+                            os.replace(tmp_dest, dest)
+                            return dest
+                except Exception:
+                    continue
+            # Local master binary fallback for amd64 agent
+            if fname == "komari-agent-linux-amd64" and os.uname().machine == "x86_64" and os.path.isfile("/opt/komari/agent"):
+                shutil.copy2("/opt/komari/agent", tmp_dest)
+                os.chmod(tmp_dest, 0o755)
+                os.replace(tmp_dest, dest)
+                return dest
+        finally:
+            if os.path.exists(tmp_dest):
+                try:
+                    os.unlink(tmp_dest)
+                except OSError:
+                    pass
+    return None
 try:
     import ssh_ops
 except ImportError:
@@ -423,12 +489,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
 
         if path.startswith("/dl/") or path.startswith("/api/node-mgr/dl/") or path.startswith("/api/dl/"):
             raw_fname = urllib.parse.unquote(path.split("/dl/")[-1]).strip("/")
-            fpath = None
-            for dl_root in [os.path.join(DATA_DIR, "dl"), "/opt/komari/data/dl", "/opt/komari-pro/data/dl"]:
-                cand = _safe_join_under(dl_root, raw_fname)
-                if cand and os.path.exists(cand) and os.path.isfile(cand):
-                    fpath = cand
-                    break
+            fpath = get_or_cache_release_artifact(raw_fname)
             if fpath:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")

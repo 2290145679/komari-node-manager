@@ -379,13 +379,25 @@ if [ ! -f /usr/local/bin/sing-box ] || ! /usr/local/bin/sing-box version >/dev/n
   TAR_URL="https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-${SING_ARCH}${MUSL_SUFFIX}.tar.gz"
   rm -f /tmp/sing-box.tar.gz
 
-  for dl_url in "https://ghfast.top/${TAR_URL}" "${TAR_URL}" "${MASTER_URL}/api/node-mgr/dl/sing-box-1.14.4-linux-${SING_ARCH}${MUSL_SUFFIX}.tar.gz"; do
+  HAS_IPV4_OUT=0
+  if command -v curl >/dev/null 2>&1 && curl -s4 -m 2 https://api.ipify.org >/dev/null 2>&1; then
+    HAS_IPV4_OUT=1
+  fi
+  if [ "$HAS_IPV4_OUT" -eq 1 ]; then
+    SB_URLS=("https://ghfast.top/${TAR_URL}" "${TAR_URL}" "${MASTER_URL}/api/node-mgr/dl/sing-box-1.14.4-linux-${SING_ARCH}${MUSL_SUFFIX}.tar.gz")
+  else
+    echo "[Info] IPv6-only environment detected, prioritizing Master cached mirror..."
+    SB_URLS=("${MASTER_URL}/api/node-mgr/dl/sing-box-1.14.4-linux-${SING_ARCH}${MUSL_SUFFIX}.tar.gz" "https://ghfast.top/${TAR_URL}")
+  fi
+
+  for dl_url in "${SB_URLS[@]}"; do
     echo "[Info] Trying Sing-box download from: ${dl_url}"
     if command -v curl >/dev/null 2>&1; then
-      curl -fsSL -m 25 "$dl_url" -o /tmp/sing-box.tar.gz 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
+      curl -fsSL -m 45 "$dl_url" -o /tmp/sing-box.tar.gz 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
     elif command -v wget >/dev/null 2>&1; then
-      wget -qO /tmp/sing-box.tar.gz -T 25 "$dl_url" 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
+      wget -qO /tmp/sing-box.tar.gz -T 45 "$dl_url" 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
     fi
+    rm -f /tmp/sing-box.tar.gz
   done
 
   if [ -s /tmp/sing-box.tar.gz ]; then
@@ -393,6 +405,9 @@ if [ ! -f /usr/local/bin/sing-box ] || ! /usr/local/bin/sing-box version >/dev/n
     cp /tmp/sing-box-*/sing-box /usr/local/bin/sing-box
     chmod +x /usr/local/bin/sing-box
     rm -rf /tmp/sing-box*
+    echo "[Success] Sing-box binary installed."
+  else
+    echo "[Warning] Failed to download Sing-box binary from all sources!"
   fi
 fi
 
@@ -463,17 +478,89 @@ if [ -n "$CUSTOM_IPV6" ]; then
 fi
 
 RAW_AGENT_URL="https://raw.githubusercontent.com/komari-monitor/komari-agent/refs/heads/main/install.sh"
-AGENT_SCRIPT=""
-if [ -n "$DOWNLOADER" ]; then
-  AGENT_SCRIPT=$($DOWNLOADER "https://ghfast.top/${RAW_AGENT_URL}" 2>/dev/null || true)
-  if [ -z "$AGENT_SCRIPT" ] || ! echo "$AGENT_SCRIPT" | grep -q "komari"; then
-    AGENT_SCRIPT=$($DOWNLOADER "${RAW_AGENT_URL}" 2>/dev/null || true)
-  fi
+HAS_IPV4_OUT=0
+if command -v curl >/dev/null 2>&1 && curl -s4 -m 2 https://api.ipify.org >/dev/null 2>&1; then
+  HAS_IPV4_OUT=1
 fi
-if [ -n "$AGENT_SCRIPT" ]; then
-  echo "$AGENT_SCRIPT" | bash -s -- "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}" || true
+
+if [ "$HAS_IPV4_OUT" -eq 1 ]; then
+  AGENT_SCRIPT=""
+  if [ -n "$DOWNLOADER" ]; then
+    AGENT_SCRIPT=$($DOWNLOADER "https://ghfast.top/${RAW_AGENT_URL}" 2>/dev/null || true)
+    if [ -z "$AGENT_SCRIPT" ] || ! echo "$AGENT_SCRIPT" | grep -q "komari"; then
+      AGENT_SCRIPT=$($DOWNLOADER "${RAW_AGENT_URL}" 2>/dev/null || true)
+    fi
+  fi
+  if [ -n "$AGENT_SCRIPT" ]; then
+    echo "$AGENT_SCRIPT" | bash -s -- "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}" || true
+  fi
 else
-  $DOWNLOADER "${RAW_AGENT_URL}" | bash -s -- "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}" || true
+  echo "[Info] IPv6-only host detected: skipping IPv4-only GitHub agent mirrors, using Master proxy cache..."
+fi
+
+# Master Proxy Fallback (for IPv6-only servers or GitHub-blocked regions)
+if [ ! -x /opt/komari/agent ]; then
+  case $(uname -m) in
+    x86_64|amd64) A_ARCH="amd64" ;;
+    aarch64|arm64) A_ARCH="arm64" ;;
+    *) A_ARCH="amd64" ;;
+  esac
+  mkdir -p /opt/komari
+  AGENT_DL_URL="${MASTER_URL}/api/node-mgr/dl/komari-agent-linux-${A_ARCH}"
+  echo "[Info] Downloading komari-agent from Master cache: ${AGENT_DL_URL}"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL -m 45 "$AGENT_DL_URL" -o /opt/komari/agent || true
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO /opt/komari/agent -T 45 "$AGENT_DL_URL" || true
+  fi
+  if [ -s /opt/komari/agent ]; then
+    chmod +x /opt/komari/agent
+    AGENT_CMD_LINE="/opt/komari/agent"
+    for arg in "${PROBE_ARGS[@]}" "${EXTRA_ARGS[@]}"; do
+      AGENT_CMD_LINE="${AGENT_CMD_LINE} ${arg}"
+    done
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+      cat << EOF > /etc/init.d/komari-agent
+#!/sbin/openrc-run
+name="Komari Agent Service"
+command="/opt/komari/agent"
+command_args="${AGENT_CMD_LINE#/opt/komari/agent }"
+directory="/opt/komari"
+pidfile="/run/komari-agent.pid"
+supervisor=supervise-daemon
+depend() {
+    need net
+    after network
+}
+EOF
+      chmod +x /etc/init.d/komari-agent
+      rc-update add komari-agent default >/dev/null 2>&1 || true
+      rc-service komari-agent restart >/dev/null 2>&1 || rc-service komari-agent start >/dev/null 2>&1 || true
+    else
+      cat << EOF > /etc/systemd/system/komari-agent.service
+[Unit]
+Description=Komari Agent Service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=${AGENT_CMD_LINE}
+WorkingDirectory=/opt/komari
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target
+EOF
+      systemctl daemon-reload
+      systemctl enable komari-agent.service >/dev/null 2>&1 || true
+      systemctl restart komari-agent.service || true
+    fi
+    echo "[Success] Komari Agent installed & started via Master IPv6-capable cache!"
+  else
+    echo "[Error] Failed to download komari-agent from ${AGENT_DL_URL}!"
+  fi
 fi
 
 fi
