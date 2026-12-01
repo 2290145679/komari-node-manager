@@ -859,6 +859,119 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertEqual(matched_u["max_devices"], 1)
         self.assertEqual(matched_u["online_proxy_devices"], 1)
 
+    def test_subscription_reset_invalidates_old_token_and_uuid(self):
+        # 1. Create a user with max_devices = 1
+        st_c, _, raw_c = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={
+                "username": "resetuser1",
+                "name": "ResetUser",
+                "password": "ResetPass!123",
+                "max_devices": 1,
+            },
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_c, 200)
+        u_obj = json.loads(raw_c.decode("utf-8"))["user"]
+        uid = u_obj["id"]
+        old_tok = u_obj["token"]
+        old_uuid = u_obj["user_uuid"]
+
+        # Old /sub token returns 200 and agent/config includes old_uuid
+        st_sub_old, _, _ = self._request("GET", f"/sub/{old_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_sub_old, 200)
+        st_cfg1, _, raw_cfg1 = self._request("GET", "/api/node-mgr/agent/config", headers={"X-Agent-Token": "agent-tok-1"})
+        self.assertEqual(st_cfg1, 200)
+        self.assertIn(old_uuid, raw_cfg1.decode("utf-8"))
+
+        # Owner Device 1 logs in
+        st_log1, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "resetuser1", "password": "ResetPass!123", "device_id": "reset-dev-1"},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Device-Id": "reset-dev-1"},
+        )
+        self.assertEqual(st_log1, 200)
+
+        # Excess Device 2 cannot self-reset when device limit is reached
+        st_rst_bad, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/reset-sub",
+            body={"token": old_tok, "device_id": "reset-dev-2"},
+            headers={"X-Forwarded-For": "198.51.100.99", "X-Device-Id": "reset-dev-2"},
+        )
+        self.assertEqual(st_rst_bad, 403)
+
+        # Owner Device 1 resets own subscription -> rotates token and UUID
+        st_rst_ok, _, raw_rst = self._request(
+            "POST",
+            "/api/node-mgr/user/reset-sub",
+            body={"token": old_tok, "device_id": "reset-dev-1"},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Device-Id": "reset-dev-1"},
+        )
+        self.assertEqual(st_rst_ok, 200)
+        rst_data = json.loads(raw_rst.decode("utf-8"))
+        new_tok = rst_data["token"]
+        new_uuid = rst_data["user_uuid"]
+        self.assertNotEqual(new_tok, old_tok)
+        self.assertNotEqual(new_uuid, old_uuid)
+
+        # Old subscription URL and old user/info immediately return 404
+        st_sub_dead, _, _ = self._request("GET", f"/sub/{old_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_sub_dead, 404)
+        st_info_dead, _, _ = self._request("GET", f"/api/node-mgr/user/info?token={old_tok}", headers={"X-Forwarded-For": "203.0.113.10", "X-Device-Id": "reset-dev-1"})
+        self.assertEqual(st_info_dead, 404)
+
+        # New subscription returns 200 and agent/config swaps out old_uuid for new_uuid
+        st_sub_new, _, _ = self._request("GET", f"/sub/{new_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_sub_new, 200)
+        st_cfg2, _, raw_cfg2 = self._request("GET", "/api/node-mgr/agent/config", headers={"X-Agent-Token": "agent-tok-1"})
+        self.assertEqual(st_cfg2, 200)
+        cfg2_txt = raw_cfg2.decode("utf-8")
+        self.assertNotIn(old_uuid, cfg2_txt)
+        self.assertIn(new_uuid, cfg2_txt)
+
+        # Admin /sub/users/reset also invalidates new_tok and emits tok_3 + uuid_3
+        st_adm_rst, _, raw_adm_rst = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/reset",
+            body={"id": uid},
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_adm_rst, 200)
+        adm_data = json.loads(raw_adm_rst.decode("utf-8"))
+        tok3 = adm_data["token"]
+        uuid3 = adm_data["user_uuid"]
+        self.assertNotEqual(tok3, new_tok)
+        self.assertNotEqual(uuid3, new_uuid)
+        st_sub_dead2, _, _ = self._request("GET", f"/sub/{new_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_sub_dead2, 404)
+        st_sub_3, _, _ = self._request("GET", f"/sub/{tok3}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_sub_3, 200)
+
+        # Admin /sub/reset (default universal subscription) rotates default token too
+        st_def_tok, _, raw_def_tok = self._request(
+            "GET",
+            "/api/node-mgr/sub/token",
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_def_tok, 200)
+        old_def_tok = json.loads(raw_def_tok.decode("utf-8"))["token"]
+        st_def_rst, _, raw_def_rst = self._request(
+            "POST",
+            "/api/node-mgr/sub/reset",
+            body={},
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_def_rst, 200)
+        new_def_tok = json.loads(raw_def_rst.decode("utf-8"))["token"]
+        self.assertNotEqual(new_def_tok, old_def_tok)
+        st_def_old_404, _, _ = self._request("GET", f"/sub/{old_def_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_def_old_404, 404)
+        st_def_new_200, _, _ = self._request("GET", f"/sub/{new_def_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
+        self.assertEqual(st_def_new_200, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

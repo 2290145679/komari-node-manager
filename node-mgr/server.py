@@ -1758,6 +1758,63 @@ rules:
             })
             return
 
+        # Public User Self-Service Reset Subscription Endpoint (invalidates old token & UUID)
+        if path in ["/api/user/reset-sub", "/api/node-mgr/user/reset-sub"]:
+            token = str(body.get("token") or query.get("token", [""])[0] or "").strip()
+            if not token:
+                self._send_json({"ok": False, "error": "缺少订阅 Token"}, 400)
+                return
+            device_key = extract_portal_device_key(self, body=body, query=query)
+            client_ip = self.get_client_ip() or ""
+            is_adm = check_admin_auth(self)
+
+            conn = sqlite3.connect(NODES_DB)
+            c = conn.cursor()
+            c.execute("SELECT id, name, enabled, COALESCE(max_devices, 0) FROM subscriptions WHERE token = ?", (token,))
+            row = c.fetchone()
+            if not row:
+                conn.close()
+                self._send_json({"ok": False, "error": "无效的订阅凭证，请重新登录后重试"}, 404)
+                return
+            uid, uname, en, max_dev = int(row[0]), (row[1] or "default"), bool(row[2]), max(0, int(row[3] or 0))
+            if not en:
+                conn.close()
+                self._send_json({"ok": False, "error": "当前订阅已被禁用，无法自行重置"}, 403)
+                return
+
+            if not is_adm and max_dev > 0:
+                dev_res = check_and_register_portal_device(uid, device_key, client_ip=client_ip)
+                if not dev_res.get("allowed"):
+                    conn.close()
+                    self._send_json({
+                        "ok": False,
+                        "error": dev_res.get("error") or "已达最大同时登录设备上限",
+                    }, 403)
+                    return
+
+            new_tok = secrets.token_hex(16)
+            new_uuid = str(uuid.uuid4())
+            c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE id = ?", (new_tok, new_uuid, uid))
+            if uname == "default":
+                c.execute("UPDATE nodes SET uuid_or_passwd = ? WHERE is_external = 0", (new_uuid,))
+            conn.commit()
+            conn.close()
+
+            get_active_user_uuids(force_refresh=True)
+            clear_user_devices(uid)
+            if not is_adm and max_dev > 0:
+                check_and_register_portal_device(uid, device_key, client_ip=client_ip)
+
+            user_info, user_nodes = get_user_portal_payload(new_tok, domain=self.get_req_domain(), proto=self.get_req_proto())
+            self._send_json({
+                "ok": True,
+                "token": new_tok,
+                "user_uuid": new_uuid,
+                "user": user_info,
+                "nodes": user_nodes,
+            })
+            return
+
         # Public User Portal Logout Endpoint (frees device slot immediately)
         if path in ["/api/user/logout", "/api/node-mgr/user/logout"]:
             token = str(body.get("token") or query.get("token", [""])[0] or "").strip()
@@ -2035,13 +2092,23 @@ rules:
             new_uuid = str(uuid.uuid4())
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE name = 'default' OR id = (SELECT id FROM subscriptions ORDER BY id ASC LIMIT 1)", (new_token, new_uuid))
-            if c.rowcount == 0:
+            c.execute("SELECT id FROM subscriptions WHERE name = 'default' ORDER BY id ASC LIMIT 1")
+            r_def = c.fetchone()
+            if not r_def:
+                c.execute("SELECT id FROM subscriptions ORDER BY id ASC LIMIT 1")
+                r_def = c.fetchone()
+            target_uid = r_def[0] if r_def else None
+            if target_uid is not None:
+                c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE id = ?", (new_token, new_uuid, target_uid))
+            else:
                 c.execute("INSERT INTO subscriptions (token, name, user_uuid) VALUES (?, 'default', ?)", (new_token, new_uuid))
+                target_uid = c.lastrowid
             # Also rotate the default uuid_or_passwd on all self-hosted nodes
             c.execute("UPDATE nodes SET uuid_or_passwd = ? WHERE is_external = 0", (new_uuid,))
             conn.commit()
             conn.close()
+            if target_uid:
+                clear_user_devices(target_uid)
             get_active_user_uuids(force_refresh=True)
             rules_cfg = get_subscription_rules()
             base_title = rules_cfg.get("sub_title") or "Komari Pro 优质节点"
@@ -2259,20 +2326,31 @@ rules:
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
             if uid is not None:
-                c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE id = ?", (new_tok, new_uuid, uid))
+                c.execute("SELECT id, name FROM subscriptions WHERE id = ?", (uid,))
             elif token:
-                c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE token = ?", (new_tok, new_uuid, token))
+                c.execute("SELECT id, name FROM subscriptions WHERE token = ?", (token,))
             else:
-                c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE id = (SELECT id FROM subscriptions ORDER BY id ASC LIMIT 1)", (new_tok, new_uuid))
+                c.execute("SELECT id, name FROM subscriptions ORDER BY id ASC LIMIT 1")
+            row = c.fetchone()
+            if not row:
+                conn.close()
+                self._send_json({"ok": False, "error": "用户订阅不存在"}, 404)
+                return
+            target_uid, uname = int(row[0]), (row[1] or "default")
+            c.execute("UPDATE subscriptions SET token = ?, user_uuid = ? WHERE id = ?", (new_tok, new_uuid, target_uid))
+            if uname == "default":
+                c.execute("UPDATE nodes SET uuid_or_passwd = ? WHERE is_external = 0", (new_uuid,))
             conn.commit()
             conn.close()
+            clear_user_devices(target_uid)
             get_active_user_uuids(force_refresh=True)
             rules_cfg = get_subscription_rules()
             base_title = rules_cfg.get("sub_title") or "Komari Pro 优质节点"
-            frag = f"#{urllib.parse.quote(base_title)}"
+            p_title = f"{base_title} - {uname}" if (uname and uname != "default") else base_title
+            frag = f"#{urllib.parse.quote(p_title)}"
             req_dom = self.get_req_domain()
             req_proto = self.get_req_proto()
-            self._send_json({"ok": True, "token": new_tok, "user_uuid": new_uuid, "sub_url": f"{req_proto}://{req_dom}/sub/{new_tok}{frag}", "profile_title": base_title})
+            self._send_json({"ok": True, "token": new_tok, "user_uuid": new_uuid, "sub_url": f"{req_proto}://{req_dom}/sub/{new_tok}{frag}", "profile_title": p_title})
             return
 
         if path in ["/api/sub/users/toggle", "/api/node-mgr/sub/users/toggle"]:
