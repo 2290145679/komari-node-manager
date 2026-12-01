@@ -1421,6 +1421,71 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             finally:
                 ws_sock.close()
 
+    def test_ping_sync_and_save_triggers_komari_rpc_reload(self):
+        srv_ops = self.srv_mod.server_ops
+        # Seed a default all_clients=1 ping task and an active session in komari.db
+        conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+        conn_k.execute(
+            "INSERT INTO ping_tasks (weight, name, clients, all_clients, type, target, interval) VALUES (1, 'CT-Test', '[]', 1, 'tcp', '1.1.1.1:80', 60)"
+        )
+        conn_k.execute(
+            "INSERT OR REPLACE INTO sessions (session, expires) VALUES ('sess-rpc-reload-test', '2099-01-01T00:00:00Z')"
+        )
+        conn_k.commit()
+        conn_k.close()
+
+        rpc_calls = []
+
+        class _FakeResp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b'{"jsonrpc":"2.0","id":1}'
+
+        def fake_urlopen(req, timeout=2.0):
+            rpc_calls.append({
+                "url": req.full_url,
+                "cookie": req.headers.get("Cookie", ""),
+                "body": json.loads(req.data.decode("utf-8")),
+            })
+            return _FakeResp()
+
+        with mock.patch.object(srv_ops.urllib.request, "urlopen", side_effect=fake_urlopen):
+            updated = srv_ops.sync_ping_tasks_all_clients()
+            self.assertEqual(updated, 1)
+            self.assertEqual(len(rpc_calls), 1)
+            self.assertEqual(rpc_calls[0]["url"], "http://127.0.0.1:25774/api/rpc2")
+            self.assertIn("session_token=sess-rpc-reload-test", rpc_calls[0]["cookie"])
+            self.assertEqual(rpc_calls[0]["body"]["method"], "admin:editPingTask")
+            clients_sent = rpc_calls[0]["body"]["params"]["tasks"][0]["clients"]
+            self.assertIn("srv-uuid-1", clients_sent)
+
+            # Saving via /api/node-mgr/ping-tasks/save should trigger RPC reload with zero systemctl restart
+            with mock.patch.object(self.srv_mod.subprocess, "run") as mock_sub:
+                st_save, _, b_save = self._request(
+                    "POST",
+                    "/api/node-mgr/ping-tasks/save",
+                    body={
+                        "name": "CU-Test",
+                        "target": "8.8.8.8:80",
+                        "type": "tcp",
+                        "interval": 60,
+                        "all_clients": True,
+                        "clients": ["srv-uuid-1", "srv-uuid-2"],
+                        "weight": 2,
+                    },
+                )
+                self.assertEqual(st_save, 200)
+                d_save = json.loads(b_save.decode("utf-8"))
+                self.assertTrue(d_save["reloaded"])
+                mock_sub.assert_not_called()
+
+        conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+        conn_k.execute("DELETE FROM sessions WHERE session = 'sess-rpc-reload-test'")
+        conn_k.execute("DELETE FROM ping_tasks WHERE name IN ('CT-Test', 'CU-Test')")
+        conn_k.commit()
+        conn_k.close()
+
 
 if __name__ == "__main__":
     unittest.main()
