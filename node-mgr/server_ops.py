@@ -1006,9 +1006,9 @@ def get_user_portal_payload(token, domain=None, proto=None):
     has_user_cols = ('username' in sub_cols and 'password' in sub_cols)
 
     if has_user_cols:
-        c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password FROM subscriptions WHERE token = ?", (token,))
+        c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password, COALESCE(max_devices, 0) FROM subscriptions WHERE token = ?", (token,))
     else:
-        c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time FROM subscriptions WHERE token = ?", (token,))
+        c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, COALESCE(max_devices, 0) FROM subscriptions WHERE token = ?", (token,))
     sub_row = c.fetchone()
     if not sub_row:
         conn.close()
@@ -1021,7 +1021,12 @@ def get_user_portal_payload(token, domain=None, proto=None):
     limit_b = int(sub_row[7] or 0) if len(sub_row) > 7 and sub_row[7] is not None else 0
     used_b = int(sub_row[8] or 0) if len(sub_row) > 8 and sub_row[8] is not None else 0
     exp = str(sub_row[9] or "").strip() if len(sub_row) > 9 and sub_row[9] is not None else ""
-    username = sub_row[10] if len(sub_row) > 10 and sub_row[10] else uname
+    if has_user_cols:
+        username = sub_row[10] if len(sub_row) > 10 and sub_row[10] else uname
+        max_devices = max(0, int(sub_row[12] or 0)) if len(sub_row) > 12 and sub_row[12] is not None else 0
+    else:
+        username = uname
+        max_devices = max(0, int(sub_row[10] or 0)) if len(sub_row) > 10 and sub_row[10] is not None else 0
 
     rem_b = max(0, limit_b - used_b) if limit_b > 0 else 0
     pct = round((used_b / limit_b) * 100, 1) if limit_b > 0 else 0
@@ -1101,6 +1106,12 @@ def get_user_portal_payload(token, domain=None, proto=None):
     p_title = f"{base_title} - {uname}" if (uname and uname != "default") else base_title
     frag = f"#{urllib.parse.quote(p_title)}"
 
+    try:
+        from db_ops import get_user_device_stats_map
+        dev_stat = get_user_device_stats_map().get(uid, {})
+    except Exception:
+        dev_stat = {}
+
     user_info = {
         "id": uid,
         "name": uname,
@@ -1110,6 +1121,10 @@ def get_user_portal_payload(token, domain=None, proto=None):
         "remark": rmk,
         "created_at": cat,
         "user_uuid": u_uuid,
+        "max_devices": max_devices,
+        "online_devices": int(dev_stat.get("online_count", 0)),
+        "online_proxy_devices": int(dev_stat.get("proxy_count", 0)),
+        "online_portal_devices": int(dev_stat.get("portal_count", 0)),
         "traffic_limit_bytes": limit_b,
         "traffic_limit_gb": round(limit_b / (1024**3), 2) if limit_b > 0 else 0,
         "traffic_limit_formatted": format_bytes(limit_b) if limit_b > 0 else "无限制",

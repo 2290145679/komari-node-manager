@@ -553,7 +553,7 @@ while true; do
   if curl -s -m 2 http://127.0.0.1:9090/connections >/dev/null 2>&1; then
     if command -v python3 >/dev/null 2>&1; then
       python3 -c '
-import urllib.request, json, sys, os, re, time, ssl
+import urllib.request, urllib.parse, json, sys, os, re, time, ssl
 
 STATE_FILE = "/tmp/sb_traffic_state.json"
 try:
@@ -650,6 +650,8 @@ global_total = dl_total + up_total
 current_ids = set()
 deltas = {}
 node_deltas = {}
+active_clients = {}
+conn_lookup = []
 sum_active_deltas = 0
 
 def extract_node_id(c):
@@ -713,6 +715,13 @@ for c in data.get("connections", []):
     node_id = extract_node_id(c)
     if node_id is None and cid in tracked and len(tracked[cid]) > 3:
         node_id = tracked[cid][3]
+
+    meta = c.get("metadata") or {}
+    src_ip = str(meta.get("sourceIP") or "").strip()
+    if sub_id is not None and src_ip:
+        sid_str = str(sub_id)
+        active_clients.setdefault(sid_str, set()).add(src_ip)
+        conn_lookup.append((cid, sid_str, src_ip))
 
     u = int(c.get("upload") or 0)
     d = int(c.get("download") or 0)
@@ -794,7 +803,7 @@ try:
 except Exception: pass
 
 tot_d = max(g_delta, sum(deltas.values()), sum(node_deltas.values()))
-if deltas or node_deltas or tot_d > 0:
+if deltas or node_deltas or tot_d > 0 or active_clients:
     try:
         master_url = sys.argv[1]
         token = sys.argv[2]
@@ -802,7 +811,8 @@ if deltas or node_deltas or tot_d > 0:
             "token": token,
             "traffic": deltas,
             "node_traffic": node_deltas,
-            "server_traffic": tot_d
+            "server_traffic": tot_d,
+            "active_clients": {k: sorted(list(v)) for k, v in active_clients.items()},
         }).encode()
         post_req = urllib.request.Request(
             f"{master_url}/api/node-mgr/agent/report-traffic",
@@ -813,7 +823,24 @@ if deltas or node_deltas or tot_d > 0:
                 "User-Agent": "komari-node-sync/1.0",
             }
         )
-        urllib.request.urlopen(post_req, timeout=5)
+        with urllib.request.urlopen(post_req, timeout=5) as resp:
+            try:
+                resp_json = json.loads(resp.read().decode() or "{}")
+            except Exception:
+                resp_json = {}
+            kick_map = resp_json.get("kick_devices") if isinstance(resp_json, dict) else None
+            if isinstance(kick_map, dict) and kick_map:
+                for cid, sid_str, src_ip in conn_lookup:
+                    k_list = kick_map.get(sid_str)
+                    if k_list and (src_ip in k_list or "*" in k_list):
+                        try:
+                            del_req = urllib.request.Request(
+                                f"http://127.0.0.1:9090/connections/{urllib.parse.quote(cid, safe='')}",
+                                method="DELETE"
+                            )
+                            urllib.request.urlopen(del_req, timeout=1.5).close()
+                        except Exception:
+                            pass
     except Exception: pass
 ' "$MASTER_URL" "$TOKEN" >/dev/null 2>&1 || true
     fi

@@ -349,6 +349,11 @@ def init_db():
             c.execute("ALTER TABLE subscriptions ADD COLUMN password TEXT DEFAULT ''")
         except Exception:
             pass
+    if 'max_devices' not in sub_cols:
+        try:
+            c.execute("ALTER TABLE subscriptions ADD COLUMN max_devices INTEGER DEFAULT 0")
+        except Exception:
+            pass
     try:
         c.execute("UPDATE subscriptions SET username = name WHERE (username IS NULL OR username = '') AND name IS NOT NULL AND name != ''")
         # Transparently migrate legacy plaintext user passwords to salted PBKDF2 hashes
@@ -571,6 +576,21 @@ def init_db():
         )
     ''')
 
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS user_device_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sub_id INTEGER NOT NULL,
+            device_key TEXT NOT NULL,
+            device_type TEXT NOT NULL DEFAULT 'proxy',
+            device_ip TEXT DEFAULT '',
+            server_uuid TEXT DEFAULT '',
+            last_seen INTEGER NOT NULL,
+            created_at INTEGER NOT NULL,
+            blocked_until INTEGER DEFAULT 0,
+            UNIQUE(sub_id, device_type, device_key)
+        )
+    ''')
+
     # Create high-performance indexes
     c.execute("CREATE INDEX IF NOT EXISTS idx_nodes_server_uuid ON nodes(server_uuid)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_nodes_enabled ON nodes(enabled)")
@@ -578,6 +598,7 @@ def init_db():
     c.execute("CREATE INDEX IF NOT EXISTS idx_notification_logs_created ON notification_logs(created_at)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_sub_access_logs_created ON subscription_access_logs(created_at)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_sub_access_logs_token ON subscription_access_logs(token)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_user_dev_sub_seen ON user_device_sessions(sub_id, last_seen)")
 
     # Ensure default subscription
     c.execute("SELECT token FROM subscriptions LIMIT 1")
@@ -1043,4 +1064,356 @@ def delete_server_fully(server_uuid):
         block_ip_permanently(ip)
 
     return len(deleted_names)
+
+
+# ==============================================================
+# DEVICE LIMIT & CONCURRENT SESSION ENFORCEMENT
+# ==============================================================
+PROXY_DEVICE_WINDOW = 90
+PORTAL_DEVICE_WINDOW = 1800
+DEVICE_BLOCK_COOLDOWN = 60
+
+_device_lock = threading.Lock()
+_pending_kick_subs = {}  # {sub_id: expire_ts}
+
+
+def _normalize_device_ip(raw_ip):
+    """Normalize client IP for device deduplication (IPv6 grouped by /64)."""
+    s = str(raw_ip or "").strip().strip("[]")
+    if not s:
+        return ""
+    if "%" in s:
+        s = s.split("%", 1)[0]
+    try:
+        addr = ipaddress.ip_address(s)
+        if isinstance(addr, ipaddress.IPv6Address):
+            if addr.ipv4_mapped:
+                return str(addr.ipv4_mapped)
+            if not addr.is_loopback:
+                net = ipaddress.IPv6Network(f"{addr}/64", strict=False)
+                return str(net)
+        return str(addr)
+    except ValueError:
+        return s[:64]
+
+
+def extract_portal_device_key(request_handler, body=None, query=None):
+    """Derive a stable per-device identifier for portal logins and info checks."""
+    raw_dev = ""
+    if isinstance(body, dict) and body.get("device_id"):
+        raw_dev = str(body.get("device_id")).strip()
+    elif isinstance(query, dict) and query.get("device_id"):
+        raw_dev = str(query.get("device_id", [""])[0]).strip()
+    elif request_handler is not None:
+        raw_dev = str(request_handler.headers.get("X-Device-Id") or "").strip()
+
+    if raw_dev and re.match(r"^[a-zA-Z0-9_.\-:]{4,64}$", raw_dev):
+        return f"dev:{raw_dev}"
+
+    client_ip = ""
+    ua = ""
+    if request_handler is not None:
+        try:
+            client_ip = request_handler.get_client_ip() or ""
+        except Exception:
+            client_ip = ""
+        ua = str(request_handler.headers.get("User-Agent") or "")[:200]
+    fp = hashlib.sha256(f"{client_ip}|{ua}".encode("utf-8", errors="ignore")).hexdigest()[:24]
+    return f"fp:{fp}"
+
+
+def _cleanup_stale_device_sessions(cursor, now_ts):
+    stale_cutoff = now_ts - max(PROXY_DEVICE_WINDOW, PORTAL_DEVICE_WINDOW)
+    cursor.execute(
+        "DELETE FROM user_device_sessions WHERE last_seen < ? AND blocked_until < ?",
+        (stale_cutoff, now_ts),
+    )
+
+
+def check_and_register_portal_device(sub_id, device_key, client_ip="", now_ts=None):
+    """Check and register a portal device login/session against subscriptions.max_devices."""
+    if not sub_id or not device_key:
+        return {"allowed": True, "online_count": 0, "max_devices": 0}
+    now = int(now_ts or time.time())
+    with _device_lock:
+        with _db_conn(NODES_DB) as conn:
+            c = conn.cursor()
+            c.execute("SELECT COALESCE(max_devices, 0) FROM subscriptions WHERE id = ?", (sub_id,))
+            row = c.fetchone()
+            max_dev = max(0, int(row[0] or 0)) if row else 0
+            _cleanup_stale_device_sessions(c, now)
+
+            c.execute(
+                """
+                SELECT device_key, created_at, blocked_until
+                FROM user_device_sessions
+                WHERE sub_id = ? AND device_type = 'portal'
+                  AND last_seen >= ? AND blocked_until <= ?
+                ORDER BY created_at ASC, id ASC
+                """,
+                (sub_id, now - PORTAL_DEVICE_WINDOW, now),
+            )
+            active_rows = c.fetchall()
+            active_keys = [r[0] for r in active_rows]
+
+            if device_key in active_keys:
+                c.execute(
+                    """
+                    UPDATE user_device_sessions
+                    SET last_seen = ?, device_ip = ?, blocked_until = 0
+                    WHERE sub_id = ? AND device_type = 'portal' AND device_key = ?
+                    """,
+                    (now, str(client_ip or "")[:64], sub_id, device_key),
+                )
+                conn.commit()
+                return {"allowed": True, "online_count": len(active_keys), "max_devices": max_dev}
+
+            if max_dev > 0 and len(active_keys) >= max_dev:
+                conn.commit()
+                return {
+                    "allowed": False,
+                    "online_count": len(active_keys),
+                    "max_devices": max_dev,
+                    "error": f"已达最大同时登录设备上限 ({max_dev} 台)，请先在其他设备退出登录或联系管理员重置在线设备",
+                }
+
+            c.execute(
+                """
+                INSERT INTO user_device_sessions (sub_id, device_type, device_key, device_ip, server_uuid, last_seen, created_at, blocked_until)
+                VALUES (?, 'portal', ?, ?, '', ?, ?, 0)
+                ON CONFLICT(sub_id, device_type, device_key) DO UPDATE SET
+                    device_ip = excluded.device_ip,
+                    last_seen = excluded.last_seen,
+                    created_at = ?,
+                    blocked_until = 0
+                """,
+                (sub_id, device_key, str(client_ip or "")[:64], now, now, now),
+            )
+            conn.commit()
+            return {"allowed": True, "online_count": len(active_keys) + 1, "max_devices": max_dev}
+
+
+def release_portal_device(token, device_key):
+    """Release a portal device slot immediately on explicit user logout."""
+    if not token or not device_key:
+        return False
+    with _device_lock:
+        with _db_conn(NODES_DB) as conn:
+            c = conn.cursor()
+            c.execute("SELECT id FROM subscriptions WHERE token = ?", (token,))
+            row = c.fetchone()
+            if not row:
+                return False
+            c.execute(
+                "DELETE FROM user_device_sessions WHERE sub_id = ? AND device_type = 'portal' AND device_key = ?",
+                (row[0], device_key),
+            )
+            deleted = c.rowcount > 0
+            conn.commit()
+            return deleted
+
+
+def clear_user_devices(sub_id):
+    """Clear all recorded online device sessions for a user and queue active connection kick."""
+    if not sub_id:
+        return 0
+    now = int(time.time())
+    with _device_lock:
+        _pending_kick_subs[int(sub_id)] = now + 15
+        with _db_conn(NODES_DB) as conn:
+            c = conn.cursor()
+            c.execute("DELETE FROM user_device_sessions WHERE sub_id = ?", (int(sub_id),))
+            removed = c.rowcount
+            conn.commit()
+            return removed
+
+
+def sync_and_enforce_proxy_devices(server_uuid, active_clients_map, now_ts=None):
+    """Record active node client IPs and return excess IPs to kick per subscription."""
+    now = int(now_ts or time.time())
+    kick_devices = {}
+    exceeded_events = []
+
+    if not isinstance(active_clients_map, dict):
+        return kick_devices, exceeded_events
+
+    with _device_lock:
+        # Expire stale pending manual kicks
+        for sid_k in [k for k, exp in _pending_kick_subs.items() if exp <= now]:
+            _pending_kick_subs.pop(sid_k, None)
+
+        with _db_conn(NODES_DB) as conn:
+            c = conn.cursor()
+            _cleanup_stale_device_sessions(c, now)
+            c.execute("SELECT id, COALESCE(name, username, '用户'), COALESCE(max_devices, 0) FROM subscriptions")
+            sub_meta = {int(r[0]): (r[1], max(0, int(r[2] or 0))) for r in c.fetchall()}
+
+            for sid_str, raw_ip_list in active_clients_map.items():
+                try:
+                    sid = int(sid_str)
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(raw_ip_list, list) or not raw_ip_list:
+                    continue
+
+                norm_to_raws = {}
+                for raw_ip in raw_ip_list:
+                    rip = str(raw_ip or "").strip()
+                    if not rip:
+                        continue
+                    nip = _normalize_device_ip(rip)
+                    if not nip:
+                        continue
+                    norm_to_raws.setdefault(nip, []).append(rip)
+
+                if not norm_to_raws:
+                    continue
+
+                if sid in _pending_kick_subs and _pending_kick_subs[sid] > now:
+                    all_raws = []
+                    for rlist in norm_to_raws.values():
+                        all_raws.extend(rlist)
+                    if all_raws:
+                        kick_devices[str(sid)] = list(dict.fromkeys(all_raws))
+                    continue
+
+                sub_name, max_dev = sub_meta.get(sid, (f"sub_{sid}", 0))
+
+                c.execute(
+                    """
+                    SELECT device_key, created_at, last_seen, blocked_until
+                    FROM user_device_sessions
+                    WHERE sub_id = ? AND device_type = 'proxy'
+                      AND (last_seen >= ? OR blocked_until > ?)
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (sid, now - PROXY_DEVICE_WINDOW, now),
+                )
+                rows = c.fetchall()
+                blocked_keys = {r[0] for r in rows if int(r[3] or 0) > now}
+                active_keys = [r[0] for r in rows if int(r[3] or 0) <= now and int(r[2] or 0) >= now - PROXY_DEVICE_WINDOW]
+                active_set = list(active_keys)
+
+                kicked_for_sub = []
+                for nip, raws in norm_to_raws.items():
+                    if nip in blocked_keys:
+                        kicked_for_sub.extend(raws)
+                        continue
+                    if nip in active_set:
+                        c.execute(
+                            """
+                            UPDATE user_device_sessions
+                            SET last_seen = ?, device_ip = ?, server_uuid = ?
+                            WHERE sub_id = ? AND device_type = 'proxy' AND device_key = ?
+                            """,
+                            (now, raws[0][:64], str(server_uuid or "")[:64], sid, nip),
+                        )
+                    elif max_dev > 0 and len(active_set) >= max_dev:
+                        # Exceeded limit: mark excess device in cooldown and kick its connections
+                        c.execute(
+                            """
+                            INSERT INTO user_device_sessions (sub_id, device_type, device_key, device_ip, server_uuid, last_seen, created_at, blocked_until)
+                            VALUES (?, 'proxy', ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(sub_id, device_type, device_key) DO UPDATE SET
+                                device_ip = excluded.device_ip,
+                                server_uuid = excluded.server_uuid,
+                                last_seen = excluded.last_seen,
+                                blocked_until = excluded.blocked_until
+                            """,
+                            (sid, nip, raws[0][:64], str(server_uuid or "")[:64], now, now, now + DEVICE_BLOCK_COOLDOWN),
+                        )
+                        kicked_for_sub.extend(raws)
+                        exceeded_events.append({
+                            "sub_id": sid,
+                            "sub_name": sub_name,
+                            "max_devices": max_dev,
+                            "excess_ip": raws[0],
+                            "active_count": len(active_set),
+                        })
+                    else:
+                        c.execute(
+                            """
+                            INSERT INTO user_device_sessions (sub_id, device_type, device_key, device_ip, server_uuid, last_seen, created_at, blocked_until)
+                            VALUES (?, 'proxy', ?, ?, ?, ?, ?, 0)
+                            ON CONFLICT(sub_id, device_type, device_key) DO UPDATE SET
+                                device_ip = excluded.device_ip,
+                                server_uuid = excluded.server_uuid,
+                                last_seen = excluded.last_seen,
+                                created_at = ?,
+                                blocked_until = 0
+                            """,
+                            (sid, nip, raws[0][:64], str(server_uuid or "")[:64], now, now, now),
+                        )
+                        active_set.append(nip)
+
+                # If admin lowered max_devices while more devices were already active, evict tail overflow
+                if max_dev > 0 and len(active_set) > max_dev:
+                    overflow_keys = active_set[max_dev:]
+                    for ok_key in overflow_keys:
+                        c.execute(
+                            """
+                            UPDATE user_device_sessions
+                            SET blocked_until = ?, last_seen = ?
+                            WHERE sub_id = ? AND device_type = 'proxy' AND device_key = ?
+                            """,
+                            (now + DEVICE_BLOCK_COOLDOWN, now, sid, ok_key),
+                        )
+                        if ok_key in norm_to_raws:
+                            kicked_for_sub.extend(norm_to_raws[ok_key])
+                            exceeded_events.append({
+                                "sub_id": sid,
+                                "sub_name": sub_name,
+                                "max_devices": max_dev,
+                                "excess_ip": norm_to_raws[ok_key][0],
+                                "active_count": max_dev,
+                            })
+
+                if kicked_for_sub:
+                    kick_devices[str(sid)] = list(dict.fromkeys(kicked_for_sub))
+
+            conn.commit()
+    return kick_devices, exceeded_events
+
+
+def get_user_device_stats_map(now_ts=None):
+    """Return active device counts and recent session metadata keyed by sub_id."""
+    now = int(now_ts or time.time())
+    stats = {}
+    with _db_conn(NODES_DB) as conn:
+        c = conn.cursor()
+        try:
+            c.execute(
+                """
+                SELECT sub_id, device_type, device_key, device_ip, last_seen, blocked_until
+                FROM user_device_sessions
+                WHERE (device_type = 'proxy' AND last_seen >= ?)
+                   OR (device_type = 'portal' AND last_seen >= ?)
+                   OR blocked_until > ?
+                ORDER BY last_seen DESC
+                """,
+                (now - PROXY_DEVICE_WINDOW, now - PORTAL_DEVICE_WINDOW, now),
+            )
+            rows = c.fetchall()
+        except Exception:
+            rows = []
+
+    for sub_id, dev_type, dev_key, dev_ip, last_seen, blocked_until in rows:
+        sid = int(sub_id)
+        entry = stats.setdefault(sid, {"proxy_count": 0, "portal_count": 0, "online_count": 0, "devices": []})
+        is_blocked = int(blocked_until or 0) > now
+        if not is_blocked:
+            if dev_type == "proxy":
+                entry["proxy_count"] += 1
+            elif dev_type == "portal":
+                entry["portal_count"] += 1
+        entry["devices"].append({
+            "type": dev_type,
+            "ip": dev_ip or dev_key,
+            "key": dev_key,
+            "last_seen": int(last_seen or 0),
+            "blocked": is_blocked,
+        })
+    for sid, entry in stats.items():
+        entry["online_count"] = max(entry["proxy_count"], entry["portal_count"])
+    return stats
 

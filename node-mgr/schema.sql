@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     traffic_limit_bytes INTEGER DEFAULT 0,
     traffic_used_bytes INTEGER DEFAULT 0,
     expire_time TEXT DEFAULT '',
+    max_devices INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -130,6 +131,19 @@ CREATE TABLE IF NOT EXISTS subscription_access_logs (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS user_device_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sub_id INTEGER NOT NULL,
+    device_key TEXT NOT NULL,
+    device_type TEXT NOT NULL DEFAULT 'proxy',
+    device_ip TEXT DEFAULT '',
+    server_uuid TEXT DEFAULT '',
+    last_seen INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    blocked_until INTEGER DEFAULT 0,
+    UNIQUE(sub_id, device_type, device_key)
+);
+
 -- 高频查询优化索引
 CREATE INDEX IF NOT EXISTS idx_nodes_server_uuid ON nodes(server_uuid);
 CREATE INDEX IF NOT EXISTS idx_nodes_enabled ON nodes(enabled);
@@ -137,4 +151,5 @@ CREATE INDEX IF NOT EXISTS idx_subscriptions_token ON subscriptions(token);
 CREATE INDEX IF NOT EXISTS idx_notification_logs_created ON notification_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_sub_access_logs_created ON subscription_access_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_sub_access_logs_token ON subscription_access_logs(token);
+CREATE INDEX IF NOT EXISTS idx_user_dev_sub_seen ON user_device_sessions(sub_id, last_seen);
 
