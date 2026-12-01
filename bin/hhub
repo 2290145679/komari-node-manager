@@ -526,13 +526,29 @@ update_system() {
     curl -fsSL "${REPO_RAW_BASE}/web-patch/assets/komari-singbox-helper.js" -o "${WEB_PATCH_DIR}/assets/komari-singbox-helper.js"
 
     echo -e "${CYAN}[INFO] 3/4 正在更新节点管理面板资源与后端核心...${PLAIN}"
-    mkdir -p "${KOMARI_DIR}/admin-spa" "${DATA_DIR}/plugin/node-manager/panel"
+    mkdir -p "${KOMARI_DIR}/admin-spa" "${DATA_DIR}/plugin/node-manager/panel" "${KOMARI_DIR}/user-portal/assets"
     curl -fsSL "${REPO_RAW_BASE}/admin-spa/index.html" -o "${KOMARI_DIR}/admin-spa/index.html" 2>/dev/null || true
     curl -fsSL "${REPO_RAW_BASE}/plugin/node-manager/panel/index.html" -o "${DATA_DIR}/plugin/node-manager/panel/index.html" 2>/dev/null || true
-    
+    for xasset in xterm.min.js xterm.min.css xterm-addon-fit.min.js; do
+        curl -fsSL "${REPO_RAW_BASE}/user-portal/assets/${xasset}" -o "${KOMARI_DIR}/user-portal/assets/${xasset}" 2>/dev/null || true
+    done
+
+    if ! command -v ssh >/dev/null 2>&1 || ! command -v sshpass >/dev/null 2>&1; then
+        if command -v apt-get >/dev/null 2>&1; then
+            DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null 2>&1 || true
+            DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-client sshpass >/dev/null 2>&1 || true
+        elif command -v dnf >/dev/null 2>&1; then
+            dnf install -y openssh-clients sshpass >/dev/null 2>&1 || true
+        elif command -v yum >/dev/null 2>&1; then
+            yum install -y openssh-clients sshpass >/dev/null 2>&1 || true
+        elif command -v apk >/dev/null 2>&1; then
+            apk add openssh-client sshpass >/dev/null 2>&1 || true
+        fi
+    fi
+
     local cur_domain
     cur_domain=$(get_current_domain)
-    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py server.py; do
+    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py ssh_ops.py server.py; do
         curl -fsSL "${REPO_RAW_BASE}/node-mgr/${mod_f}" -o "${NODE_MGR_DIR}/${mod_f}"
     done
     if [ -n "$cur_domain" ]; then
@@ -542,9 +558,34 @@ update_system() {
 
     mkdir -p "${CONF_DIR}"
     curl -fsSL "${REPO_RAW_BASE}/conf/cloudflare-realip.conf" -o "${CONF_DIR}/cloudflare-realip.conf" 2>/dev/null || true
+    curl -fsSL "${REPO_RAW_BASE}/conf/nginx-komari.conf" -o "${CONF_DIR}/nginx-komari.conf" 2>/dev/null || true
     if [ -d /etc/nginx/conf.d ] && [ -f "${CONF_DIR}/cloudflare-realip.conf" ]; then
         cp -f "${CONF_DIR}/cloudflare-realip.conf" /etc/nginx/conf.d/cloudflare-realip.conf
     fi
+    python3 - <<'PY_NGINX'
+import glob, os
+ws_block = """    # Node Manager Interactive WebSocket SSH
+    location = /api/node-mgr/ssh/ws {
+        proxy_http_version 1.1;
+        proxy_pass http://127.0.0.1:25775/api/ssh/ws;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+        proxy_buffering off;
+    }
+
+    location /api/node-mgr/"""
+for path in glob.glob('/etc/nginx/sites-available/*.conf') + glob.glob('/etc/nginx/conf.d/*.conf'):
+    if os.path.isfile(path):
+        txt = open(path, 'r', encoding='utf-8', errors='ignore').read()
+        if 'proxy_pass http://127.0.0.1:25775' in txt and '/api/node-mgr/ssh/ws' not in txt and '    location /api/node-mgr/' in txt:
+            open(path, 'w', encoding='utf-8').write(txt.replace('    location /api/node-mgr/', ws_block, 1))
+PY_NGINX
 
     # 更新 hhub 自身
     curl -fsSL "${REPO_RAW_BASE}/bin/hhub" -o /usr/local/bin/hhub && chmod +x /usr/local/bin/hhub 2>/dev/null || true

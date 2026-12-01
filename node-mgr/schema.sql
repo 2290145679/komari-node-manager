@@ -144,6 +144,16 @@ CREATE TABLE IF NOT EXISTS user_device_sessions (
     UNIQUE(sub_id, device_type, device_key)
 );
 
+CREATE TABLE IF NOT EXISTS server_ssh_credentials (
+    server_uuid TEXT PRIMARY KEY,
+    host TEXT NOT NULL DEFAULT '',
+    port INTEGER NOT NULL DEFAULT 22,
+    username TEXT NOT NULL DEFAULT 'root',
+    auth_type TEXT NOT NULL DEFAULT 'password',
+    secret_enc TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 高频查询优化索引
 CREATE INDEX IF NOT EXISTS idx_nodes_server_uuid ON nodes(server_uuid);
 CREATE INDEX IF NOT EXISTS idx_nodes_enabled ON nodes(enabled);

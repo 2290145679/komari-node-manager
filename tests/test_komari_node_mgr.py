@@ -40,6 +40,7 @@ def _seed_komari_dbs(data_dir):
             ipv6 TEXT,
             os TEXT,
             arch TEXT,
+            created_at TEXT,
             updated_at TEXT,
             price REAL,
             billing_cycle INTEGER,
@@ -1029,6 +1030,396 @@ class KomariNodeManagerTestCase(unittest.TestCase):
                 self.assertIn("离线告警", dispatched[0][1])
         finally:
             notif_mod._last_komari_restart_ts = orig_restart_ts
+
+    def test_ssh_credentials_encryption_isolation_and_zero_secret_leak(self):
+        ssh_ops = self.srv_mod.ssh_ops
+        secret_pwd = "S3cr3t!Pass#2026_Unique"
+        secret_key = "-----BEGIN OPENSSH PRIVATE KEY-----\nTESTKEYBODYXYZ\n-----END OPENSSH PRIVATE KEY-----\n"
+
+        # 0. Create an isolated server record for SSH lifecycle + delete cleanup tests
+        st_add, _, b_add = self._request(
+            "POST",
+            "/api/node-mgr/servers/add",
+            body={"name": "SSH-Test-Server", "custom_ip": "203.0.113.99"},
+        )
+        self.assertEqual(st_add, 200)
+        srv_uuid = json.loads(b_add.decode("utf-8"))["uuid"]
+
+        # 1. Save password SSH credential
+        st, _, b_save = self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={
+                "server_uuid": srv_uuid,
+                "host": "203.0.113.99",
+                "port": 2222,
+                "username": "ops",
+                "auth_type": "password",
+                "secret": secret_pwd,
+            },
+        )
+        data = json.loads(b_save.decode("utf-8"))
+        self.assertEqual(st, 200)
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["ssh"]["ssh_configured"])
+        self.assertNotIn(secret_pwd, b_save.decode("utf-8"))
+
+        # 2. Verify .ssh_master.key exists outside SQLite DB with mode 0o600
+        key_path = os.path.join(self.tmpdir, ".ssh_master.key")
+        self.assertTrue(os.path.exists(key_path))
+        self.assertEqual(os.stat(key_path).st_mode & 0o777, 0o600)
+
+        # 3. Verify database stores encrypted blob (never plaintext)
+        conn = sqlite3.connect(os.path.join(self.tmpdir, "nodes.db"))
+        row = conn.execute("SELECT secret_enc FROM server_ssh_credentials WHERE server_uuid = ?", (srv_uuid,)).fetchone()
+        conn.close()
+        self.assertIsNotNone(row)
+        self.assertTrue(row[0].startswith(("f1:", "s1:")))
+        self.assertNotIn(secret_pwd, row[0])
+        self.assertEqual(ssh_ops.decrypt_secret(row[0]), secret_pwd)
+
+        # 4. Verify stdlib s1 fallback encryption and tamper rejection
+        with mock.patch.object(ssh_ops, "_HAS_FERNET", False):
+            enc_s1 = ssh_ops.encrypt_secret("FallbackSecret!")
+            self.assertTrue(enc_s1.startswith("s1:"))
+            self.assertEqual(ssh_ops.decrypt_secret(enc_s1), "FallbackSecret!")
+            tampered = enc_s1[:-2] + ("AA" if enc_s1[-2:] != "AA" else "BB")
+            with self.assertRaises(ValueError):
+                ssh_ops.decrypt_secret(tampered)
+
+        # 5. Update port/username without re-typing secret -> preserves encrypted secret
+        st_upd, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={
+                "server_uuid": srv_uuid,
+                "host": "203.0.113.100",
+                "port": 22022,
+                "username": "root",
+                "auth_type": "password",
+                "secret": "",
+            },
+        )
+        self.assertEqual(st_upd, 200)
+        self.assertEqual(ssh_ops.get_ssh_credentials_internal(srv_uuid)["secret"], secret_pwd)
+
+        # Switching auth_type without supplying new secret must be rejected
+        st_sw, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={
+                "server_uuid": srv_uuid,
+                "host": "203.0.113.100",
+                "port": 22022,
+                "username": "root",
+                "auth_type": "key",
+                "secret": "",
+            },
+        )
+        self.assertEqual(st_sw, 400)
+
+        # Save private key
+        st_k, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={
+                "server_uuid": srv_uuid,
+                "host": "203.0.113.100",
+                "port": 22,
+                "username": "root",
+                "auth_type": "key",
+                "secret": secret_key,
+            },
+        )
+        self.assertEqual(st_k, 200)
+
+        # 6. Verify /api/node-mgr/servers & /api/node-mgr/data/export NEVER leak SSH secrets or secret_enc
+        st_srv, _, raw_srv_b = self._request("GET", "/api/node-mgr/servers")
+        raw_srv = raw_srv_b.decode("utf-8")
+        self.assertEqual(st_srv, 200)
+        self.assertNotIn(secret_pwd, raw_srv)
+        self.assertNotIn("TESTKEYBODYXYZ", raw_srv)
+        self.assertNotIn("secret_enc", raw_srv)
+        srv_json = json.loads(raw_srv)
+        srv_obj = next(s for s in srv_json["servers"] if s["uuid"] == srv_uuid)
+        self.assertTrue(srv_obj["ssh_configured"])
+        self.assertEqual(srv_obj["ssh_host"], "203.0.113.100")
+        self.assertEqual(srv_obj["ssh_auth_type"], "key")
+
+        st_exp, _, raw_exp_b = self._request("GET", "/api/node-mgr/data/export")
+        raw_exp = raw_exp_b.decode("utf-8")
+        self.assertEqual(st_exp, 200)
+        self.assertNotIn(secret_pwd, raw_exp)
+        self.assertNotIn("TESTKEYBODYXYZ", raw_exp)
+        self.assertNotIn("server_ssh_credentials", raw_exp)
+        self.assertNotIn("secret_enc", raw_exp)
+
+        # 7. Clear SSH credentials removes row completely
+        st_clr, _, _ = self._request("POST", "/api/node-mgr/servers/ssh/clear", body={"server_uuid": srv_uuid})
+        self.assertEqual(st_clr, 200)
+        self.assertIsNone(ssh_ops.get_ssh_credentials_internal(srv_uuid))
+
+        # 8. Deleting server also deletes its SSH credentials
+        self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={"server_uuid": srv_uuid, "host": "203.0.113.100", "port": 22, "username": "root", "auth_type": "password", "secret": secret_pwd},
+        )
+        self.assertIsNotNone(ssh_ops.get_ssh_credentials_internal(srv_uuid))
+        with mock.patch.object(self.srv_mod.db_ops, "block_ip_permanently", lambda ip: None):
+            st_del, _, _ = self._request("POST", "/api/node-mgr/servers/delete", body={"uuid": srv_uuid})
+        self.assertEqual(st_del, 200)
+        self.assertIsNone(ssh_ops.get_ssh_credentials_internal(srv_uuid))
+
+    def test_ssh_endpoints_auth_csrf_validation_and_ticket_origin_guards(self):
+        # Unauthenticated proxied calls must be rejected (401)
+        proxy_hdr = {"X-Forwarded-For": "203.0.113.50"}
+        for method, ep, body in [
+            ("POST", "/api/node-mgr/servers/ssh/save", {"server_uuid": "srv-uuid-1", "host": "1.2.3.4", "secret": "x"}),
+            ("POST", "/api/node-mgr/servers/ssh/test", {"host": "1.2.3.4", "secret": "x"}),
+            ("POST", "/api/node-mgr/servers/ssh/deploy", {"server_uuid": "srv-uuid-1"}),
+            ("POST", "/api/node-mgr/servers/ssh/clear", {"server_uuid": "srv-uuid-1"}),
+            ("POST", "/api/node-mgr/ssh/open", {"server_uuid": "srv-uuid-1"}),
+            ("GET", "/api/node-mgr/ssh/ws?ticket=abc", None),
+        ]:
+            st, _, _ = self._request(method, ep, body=body, headers=proxy_hdr)
+            self.assertEqual(st, 401, f"{method} {ep} must require admin auth")
+
+        # Parameter validation rejects SSH option/shell injection, invalid ports, metadata SSRF
+        bad_payloads = [
+            {"server_uuid": "srv-uuid-1", "host": "-oProxyCommand=id", "port": 22, "username": "root", "secret": "pw"},
+            {"server_uuid": "srv-uuid-1", "host": "1.2.3.4;whoami", "port": 22, "username": "root", "secret": "pw"},
+            {"server_uuid": "srv-uuid-1", "host": "169.254.169.254", "port": 22, "username": "root", "secret": "pw"},
+            {"server_uuid": "srv-uuid-1", "host": "1.2.3.4", "port": 70000, "username": "root", "secret": "pw"},
+            {"server_uuid": "srv-uuid-1", "host": "1.2.3.4", "port": 22, "username": "-oBad", "secret": "pw"},
+        ]
+        for bp in bad_payloads:
+            st, _, _ = self._request("POST", "/api/node-mgr/servers/ssh/save", body=bp)
+            self.assertEqual(st, 400, f"Expected 400 for bad SSH payload {bp}")
+
+        # Save valid credential to test WebSocket ticket & Origin guard
+        st_s, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={"server_uuid": "srv-uuid-1", "host": "203.0.113.88", "port": 22, "username": "root", "auth_type": "password", "secret": "pw123"},
+        )
+        self.assertEqual(st_s, 200)
+
+        st_open, _, b_open = self._request("POST", "/api/node-mgr/ssh/open", body={"server_uuid": "srv-uuid-1", "cols": 100, "rows": 30})
+        self.assertEqual(st_open, 200)
+        ticket = json.loads(b_open.decode("utf-8"))["ticket"]
+
+        # Evil Origin must be blocked BEFORE consuming or regardless of ticket
+        st_evil, _, _ = self._request(
+            "GET",
+            f"/api/node-mgr/ssh/ws?ticket={ticket}",
+            headers={"Origin": "https://evil-attacker.example", "Upgrade": "websocket", "Connection": "Upgrade"},
+        )
+        self.assertEqual(st_evil, 403)
+
+        # Consume ticket once without WebSocket key (returns 400 after consuming ticket) -> second attempt must be 403
+        st_nokey, _, _ = self._request(
+            "GET",
+            f"/api/node-mgr/ssh/ws?ticket={ticket}",
+            headers={"Origin": f"http://127.0.0.1:{self.port}"},
+        )
+        self.assertEqual(st_nokey, 400)
+        st_replay, _, _ = self._request(
+            "GET",
+            f"/api/node-mgr/ssh/ws?ticket={ticket}",
+            headers={"Origin": f"http://127.0.0.1:{self.port}", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="},
+        )
+        self.assertEqual(st_replay, 403)
+
+    def test_ssh_connection_test_and_remote_deploy_mocked_execution(self):
+        ssh_ops = self.srv_mod.ssh_ops
+        secret_pwd = "DeployPass#9988"
+        key_pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nMOCKEDKEYLINE\n-----END OPENSSH PRIVATE KEY-----\n"
+
+        # 1. Test SSH connection probe parsing & secret redaction on error
+        with mock.patch.object(
+            ssh_ops,
+            "_run_ssh_command_pty",
+            return_value=(0, '__KOMARI_SSH_OK__\nx86_64\nPRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nUID=0\nSUDO_OK=1\n'),
+        ):
+            st_ok, _, b_ok = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/test",
+                body={"host": "203.0.113.77", "port": 22, "username": "root", "auth_type": "password", "secret": secret_pwd},
+            )
+            d_ok = json.loads(b_ok.decode("utf-8"))
+            self.assertEqual(st_ok, 200)
+            self.assertTrue(d_ok["ok"])
+            self.assertTrue(d_ok["is_root"])
+            self.assertIn("Debian GNU/Linux 12", d_ok["os"])
+
+        with mock.patch.object(
+            ssh_ops,
+            "_run_ssh_command_pty",
+            return_value=(5, f"Permission denied, please try again. {secret_pwd}"),
+        ):
+            st_fail, _, b_fail = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/test",
+                body={"host": "203.0.113.77", "port": 22, "username": "root", "auth_type": "password", "secret": secret_pwd},
+            )
+            raw_fail = b_fail.decode("utf-8")
+            self.assertEqual(st_fail, 400)
+            self.assertNotIn(secret_pwd, raw_fail)
+            self.assertIn("认证失败", json.loads(raw_fail)["error"])
+
+        # 2. Save SSH key & trigger remote deploy -> verify authoritative command args & temp key cleanup
+        st_save, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={"server_uuid": "srv-uuid-1", "host": "203.0.113.77", "port": 22, "username": "root", "auth_type": "key", "secret": key_pem},
+        )
+        self.assertEqual(st_save, 200)
+
+        captured_cmds = []
+
+        def fake_deploy_run(argv, remote_cmd, auth_type, secret, line_callback=None, timeout=600):
+            captured_cmds.append((list(argv), remote_cmd))
+            if line_callback:
+                line_callback("[*] Installing Komari agent & sing-box...")
+                line_callback("[OK] Done")
+            return 0, "done"
+
+        with mock.patch.object(ssh_ops, "_run_ssh_command_pty", side_effect=fake_deploy_run):
+            st_dep, _, b_dep = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/deploy",
+                body={
+                    "server_uuid": "srv-uuid-1",
+                    "skip_probe": False,
+                    "skip_singbox": False,
+                    "with_realm": True,
+                    "use_sudo": True,
+                    "custom_ip": "203.0.113.77",
+                },
+            )
+            self.assertEqual(st_dep, 200)
+            deploy_id = json.loads(b_dep.decode("utf-8"))["deploy_id"]
+
+            final_status = None
+            for _ in range(30):
+                st_poll, _, b_poll = self._request("GET", f"/api/node-mgr/servers/ssh/deploy-status?id={deploy_id}")
+                self.assertEqual(st_poll, 200)
+                d_poll = json.loads(b_poll.decode("utf-8"))
+                if d_poll["status"] != "running":
+                    final_status = d_poll
+                    break
+                time.sleep(0.05)
+
+            self.assertIsNotNone(final_status)
+            self.assertEqual(final_status["status"], "success")
+            self.assertTrue(any("Installing Komari agent" in ln for ln in final_status["lines"]))
+
+        self.assertEqual(len(captured_cmds), 1)
+        argv_used, rcmd = captured_cmds[0]
+        self.assertIn("-i", argv_used)
+        self.assertIn("-t agent-tok-1", rcmd)
+        self.assertIn("--with-realm", rcmd)
+        self.assertIn("--ip 203.0.113.77", rcmd)
+        # Ephemeral private key file must be deleted after deploy completes
+        tmp_key_dir = os.path.join(self.tmpdir, ".ssh_tmp")
+        leftover = os.listdir(tmp_key_dir) if os.path.isdir(tmp_key_dir) else []
+        self.assertEqual(leftover, [])
+
+        # Verify xterm local assets are served by server
+        for xasset in ["xterm.min.js", "xterm.min.css", "xterm-addon-fit.min.js"]:
+            st_x, _, _ = self._request("GET", f"/user/assets/{xasset}")
+            self.assertEqual(st_x, 200)
+
+    def test_ssh_websocket_handshake_and_pty_frame_bridge(self):
+        import socket as pysock
+        import base64
+
+        ssh_ops = self.srv_mod.ssh_ops
+
+        # 1. Test RFC 6455 masked client frame roundtrip over socketpair
+        s_a, s_b = pysock.socketpair()
+        try:
+            payload = b'{"type":"input","data":"ls -la\\n"}'
+            mask = os.urandom(4)
+            masked_payload = bytes(payload[i] ^ mask[i % 4] for i in range(len(payload)))
+            frame_bytes = bytes([0x81, 0x80 | len(payload)]) + mask + masked_payload
+            s_a.sendall(frame_bytes)
+            fin, opcode, got = ssh_ops._ws_read_frame(s_b)
+            self.assertTrue(fin)
+            self.assertEqual(opcode, 0x01)
+            self.assertEqual(got, payload)
+        finally:
+            s_a.close()
+            s_b.close()
+
+        # 2. Save SSH credential and test full HTTP 101 WebSocket Upgrade + live PTY I/O bridge
+        self._request(
+            "POST",
+            "/api/node-mgr/servers/ssh/save",
+            body={
+                "server_uuid": "srv-uuid-2",
+                "host": "203.0.113.55",
+                "port": 22,
+                "username": "root",
+                "auth_type": "key",
+                "secret": "-----BEGIN OPENSSH PRIVATE KEY-----\nDUMMY\n-----END OPENSSH PRIVATE KEY-----\n",
+            },
+        )
+        st_open, _, b_open = self._request("POST", "/api/node-mgr/ssh/open", body={"server_uuid": "srv-uuid-2", "cols": 80, "rows": 24})
+        self.assertEqual(st_open, 200)
+        ticket = json.loads(b_open.decode("utf-8"))["ticket"]
+
+        # Replace spawned ssh argv with a harmless /bin/sh echo script inside real PTY
+        with mock.patch.object(
+            ssh_ops,
+            "_build_ssh_argv",
+            return_value=["/bin/sh", "-c", "stty -echo; IFS= read -r line; printf 'ECHO:%s\\n' \"$line\""],
+        ):
+            ws_sock = pysock.create_connection(("127.0.0.1", self.port), timeout=5.0)
+            try:
+                ws_key = base64.b64encode(b"0123456789abcdef").decode("ascii")
+                req_hdr = (
+                    f"GET /api/node-mgr/ssh/ws?ticket={ticket}&cols=90&rows=28 HTTP/1.1\r\n"
+                    f"Host: 127.0.0.1:{self.port}\r\n"
+                    f"Origin: http://127.0.0.1:{self.port}\r\n"
+                    "Upgrade: websocket\r\n"
+                    "Connection: Upgrade\r\n"
+                    f"Sec-WebSocket-Key: {ws_key}\r\n"
+                    "Sec-WebSocket-Version: 13\r\n\r\n"
+                ).encode("ascii")
+                ws_sock.sendall(req_hdr)
+
+                resp_buf = b""
+                while b"\r\n\r\n" not in resp_buf:
+                    resp_buf += ws_sock.recv(4096)
+                self.assertIn(b"HTTP/1.1 101 Switching Protocols", resp_buf)
+
+                # Send resize & masked input frame
+                for msg_bytes in [
+                    b'{"type":"resize","cols":120,"rows":40}',
+                    b'{"type":"input","data":"hello-webssh\\n"}',
+                ]:
+                    m = os.urandom(4)
+                    mp = bytes(msg_bytes[i] ^ m[i % 4] for i in range(len(msg_bytes)))
+                    hdr = bytearray([0x81, 0x80 | len(msg_bytes)]) + m + mp
+                    ws_sock.sendall(hdr)
+
+                # Read frames until ECHO:hello-webssh arrives
+                collected = ""
+                deadline = time.monotonic() + 4.0
+                while time.monotonic() < deadline and "ECHO:hello-webssh" not in collected:
+                    frame = ssh_ops._ws_read_frame(ws_sock)
+                    if not frame:
+                        break
+                    _, op, pl = frame
+                    if op == 0x01:
+                        collected += pl.decode("utf-8", errors="replace")
+                    elif op == 0x08:
+                        break
+                self.assertIn("ECHO:hello-webssh", collected)
+            finally:
+                ws_sock.close()
 
 
 if __name__ == "__main__":
