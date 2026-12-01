@@ -600,6 +600,23 @@ def init_db():
     c.execute("CREATE INDEX IF NOT EXISTS idx_sub_access_logs_token ON subscription_access_logs(token)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_user_dev_sub_seen ON user_device_sessions(sub_id, last_seen)")
 
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS server_ssh_credentials (
+            server_uuid TEXT PRIMARY KEY,
+            host TEXT NOT NULL DEFAULT '',
+            port INTEGER NOT NULL DEFAULT 22,
+            username TEXT NOT NULL DEFAULT 'root',
+            auth_type TEXT NOT NULL DEFAULT 'password',
+            secret_enc TEXT NOT NULL DEFAULT '',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    try:
+        import ssh_ops
+        ssh_ops.cleanup_stale_temp_keys()
+    except Exception:
+        pass
+
     # Ensure default subscription
     c.execute("SELECT token FROM subscriptions LIMIT 1")
     row = c.fetchone()
@@ -1038,6 +1055,10 @@ def delete_server_fully(server_uuid):
             c_n.execute("DELETE FROM server_traffic_baselines WHERE uuid = ?", (server_uuid,))
             try:
                 c_n.execute("DELETE FROM server_realm_configs WHERE uuid = ?", (server_uuid,))
+            except Exception:
+                pass
+            try:
+                c_n.execute("DELETE FROM server_ssh_credentials WHERE server_uuid = ?", (server_uuid,))
             except Exception:
                 pass
             if server_token:

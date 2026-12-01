@@ -117,14 +117,14 @@ info "正在准备安装环境并下载依赖..."
 # 6. 安装基础依赖
 if [ "$OS_TYPE" = "debian" ]; then
     DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null 2>&1
-    DEBIAN_FRONTEND=noninteractive apt-get install -y curl wget tar gzip python3 sqlite3 nginx >/dev/null 2>&1
+    DEBIAN_FRONTEND=noninteractive apt-get install -y curl wget tar gzip python3 sqlite3 nginx openssh-client sshpass >/dev/null 2>&1
 elif [ "$OS_TYPE" = "centos" ]; then
-    dnf install -y curl wget tar gzip python3 sqlite nginx >/dev/null 2>&1 || yum install -y curl wget tar gzip python3 sqlite nginx >/dev/null 2>&1
+    dnf install -y curl wget tar gzip python3 sqlite nginx openssh-clients sshpass >/dev/null 2>&1 || yum install -y curl wget tar gzip python3 sqlite nginx openssh-clients sshpass >/dev/null 2>&1
 elif [ "$OS_TYPE" = "alpine" ]; then
     apk update >/dev/null 2>&1
-    apk add bash curl wget tar gzip python3 sqlite nginx >/dev/null 2>&1
+    apk add bash curl wget tar gzip python3 sqlite nginx openssh-client sshpass >/dev/null 2>&1
 fi
-ok "系统依赖安装完成 (Python3 / SQLite3 / Nginx / Gzip)"
+ok "系统依赖安装完成 (Python3 / SQLite3 / Nginx / OpenSSH / Gzip)"
 
 # 6.5 校验并校准系统时区为 Asia/Shanghai (中国标准时间 UTC+8)
 info "正在校验并校准系统时区为 Asia/Shanghai (UTC+8)..."
@@ -238,9 +238,12 @@ else
     curl -fsSL "${REPO_BASE}/user-portal/assets/tailwind.js" -o "${INSTALL_DIR}/user-portal/assets/tailwind.js"
     curl -fsSL "${REPO_BASE}/user-portal/assets/lucide.min.js" -o "${INSTALL_DIR}/user-portal/assets/lucide.min.js"
     curl -fsSL "${REPO_BASE}/user-portal/assets/qrcode.min.js" -o "${INSTALL_DIR}/user-portal/assets/qrcode.min.js"
+    curl -fsSL "${REPO_BASE}/user-portal/assets/xterm.min.js" -o "${INSTALL_DIR}/user-portal/assets/xterm.min.js" 2>/dev/null || true
+    curl -fsSL "${REPO_BASE}/user-portal/assets/xterm.min.css" -o "${INSTALL_DIR}/user-portal/assets/xterm.min.css" 2>/dev/null || true
+    curl -fsSL "${REPO_BASE}/user-portal/assets/xterm-addon-fit.min.js" -o "${INSTALL_DIR}/user-portal/assets/xterm-addon-fit.min.js" 2>/dev/null || true
 
     # 下载后端服务与数据库模板
-    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py server.py; do
+    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py ssh_ops.py server.py; do
         curl -fsSL "${REPO_BASE}/node-mgr/${mod_f}" -o "${INSTALL_DIR}/node-mgr/${mod_f}"
     done
     curl -fsSL "${REPO_BASE}/node-mgr/schema.sql" -o "${INSTALL_DIR}/node-mgr/schema.sql"

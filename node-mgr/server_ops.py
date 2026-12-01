@@ -728,6 +728,12 @@ def get_servers_with_stats():
             for r in c_n.fetchall()
         ]
 
+    try:
+        import ssh_ops
+        ssh_meta_map = ssh_ops.get_ssh_metadata_map()
+    except Exception:
+        ssh_meta_map = {}
+
     # Query real-time instantaneous metrics from Komari internal recent API (live second-by-second)
     recent_metrics = {}
     try:
@@ -973,7 +979,13 @@ def get_servers_with_stats():
             "out_rate": out_rate,
             "cpu_usage": rec.get("cpu", {}).get("usage", 0) if rec else 0,
             "ram_pct": (rec.get("ram", {}).get("used", 0) / rec.get("ram", {}).get("total", 1) * 100) if (rec and rec.get("ram", {}).get("total", 0) > 0) else 0,
-            "disk_pct": (rec.get("disk", {}).get("used", 0) / rec.get("disk", {}).get("total", 1) * 100) if (rec and rec.get("disk", {}).get("total", 0) > 0) else 0
+            "disk_pct": (rec.get("disk", {}).get("used", 0) / rec.get("disk", {}).get("total", 1) * 100) if (rec and rec.get("disk", {}).get("total", 0) > 0) else 0,
+            "ssh_configured": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_configured", False)),
+            "ssh_host": ssh_meta_map.get(uuid_val, {}).get("ssh_host", ""),
+            "ssh_port": ssh_meta_map.get(uuid_val, {}).get("ssh_port", 22),
+            "ssh_username": ssh_meta_map.get(uuid_val, {}).get("ssh_username", "root"),
+            "ssh_auth_type": ssh_meta_map.get(uuid_val, {}).get("ssh_auth_type", "password"),
+            "ssh_has_secret": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_has_secret", False))
         })
 
     total_node_traffic = sum(s.get("node_traffic_total", 0) for s in servers)

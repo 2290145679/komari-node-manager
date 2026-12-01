@@ -54,10 +54,13 @@
     }
   </script>
 
-  <!-- Lucide Icons & Chart.js & QRCode (Local first, CDN fallback, non-blocking defer) -->
+  <!-- Lucide Icons & Chart.js & QRCode & Xterm (Local first, CDN fallback, non-blocking defer) -->
   <script defer src="/user/assets/lucide.min.js?v=20261130" onerror="this.onerror=null;this.src='https://unpkg.com/lucide@latest/dist/umd/lucide.js'"></script>
   <script defer src="/user/assets/chart.umd.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'"></script>
   <script defer src="/user/assets/qrcode-lib.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js'"></script>
+  <link rel="stylesheet" href="/user/assets/xterm.min.css?v=20261201" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css'">
+  <script defer src="/user/assets/xterm.min.js?v=20261201" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js'"></script>
+  <script defer src="/user/assets/xterm-addon-fit.min.js?v=20261201" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js'"></script>
 
   <style>
     /* Custom Scrollbar */
@@ -1482,6 +1485,71 @@
           </label>
         </div>
 
+        <!-- Section 1.7: SSH 远程管理控制台与加密凭据 -->
+        <div id="editServerSshSection" class="p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-900/40 space-y-3 transition-all">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>SSH 远程控制台连接凭据</span>
+            </span>
+            <span id="editServerSshBadge" class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">未配置</span>
+          </div>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            🔒 安全机制：密码/私钥通过主控端独立密钥加密保管，后端永不向前端或导出备份回传明文。
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">SSH IP / 域名</label>
+              <input type="text" id="editServerSshHost" placeholder="例如: 1.2.3.4" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">端口</label>
+              <input type="number" id="editServerSshPort" value="22" min="1" max="65535" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">用户名</label>
+              <input type="text" id="editServerSshUser" value="root" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-start">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">认证方式</label>
+              <select id="editServerSshAuthType" onchange="onSshAuthTypeChange('edit')" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none text-xs">
+                <option value="password">密码认证</option>
+                <option value="key">SSH 私钥认证</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">SSH 密码 / 私钥</label>
+              <div id="editServerSshPwdWrap" class="relative">
+                <input type="password" id="editServerSshSecret" autocomplete="new-password" placeholder="输入 SSH 登录密码" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
+                <button type="button" onclick="toggleSshSecretVis('editServerSshSecret')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="显示/隐藏输入">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              <textarea id="editServerSshKey" rows="3" placeholder="粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容" class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-[11px]"></textarea>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            <button type="button" id="btnEditTestSsh" onclick="testEditServerSsh()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 text-xs font-bold text-slate-700 dark:text-slate-200 transition btn-tap flex items-center gap-1.5">
+              <i data-lucide="wifi" class="w-3.5 h-3.5 text-blue-500"></i>
+              <span>测试连接</span>
+            </button>
+            <button type="button" id="btnEditSaveSsh" onclick="saveEditServerSsh()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white transition btn-tap flex items-center gap-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+              <span>保存 SSH</span>
+            </button>
+            <button type="button" id="btnEditOpenSsh" onclick="openServerWebSshFromEdit()" class="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-700 hover:bg-slate-800 text-xs font-bold text-white transition btn-tap flex items-center gap-1.5">
+              <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>打开控制台</span>
+            </button>
+            <button type="button" id="editServerSshClearBtn" onclick="clearEditServerSsh()" class="hidden ml-auto px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 text-[11px] font-bold transition btn-tap">
+              清除凭据
+            </button>
+          </div>
+          <div id="editServerSshStatus" class="hidden text-[11px] px-3 py-2 rounded-xl font-medium"></div>
+        </div>
+
         <!-- Section 2: 费用与账单周期 -->
         <div class="p-3.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30 space-y-3">
           <div class="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
@@ -1864,7 +1932,7 @@
             <span>服务器真实公网 IP (可选):</span>
             <span class="text-[10px] text-amber-600 dark:text-amber-400">WARP/NAT/多IP机器填写</span>
           </label>
-          <input type="text" id="addServerCustomIp" oninput="updateAddServerCmd()" placeholder="公网 IP / 域名 (留空则部署时自动识别)" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs sm:text-sm focus:outline-none font-mono">
+          <input type="text" id="addServerCustomIp" oninput="onAddServerCustomIpChange()" placeholder="公网 IP / 域名 (留空则部署时自动识别)" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs sm:text-sm focus:outline-none font-mono">
           <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
             <span>💡 若此机器此前曾被删除，输入 IP 将<b>自动解除防火墙拦截</b>。</span>
             <button type="button" onclick="showBlockedIpsModal()" class="text-purple-600 dark:text-purple-400 hover:underline font-semibold flex items-center gap-1 shrink-0">
@@ -1902,8 +1970,81 @@
           </div>
         </div>
 
-        <button onclick="generateServerInstallCommand()" class="w-full py-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/20 btn-tap">
-          生成一键安装命令
+        <!-- SSH Remote Test & One-Click Deploy Card -->
+        <div class="p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/15 border border-emerald-200/70 dark:border-emerald-900/40 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>SSH 连接与一键远程对接 (可选)</span>
+            </span>
+            <span class="text-[10px] text-slate-400">测试通过即可一键下发安装</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">SSH Host / IP</label>
+              <input type="text" id="addServerSshHost" oninput="onAddSshInputDirty()" placeholder="例如: 1.2.3.4" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">端口</label>
+              <input type="number" id="addServerSshPort" value="22" min="1" max="65535" oninput="onAddSshInputDirty()" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">账号</label>
+              <input type="text" id="addServerSshUser" value="root" oninput="onAddSshInputDirty()" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">认证方式</label>
+              <select id="addServerSshAuthType" onchange="onSshAuthTypeChange('add'); onAddSshInputDirty();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs focus:outline-none">
+                <option value="password">密码</option>
+                <option value="key">SSH 私钥</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">密码 / 私钥 (加密保存)</label>
+              <div id="addServerSshPwdWrap" class="relative">
+                <input type="password" id="addServerSshSecret" oninput="onAddSshInputDirty()" autocomplete="new-password" placeholder="输入服务器 SSH 登录密码" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
+                <button type="button" onclick="toggleSshSecretVis('addServerSshSecret')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="显示/隐藏输入">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+              <textarea id="addServerSshKey" rows="3" oninput="onAddSshInputDirty()" placeholder="粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容" class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-mono focus:outline-none"></textarea>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+            <button type="button" id="btnAddTestSsh" onclick="testAddServerSsh()" class="w-full py-2.5 rounded-xl font-bold text-xs text-slate-700 dark:text-slate-200 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 btn-tap flex items-center justify-center gap-1.5">
+              <i data-lucide="wifi" class="w-3.5 h-3.5 text-blue-500"></i>
+              <span>1. 测试 SSH 连接</span>
+            </button>
+            <button type="button" id="btnAddDeploySsh" onclick="deployAddServerViaSsh()" disabled class="w-full py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-600/50 cursor-not-allowed transition btn-tap flex items-center justify-center gap-1.5" title="请先点击测试 SSH 连接，连通后即可一键部署">
+              <i data-lucide="rocket" class="w-3.5 h-3.5"></i>
+              <span>2. 一键远程部署对接</span>
+            </button>
+          </div>
+          <div id="addServerSshStatus" class="hidden text-[11px] px-3 py-2 rounded-xl font-medium"></div>
+
+          <div id="addSshDeployLogBox" class="hidden space-y-2 pt-1">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-500"></i>
+                <span>远程部署实时输出</span>
+              </span>
+              <span id="addSshDeployBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">执行中...</span>
+            </div>
+            <pre id="addSshDeployLogText" class="p-3 rounded-xl bg-slate-950 text-emerald-300 font-mono text-[11px] max-h-48 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed"></pre>
+            <div class="flex justify-end">
+              <button type="button" id="btnAddOpenSshConsole" onclick="openServerWebSsh(state.addServerUuid)" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-700 hover:bg-slate-800 text-xs font-bold text-white transition btn-tap flex items-center gap-1.5">
+                <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <span>打开 Web SSH 控制台</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="generateServerInstallCommand()" class="w-full py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-500/20 btn-tap">
+          仅保存并生成手动安装命令
         </button>
 
         <div id="installCmdBox" class="space-y-3 hidden">
@@ -1934,6 +2075,38 @@
           <p class="text-[11px] text-slate-400">⚡ 复制并在服务器终端运行即可全自动完成配置与心跳对接。</p>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Web SSH 交互式控制台终端 -->
+  <div id="modalWebSsh" class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-sm hidden sheet-backdrop">
+    <div class="sheet-panel w-full sm:max-w-5xl h-[88vh] sm:h-[82vh] bg-[#0b1020] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-700/80 flex flex-col overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="p-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+            <i data-lucide="terminal" class="w-4 h-4"></i>
+          </span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 id="webSshTitle" class="text-sm font-bold text-slate-100 truncate">SSH 控制台</h3>
+              <span id="webSshConnBadge" class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">连接中...</span>
+            </div>
+            <div id="webSshSubtitle" class="text-[11px] text-slate-400 font-mono truncate">-</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="sendWebSshRaw('\x03')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-mono font-bold transition btn-tap" title="发送中断信号 Ctrl+C">Ctrl+C</button>
+          <button type="button" onclick="clearWebSshTerm()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold transition btn-tap">清屏</button>
+          <button type="button" onclick="reconnectWebSsh()" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-bold transition btn-tap flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+            <span>重连</span>
+          </button>
+          <button type="button" onclick="closeModal('modalWebSsh')" class="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition" title="关闭终端并断开连接">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+      <div id="webSshTermContainer" class="flex-1 p-2.5 overflow-hidden bg-[#0b1020]"></div>
     </div>
   </div>
 
@@ -2802,7 +2975,19 @@
       trafficChartCollapsed: localStorage.getItem('km_traffic_chart_collapsed') === '1',
       trafficChartInstance: null,
       ws: null,
-      pollTimer: null
+      pollTimer: null,
+      addServerUuid: '',
+      addSshTestedOk: false,
+      addDeployPollTimer: null,
+      ssh: {
+        activeUuid: null,
+        term: null,
+        fitAddon: null,
+        ws: null,
+        resizeObserver: null,
+        windowResizeHandler: null,
+        sessionSeq: 0
+      }
     };
 
     // Initialize App
@@ -3055,6 +3240,13 @@
         _confirmResolve = null;
         r(false);
       }
+      if (id === 'modalWebSsh') {
+        teardownWebSsh();
+      }
+      if (id === 'modalAddServer' && state.addDeployPollTimer) {
+        clearInterval(state.addDeployPollTimer);
+        state.addDeployPollTimer = null;
+      }
       syncBodyScrollLock();
       if (id === 'modalCreateNode' || id === 'modalEditNode') {
         const searchEl = document.getElementById('nodeSearchInput');
@@ -3075,12 +3267,33 @@
     function openMoreSheet() { toggleMoreSheet(); }
     function openAddServerModal() {
       document.getElementById('addServerName').value = '';
+      if (document.getElementById('addServerCustomIp')) document.getElementById('addServerCustomIp').value = '';
       if (document.getElementById('addCompProbe')) document.getElementById('addCompProbe').checked = true;
       if (document.getElementById('addCompSingbox')) document.getElementById('addCompSingbox').checked = true;
       if (document.getElementById('addCompRealm')) document.getElementById('addCompRealm').checked = false;
       document.getElementById('installCmdBox').classList.add('hidden');
       state.addServerToken = '';
+      state.addServerUuid = '';
       state.addServerTool = 'wget';
+      state.addSshTestedOk = false;
+      state.addSshHostManual = false;
+      if (state.addDeployPollTimer) {
+        clearInterval(state.addDeployPollTimer);
+        state.addDeployPollTimer = null;
+      }
+      if (document.getElementById('addServerSshHost')) document.getElementById('addServerSshHost').value = '';
+      if (document.getElementById('addServerSshPort')) document.getElementById('addServerSshPort').value = '22';
+      if (document.getElementById('addServerSshUser')) document.getElementById('addServerSshUser').value = 'root';
+      if (document.getElementById('addServerSshAuthType')) document.getElementById('addServerSshAuthType').value = 'password';
+      if (document.getElementById('addServerSshSecret')) document.getElementById('addServerSshSecret').value = '';
+      if (document.getElementById('addServerSshKey')) document.getElementById('addServerSshKey').value = '';
+      onSshAuthTypeChange('add');
+      setSshStatusBox('addServerSshStatus', null, '');
+      updateAddDeployButtonState();
+      const logBox = document.getElementById('addSshDeployLogBox');
+      if (logBox) logBox.classList.add('hidden');
+      const openBtn = document.getElementById('btnAddOpenSshConsole');
+      if (openBtn) openBtn.classList.add('hidden');
       openModal('modalAddServer');
     }
     function openClientImportModal() { openModal('modalClientImport'); generateUniversalQr(); }
@@ -3687,8 +3900,12 @@
                   <i data-lucide="radio" class="w-3.5 h-3.5 ${s.is_landing ? 'text-pink-600' : 'text-slate-400'}"></i>
                   <span>${s.is_landing ? '落地机' : '设为落地'}</span>
                 </button>
+                <button onclick="openServerWebSsh('${s.uuid}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${s.ssh_configured ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 hover:bg-emerald-100' : 'text-slate-600 bg-slate-100 dark:bg-zinc-800 dark:text-slate-300 hover:bg-slate-200'} transition btn-tap flex items-center gap-1 whitespace-nowrap" title="${s.ssh_configured ? '打开 Web SSH 控制台 (' + escapeHtml(s.ssh_username || 'root') + '@' + escapeHtml(s.ssh_host || '') + ':' + (s.ssh_port || 22) + ')' : '点击先配置 SSH 连接信息后开启控制台'}">
+                  <i data-lucide="terminal" class="w-3.5 h-3.5 ${s.ssh_configured ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}"></i>
+                  <span>控制台</span>
+                </button>
                 <button onclick="openServerDeployModal('${s.uuid}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap flex items-center gap-1 whitespace-nowrap" title="查看专属一键对接指令">
-                  <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+                  <i data-lucide="command" class="w-3.5 h-3.5"></i>
                   <span>部署指令</span>
                 </button>
                 <button onclick="openServerEditModal('${s.uuid}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center gap-1 whitespace-nowrap" title="配置服务器与账单">
@@ -5835,17 +6052,42 @@
       if (el) el.textContent = cmd;
     }
 
-    async function generateServerInstallCommand() {
+    async function ensureAddServerRecord() {
       const name = document.getElementById('addServerName').value.trim() || 'New Server';
-      const custom_ip = (document.getElementById('addServerCustomIp')?.value || '').trim();
-      try {
-        const res = await fetch('/api/node-mgr/servers/add', {
+      const custom_ip = (document.getElementById('addServerCustomIp')?.value || '').trim() ||
+                        (document.getElementById('addServerSshHost')?.value || '').trim();
+      if (state.addServerUuid && state.addServerToken) {
+        await fetch('/api/node-mgr/servers/edit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, custom_ip })
-        }).then(r => r.json());
+          body: JSON.stringify({ uuid: state.addServerUuid, name, custom_ip })
+        }).catch(() => {});
+        return { ok: true, uuid: state.addServerUuid, token: state.addServerToken, name, custom_ip };
+      }
+      const res = await fetch('/api/node-mgr/servers/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, custom_ip })
+      }).then(r => r.json());
+      if (res.ok) {
+        state.addServerUuid = res.uuid;
+        state.addServerToken = res.token;
+      }
+      return res;
+    }
+
+    async function generateServerInstallCommand() {
+      try {
+        const res = await ensureAddServerRecord();
         if (res.ok) {
-          state.addServerToken = res.token;
+          const sshPayload = getSshFormPayload('add');
+          if (sshPayload.host && sshPayload.secret) {
+            await fetch('/api/node-mgr/servers/ssh/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ server_uuid: res.uuid, ...sshPayload })
+            }).catch(() => {});
+          }
           renderDeploySudoButtons();
           updateAddServerCmd();
           document.getElementById('installCmdBox').classList.remove('hidden');
@@ -6051,7 +6293,7 @@
       }
     }
 
-    function openServerEditModal(uuid) {
+    function openServerEditModal(uuid, opts = {}) {
       const s = state.servers.find(srv => srv.uuid === uuid);
       if (!s) return;
       document.getElementById('editServerUuid').value = s.uuid;
@@ -6062,6 +6304,31 @@
 
       const customIpInput = document.getElementById('editServerCustomIp');
       if (customIpInput) customIpInput.value = s.custom_ip || '';
+
+      // Populate SSH configuration section without exposing plaintext secret
+      state.currentEditServerHasSecret = !!s.ssh_has_secret;
+      const sshHostEl = document.getElementById('editServerSshHost');
+      const sshPortEl = document.getElementById('editServerSshPort');
+      const sshUserEl = document.getElementById('editServerSshUser');
+      const sshTypeEl = document.getElementById('editServerSshAuthType');
+      const sshSecEl = document.getElementById('editServerSshSecret');
+      const sshKeyEl = document.getElementById('editServerSshKey');
+      if (sshHostEl) sshHostEl.value = s.ssh_host || s.custom_ip || s.ipv4 || s.ipv6 || '';
+      if (sshPortEl) sshPortEl.value = s.ssh_port || 22;
+      if (sshUserEl) sshUserEl.value = s.ssh_username || 'root';
+      if (sshTypeEl) sshTypeEl.value = s.ssh_auth_type || 'password';
+      if (sshSecEl) {
+        sshSecEl.value = '';
+        sshSecEl.type = 'password';
+        sshSecEl.placeholder = s.ssh_has_secret ? '•••••••• (已加密保存，留空则保持不变)' : '输入 SSH 登录密码';
+      }
+      if (sshKeyEl) {
+        sshKeyEl.value = '';
+        sshKeyEl.placeholder = s.ssh_has_secret ? '(私钥已加密保存，留空则保持不变，粘贴新私钥可覆盖)' : '粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容';
+      }
+      onSshAuthTypeChange('edit');
+      setSshStatusBox('editServerSshStatus', null, '');
+      updateEditSshBadge(s);
 
       // Populate deploy command box inside modal
       state.currentEditServerToken = s.token || '';
@@ -6112,6 +6379,17 @@
       }
 
       openModal('modalEditServer');
+      if (opts && opts.focusSsh) {
+        setTimeout(() => {
+          const sec = document.getElementById('editServerSshSection');
+          if (sec) {
+            sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            sec.classList.add('ring-2', 'ring-emerald-400');
+            setTimeout(() => sec.classList.remove('ring-2', 'ring-emerald-400'), 1800);
+          }
+          if (sshSecEl && !s.ssh_has_secret) sshSecEl.focus();
+        }, 80);
+      }
     }
 
     async function quickToggleServerLanding(uuid, isLanding) {
@@ -6176,7 +6454,20 @@
         }).then(r => r.json());
 
         if (res.ok) {
-          showToast(`🎉 服务器【${name}】账单与硬件配置保存成功！`, 'success');
+          const sshPayload = getSshFormPayload('edit');
+          if (sshPayload.host && (sshPayload.secret || state.currentEditServerHasSecret)) {
+            const sshRes = await fetch('/api/node-mgr/servers/ssh/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ server_uuid: uuid, ...sshPayload })
+            }).then(r => r.json()).catch(() => null);
+            if (sshRes && !sshRes.ok) {
+              showToast(`账单已保存，但 SSH 凭据保存失败: ${sshRes.error}`, 'warn');
+              loadServers();
+              return;
+            }
+          }
+          showToast(`🎉 服务器【${name}】账单、SSH 与硬件配置保存成功！`, 'success');
           closeModal('modalEditServer');
           loadServers();
         } else {
@@ -6188,6 +6479,557 @@
         btn.disabled = false;
         btn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i><span>保存全部配置与账单信息</span>';
         initLucide();
+      }
+    }
+
+    // ==============================================================
+    // SSH CREDENTIALS, CONNECTION TEST, ONE-CLICK DEPLOY & WEB CONSOLE
+    // ==============================================================
+    function onSshAuthTypeChange(prefix) {
+      const typeEl = document.getElementById(`${prefix}ServerSshAuthType`);
+      const pwdWrap = document.getElementById(`${prefix}ServerSshPwdWrap`);
+      const keyEl = document.getElementById(`${prefix}ServerSshKey`);
+      if (!typeEl || !pwdWrap || !keyEl) return;
+      const isKey = typeEl.value === 'key';
+      pwdWrap.classList.toggle('hidden', isKey);
+      keyEl.classList.toggle('hidden', !isKey);
+    }
+
+    function toggleSshSecretVis(inputId) {
+      const el = document.getElementById(inputId);
+      if (el) el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    function getSshFormPayload(prefix) {
+      const host = (document.getElementById(`${prefix}ServerSshHost`)?.value || '').trim();
+      const port = parseInt(document.getElementById(`${prefix}ServerSshPort`)?.value || '22', 10) || 22;
+      const username = (document.getElementById(`${prefix}ServerSshUser`)?.value || 'root').trim() || 'root';
+      const auth_type = document.getElementById(`${prefix}ServerSshAuthType`)?.value || 'password';
+      const secret = auth_type === 'key'
+        ? (document.getElementById(`${prefix}ServerSshKey`)?.value || '').trim()
+        : (document.getElementById(`${prefix}ServerSshSecret`)?.value || '');
+      return { host, port, username, auth_type, secret };
+    }
+
+    function setSshStatusBox(elId, ok, text) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (!text) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+      }
+      el.classList.remove('hidden');
+      if (ok === true) {
+        el.className = 'text-[11px] px-3 py-2 rounded-xl font-medium bg-emerald-100/80 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50';
+      } else if (ok === false) {
+        el.className = 'text-[11px] px-3 py-2 rounded-xl font-medium bg-rose-100/80 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50';
+      } else {
+        el.className = 'text-[11px] px-3 py-2 rounded-xl font-medium bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50';
+      }
+      el.textContent = text;
+    }
+
+    function updateAddDeployButtonState() {
+      const btn = document.getElementById('btnAddDeploySsh');
+      if (!btn) return;
+      if (state.addSshTestedOk) {
+        btn.disabled = false;
+        btn.className = 'w-full py-2.5 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-md shadow-emerald-500/20 transition btn-tap flex items-center justify-center gap-1.5';
+        btn.title = 'SSH 测试已通过，点击立即保存并一键远程对接部署';
+      } else {
+        btn.disabled = true;
+        btn.className = 'w-full py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-600/50 cursor-not-allowed transition btn-tap flex items-center justify-center gap-1.5';
+        btn.title = '请先点击测试 SSH 连接，连通后即可一键部署';
+      }
+    }
+
+    function onAddServerCustomIpChange() {
+      updateAddServerCmd();
+      const customIp = (document.getElementById('addServerCustomIp')?.value || '').trim();
+      const sshHostEl = document.getElementById('addServerSshHost');
+      if (sshHostEl && !state.addSshHostManual) {
+        sshHostEl.value = customIp;
+        onAddSshInputDirty(false);
+      }
+    }
+
+    function onAddSshInputDirty(fromHost = true) {
+      if (fromHost) {
+        const sshHostEl = document.getElementById('addServerSshHost');
+        if (document.activeElement === sshHostEl && sshHostEl.value.trim()) {
+          state.addSshHostManual = true;
+        }
+      }
+      state.addSshTestedOk = false;
+      updateAddDeployButtonState();
+    }
+
+    async function testAddServerSsh() {
+      const p = getSshFormPayload('add');
+      if (!p.host) {
+        showToast('请先填写服务器 SSH IP 或域名', 'warn');
+        return;
+      }
+      if (!p.secret) {
+        showToast('请输入 SSH 登录密码或私钥', 'warn');
+        return;
+      }
+      const btn = document.getElementById('btnAddTestSsh');
+      if (btn) btn.disabled = true;
+      setSshStatusBox('addServerSshStatus', null, '⏳ 正在尝试建立 SSH 握手并检测目标环境...');
+      try {
+        const res = await fetch('/api/node-mgr/servers/ssh/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(p)
+        }).then(r => r.json());
+        if (res.ok) {
+          state.addSshTestedOk = true;
+          updateAddDeployButtonState();
+          const roleTxt = res.is_root ? 'root 权限' : (res.sudo_ok ? '免密 sudo 就绪' : '普通用户');
+          setSshStatusBox('addServerSshStatus', true, `✅ ${res.message} · ${roleTxt}，已可一键远程部署`);
+          showToast('SSH 连通测试成功！', 'success');
+        } else {
+          state.addSshTestedOk = false;
+          updateAddDeployButtonState();
+          setSshStatusBox('addServerSshStatus', false, `❌ ${res.error || 'SSH 连接失败'}${res.detail ? ' (' + res.detail + ')' : ''}`);
+          showToast(res.error || 'SSH 测试失败', 'error');
+        }
+      } catch (e) {
+        state.addSshTestedOk = false;
+        updateAddDeployButtonState();
+        setSshStatusBox('addServerSshStatus', false, '❌ 请求失败: ' + e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function deployAddServerViaSsh() {
+      if (!state.addSshTestedOk) {
+        showToast('请先测试 SSH 连接并确认通过', 'warn');
+        return;
+      }
+      const p = getSshFormPayload('add');
+      if (!p.host || !p.secret) {
+        showToast('请完善 SSH 连接信息', 'warn');
+        return;
+      }
+
+      const deployBtn = document.getElementById('btnAddDeploySsh');
+      if (deployBtn) deployBtn.disabled = true;
+
+      try {
+        // 1. Create (or update) server record
+        const addRes = await ensureAddServerRecord();
+        if (!addRes || !addRes.ok || !addRes.uuid) {
+          showToast((addRes && addRes.error) || '创建服务器记录失败', 'error');
+          updateAddDeployButtonState();
+          return;
+        }
+
+        // 2. Save encrypted SSH credentials
+        const saveRes = await fetch('/api/node-mgr/servers/ssh/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ server_uuid: addRes.uuid, ...p })
+        }).then(r => r.json());
+        if (!saveRes.ok) {
+          showToast(saveRes.error || '保存 SSH 凭据失败', 'error');
+          updateAddDeployButtonState();
+          return;
+        }
+
+        // 3. Kick off remote deploy using selected component checkboxes & custom IP
+        const customIp = (document.getElementById('addServerCustomIp')?.value || '').trim();
+        const skipProbe = !(document.getElementById('addCompProbe')?.checked ?? true);
+        const skipSingbox = !(document.getElementById('addCompSingbox')?.checked ?? true);
+        const withRealm = !!(document.getElementById('addCompRealm')?.checked ?? false);
+        const useSudo = typeof getDeployUseSudo === 'function' ? getDeployUseSudo() : true;
+
+        const depRes = await fetch('/api/node-mgr/servers/ssh/deploy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            server_uuid: addRes.uuid,
+            custom_ip: customIp,
+            skip_probe: skipProbe,
+            skip_singbox: skipSingbox,
+            with_realm: withRealm,
+            use_sudo: useSudo
+          })
+        }).then(r => r.json());
+        if (!depRes.ok || !depRes.deploy_id) {
+          showToast(depRes.error || '发起远程部署失败', 'error');
+          updateAddDeployButtonState();
+          return;
+        }
+
+        const logBox = document.getElementById('addSshDeployLogBox');
+        const logText = document.getElementById('addSshDeployLogText');
+        const badge = document.getElementById('addSshDeployBadge');
+        const openBtn = document.getElementById('btnAddOpenSshConsole');
+        if (logBox) logBox.classList.remove('hidden');
+        if (openBtn) openBtn.classList.remove('hidden');
+        if (logText) logText.textContent = '[*] 正在下发一键对接指令...';
+        if (badge) {
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300';
+          badge.textContent = '部署执行中...';
+        }
+
+        await loadServers();
+        pollAddDeployStatus(depRes.deploy_id);
+      } catch (e) {
+        showToast('远程部署异常: ' + e.message, 'error');
+        updateAddDeployButtonState();
+      }
+    }
+
+    function pollAddDeployStatus(deployId) {
+      if (state.addDeployPollTimer) clearInterval(state.addDeployPollTimer);
+      const pollOnce = async () => {
+        try {
+          const st = await fetch(`/api/node-mgr/servers/ssh/deploy-status?id=${encodeURIComponent(deployId)}`).then(r => r.json());
+          if (!st || !st.ok) return;
+          const logText = document.getElementById('addSshDeployLogText');
+          const badge = document.getElementById('addSshDeployBadge');
+          if (logText && Array.isArray(st.lines)) {
+            logText.textContent = st.lines.join('\n');
+            logText.scrollTop = logText.scrollHeight;
+          }
+          if (st.status === 'success') {
+            clearInterval(state.addDeployPollTimer);
+            state.addDeployPollTimer = null;
+            if (badge) {
+              badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300';
+              badge.textContent = '✅ 部署成功';
+            }
+            updateAddDeployButtonState();
+            showToast('🎉 远程一键对接部署完成！', 'success');
+            loadServers(true);
+          } else if (st.status === 'failed') {
+            clearInterval(state.addDeployPollTimer);
+            state.addDeployPollTimer = null;
+            if (badge) {
+              badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300';
+              badge.textContent = '❌ 部署失败';
+            }
+            updateAddDeployButtonState();
+            showToast(st.error || '远程部署失败，请查看输出日志', 'error');
+          }
+        } catch (_) {}
+      };
+      pollOnce();
+      state.addDeployPollTimer = setInterval(pollOnce, 1200);
+    }
+
+    function updateEditSshBadge(s) {
+      const badge = document.getElementById('editServerSshBadge');
+      const clrBtn = document.getElementById('editServerSshClearBtn');
+      const configured = !!(s && s.ssh_configured);
+      if (badge) {
+        if (configured) {
+          badge.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300';
+          badge.textContent = `已加密保存 (${s.ssh_username || 'root'}@${s.ssh_host}:${s.ssh_port || 22})`;
+        } else {
+          badge.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500';
+          badge.textContent = '未配置';
+        }
+      }
+      if (clrBtn) clrBtn.classList.toggle('hidden', !(configured || (s && s.ssh_has_secret)));
+    }
+
+    async function testEditServerSsh() {
+      const uuid = document.getElementById('editServerUuid').value;
+      const p = getSshFormPayload('edit');
+      if (!p.host) {
+        showToast('请先填写 SSH IP 或域名', 'warn');
+        return;
+      }
+      if (!p.secret && !state.currentEditServerHasSecret) {
+        showToast('请输入 SSH 密码或私钥进行测试', 'warn');
+        return;
+      }
+      setSshStatusBox('editServerSshStatus', null, '⏳ 正在检测 SSH 连通性...');
+      try {
+        const res = await fetch('/api/node-mgr/servers/ssh/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ server_uuid: uuid, ...p })
+        }).then(r => r.json());
+        if (res.ok) {
+          setSshStatusBox('editServerSshStatus', true, `✅ ${res.message}`);
+          showToast('SSH 连通测试通过', 'success');
+        } else {
+          setSshStatusBox('editServerSshStatus', false, `❌ ${res.error || 'SSH 测试失败'}`);
+          showToast(res.error || 'SSH 测试失败', 'error');
+        }
+      } catch (e) {
+        setSshStatusBox('editServerSshStatus', false, '❌ 请求失败: ' + e.message);
+      }
+    }
+
+    async function saveEditServerSsh(silentSuccess = false) {
+      const uuid = document.getElementById('editServerUuid').value;
+      const p = getSshFormPayload('edit');
+      if (!p.host) {
+        showToast('请先填写 SSH IP 或域名', 'warn');
+        return false;
+      }
+      const res = await fetch('/api/node-mgr/servers/ssh/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server_uuid: uuid, ...p })
+      }).then(r => r.json());
+      if (res.ok) {
+        state.currentEditServerHasSecret = true;
+        const secEl = document.getElementById('editServerSshSecret');
+        const keyEl = document.getElementById('editServerSshKey');
+        if (secEl) {
+          secEl.value = '';
+          secEl.placeholder = '•••••••• (已加密保存，留空则保持不变)';
+        }
+        if (keyEl) {
+          keyEl.value = '';
+          keyEl.placeholder = '(私钥已加密保存，留空则保持不变，粘贴新私钥可覆盖)';
+        }
+        updateEditSshBadge(res.ssh);
+        setSshStatusBox('editServerSshStatus', true, '🔒 SSH 凭据已加密保存，点击「打开控制台」即可登录终端');
+        if (!silentSuccess) showToast('SSH 凭据已加密保存', 'success');
+        loadServers(true);
+        return true;
+      }
+      setSshStatusBox('editServerSshStatus', false, `❌ ${res.error || '保存失败'}`);
+      showToast(res.error || '保存 SSH 失败', 'error');
+      return false;
+    }
+
+    async function clearEditServerSsh() {
+      const uuid = document.getElementById('editServerUuid').value;
+      if (!await showConfirmDialog('确定要清除此服务器保存的 SSH 登录凭据吗？', { title: '清除 SSH 凭据', confirmText: '清除', danger: true })) return;
+      const res = await fetch('/api/node-mgr/servers/ssh/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server_uuid: uuid })
+      }).then(r => r.json());
+      if (res.ok) {
+        state.currentEditServerHasSecret = false;
+        const secEl = document.getElementById('editServerSshSecret');
+        const keyEl = document.getElementById('editServerSshKey');
+        if (secEl) { secEl.value = ''; secEl.placeholder = '输入 SSH 登录密码'; }
+        if (keyEl) { keyEl.value = ''; keyEl.placeholder = '粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容'; }
+        updateEditSshBadge({ ssh_configured: false, ssh_has_secret: false });
+        setSshStatusBox('editServerSshStatus', null, '已清除该服务器的 SSH 凭据');
+        showToast('SSH 凭据已清除', 'success');
+        loadServers(true);
+      } else {
+        showToast(res.error || '清除失败', 'error');
+      }
+    }
+
+    async function openServerWebSshFromEdit() {
+      const uuid = document.getElementById('editServerUuid').value;
+      const p = getSshFormPayload('edit');
+      if (p.host && (p.secret || state.currentEditServerHasSecret)) {
+        const ok = await saveEditServerSsh(true);
+        if (!ok) return;
+        closeModal('modalEditServer');
+        openServerWebSsh(uuid);
+      } else {
+        showToast('请先填写并保存有效的 SSH IP 与密码/私钥', 'warn');
+      }
+    }
+
+    function openServerWebSsh(uuid) {
+      if (!uuid) return;
+      const s = state.servers.find(srv => srv.uuid === uuid);
+      if (!s || !s.ssh_configured) {
+        showToast('请先为该服务器配置并保存 SSH 凭据', 'info');
+        openServerEditModal(uuid, { focusSsh: true });
+        return;
+      }
+      state.ssh.activeUuid = uuid;
+      document.getElementById('webSshTitle').textContent = `SSH 控制台 · ${s.name || 'Server'}`;
+      document.getElementById('webSshSubtitle').textContent = `${s.ssh_username || 'root'}@${s.ssh_host}:${s.ssh_port || 22}`;
+      openModal('modalWebSsh');
+      setTimeout(() => connectWebSshSession(uuid), 60);
+    }
+
+    function setWebSshConnBadge(mode, text) {
+      const el = document.getElementById('webSshConnBadge');
+      if (!el) return;
+      if (mode === 'open') {
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      } else if (mode === 'closed' || mode === 'error') {
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+      } else {
+        el.className = 'text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      }
+      el.textContent = text;
+    }
+
+    function teardownWebSsh() {
+      state.ssh.sessionSeq = (state.ssh.sessionSeq || 0) + 1;
+      if (state.ssh.ws) {
+        try { state.ssh.ws.close(); } catch (_) {}
+        state.ssh.ws = null;
+      }
+      if (state.ssh.windowResizeHandler) {
+        window.removeEventListener('resize', state.ssh.windowResizeHandler);
+        state.ssh.windowResizeHandler = null;
+      }
+      if (state.ssh.resizeObserver) {
+        try { state.ssh.resizeObserver.disconnect(); } catch (_) {}
+        state.ssh.resizeObserver = null;
+      }
+      if (state.ssh.term) {
+        try { state.ssh.term.dispose(); } catch (_) {}
+        state.ssh.term = null;
+      }
+      state.ssh.fitAddon = null;
+      const container = document.getElementById('webSshTermContainer');
+      if (container) container.innerHTML = '';
+    }
+
+    async function connectWebSshSession(uuid) {
+      teardownWebSsh();
+      const seq = state.ssh.sessionSeq;
+      const container = document.getElementById('webSshTermContainer');
+      if (!container) return;
+
+      if (typeof Terminal === 'undefined') {
+        setWebSshConnBadge('error', '终端组件未加载');
+        container.innerHTML = '<div class="p-6 text-xs text-rose-300 font-mono">xterm.js 终端脚本尚未加载成功，请刷新页面后重试。</div>';
+        return;
+      }
+
+      const term = new Terminal({
+        cursorBlink: true,
+        fontSize: 13,
+        lineHeight: 1.25,
+        scrollback: 5000,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+        theme: {
+          background: '#0b1020',
+          foreground: '#e2e8f0',
+          cursor: '#34d399',
+          selectionBackground: 'rgba(16, 185, 129, 0.28)'
+        }
+      });
+      const FitCtor = window.FitAddon ? (window.FitAddon.FitAddon || window.FitAddon) : null;
+      const fitAddon = FitCtor ? new FitCtor() : null;
+      if (fitAddon) term.loadAddon(fitAddon);
+
+      term.open(container);
+      if (fitAddon) {
+        try { fitAddon.fit(); } catch (_) {}
+      }
+      term.focus();
+      state.ssh.term = term;
+      state.ssh.fitAddon = fitAddon;
+
+      const cols = term.cols || 80;
+      const rows = term.rows || 24;
+      setWebSshConnBadge('connecting', '正在申请加密会话...');
+      term.writeln('\x1b[36m[*] 正在申请一次性安全会话票据...\x1b[0m');
+
+      let ticketRes;
+      try {
+        ticketRes = await fetch('/api/node-mgr/ssh/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ server_uuid: uuid, cols, rows })
+        }).then(r => r.json());
+      } catch (e) {
+        if (seq !== state.ssh.sessionSeq) return;
+        setWebSshConnBadge('error', '握手请求失败');
+        term.writeln(`\x1b[31m[!] 请求失败: ${e.message}\x1b[0m`);
+        return;
+      }
+
+      if (seq !== state.ssh.sessionSeq) return;
+      if (!ticketRes || !ticketRes.ok || !ticketRes.ticket) {
+        setWebSshConnBadge('error', '会话创建失败');
+        term.writeln(`\x1b[31m[!] ${(ticketRes && ticketRes.error) || '无法打开 SSH 会话'}\x1b[0m`);
+        return;
+      }
+
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${wsProto}//${window.location.host}${ticketRes.ws_path || '/api/node-mgr/ssh/ws'}?ticket=${encodeURIComponent(ticketRes.ticket)}&cols=${cols}&rows=${rows}`;
+      setWebSshConnBadge('connecting', '正在建立 SSH 隧道...');
+      const ws = new WebSocket(wsUrl);
+      state.ssh.ws = ws;
+
+      ws.onopen = () => {
+        if (seq !== state.ssh.sessionSeq) { ws.close(); return; }
+        setWebSshConnBadge('open', '已连接 · 加密会话');
+        if (fitAddon) {
+          try {
+            fitAddon.fit();
+            ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+          } catch (_) {}
+        }
+        term.focus();
+      };
+
+      ws.onmessage = (ev) => {
+        if (seq !== state.ssh.sessionSeq) return;
+        if (typeof ev.data === 'string') {
+          term.write(ev.data);
+        }
+      };
+
+      ws.onerror = () => {
+        if (seq !== state.ssh.sessionSeq) return;
+        setWebSshConnBadge('error', '连接异常');
+      };
+
+      ws.onclose = () => {
+        if (seq !== state.ssh.sessionSeq) return;
+        setWebSshConnBadge('closed', '会话已断开');
+      };
+
+      term.onData((data) => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'input', data }));
+        }
+      });
+
+      const sendResize = () => {
+        if (seq !== state.ssh.sessionSeq) return;
+        if (fitAddon) {
+          try { fitAddon.fit(); } catch (_) {}
+        }
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+        }
+      };
+      state.ssh.windowResizeHandler = sendResize;
+      window.addEventListener('resize', sendResize);
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => sendResize());
+        ro.observe(container);
+        state.ssh.resizeObserver = ro;
+      }
+    }
+
+    function sendWebSshRaw(ch) {
+      if (state.ssh.ws && state.ssh.ws.readyState === WebSocket.OPEN) {
+        state.ssh.ws.send(JSON.stringify({ type: 'input', data: ch }));
+      }
+      if (state.ssh.term) state.ssh.term.focus();
+    }
+
+    function clearWebSshTerm() {
+      if (state.ssh.term) {
+        state.ssh.term.clear();
+        state.ssh.term.focus();
+      }
+    }
+
+    function reconnectWebSsh() {
+      if (state.ssh.activeUuid) {
+        connectWebSshSession(state.ssh.activeUuid);
       }
     }
 

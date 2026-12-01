@@ -137,10 +137,12 @@ _probe_inflight = set()
 _probe_inflight_lock = threading.Lock()
 
 def invalidate_stats_cache():
-    """Clear the cached server/traffic stats payload."""
+    """Clear both full server stats and lightweight server metadata caches."""
     with _stats_cache_lock:
         _stats_cache["ts"] = 0
         _stats_cache["data"] = None
+        _basic_servers_cache["ts"] = 0
+        _basic_servers_cache["data"] = []
 
 
 _traffic_lock = threading.Lock()

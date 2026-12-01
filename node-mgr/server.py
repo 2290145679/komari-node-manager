@@ -56,6 +56,7 @@ from server_ops import *  # noqa: F401,F403
 from server_ops import _schedule_async_probe  # noqa: F401
 import notifications
 from notifications import *  # noqa: F401,F403
+import ssh_ops
 
 db_ops.init_db()
 
@@ -147,6 +148,21 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             if o_parsed.scheme in ("http", "https") and (o_parsed.hostname or "") in allowed_hosts:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
+
+    def _is_same_origin_ws(self):
+        """Enforce Same-Origin policy on WebSocket upgrades to prevent Cross-Site WebSocket Hijacking."""
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        o_parsed = urlparse(origin)
+        if o_parsed.scheme not in ("http", "https") or not o_parsed.hostname:
+            return False
+        req_host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").strip()
+        req_hostname = req_host.split(",")[0].strip().split(":")[0].strip("[]").lower()
+        dom_hostname = (_validate_req_host(config.DOMAIN, "") or "").strip("[]").lower()
+        src_hostname = (o_parsed.hostname or "").strip("[]").lower()
+        allowed_hosts = {h for h in (req_hostname, dom_hostname, "127.0.0.1", "localhost") if h}
+        return src_hostname in allowed_hosts
 
     def _send_with_etag(self, payload, content_type="application/json; charset=utf-8", is_json=True):
         """Send JSON or text response with ETag header, replying 304 Not Modified on If-None-Match hit."""
@@ -244,6 +260,35 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             if not check_admin_auth(self):
                 self._send_json({"ok": False, "error": "未授权访问：请先登录管理员账号或携带有效 Admin Token"}, 401)
                 return
+
+        if path in ["/api/ssh/ws", "/api/node-mgr/ssh/ws"]:
+            if not self._is_same_origin_ws():
+                self._send_json({"ok": False, "error": "跨站 WebSocket 请求被拒绝"}, 403)
+                return
+            ticket = (query.get("ticket", [""])[0] or "").strip()
+            ticket_info = ssh_ops.consume_ws_ssh_ticket(ticket)
+            if not ticket_info:
+                self._send_json({"ok": False, "error": "SSH 控制台会话票据无效或已过期，请重新打开控制台"}, 403)
+                return
+            try:
+                cols = int(query.get("cols", [ticket_info.get("cols", 80)])[0])
+            except Exception:
+                cols = ticket_info.get("cols", 80)
+            try:
+                rows = int(query.get("rows", [ticket_info.get("rows", 24)])[0])
+            except Exception:
+                rows = ticket_info.get("rows", 24)
+            ssh_ops.handle_ssh_websocket(self, ticket_info["server_uuid"], cols=cols, rows=rows)
+            return
+
+        if path in ["/api/servers/ssh/deploy-status", "/api/node-mgr/servers/ssh/deploy-status"]:
+            deploy_id = (query.get("id", [""])[0] or "").strip()
+            status_res = ssh_ops.get_deploy_status(deploy_id)
+            if not status_res:
+                self._send_json({"ok": False, "error": "部署任务不存在或已过期"}, 404)
+                return
+            self._send_json(status_res)
+            return
 
         # Subscription access logs endpoint (Admin only)
         if path in ["/api/subscriptions/access-logs", "/api/node-mgr/subscriptions/access-logs"]:
@@ -2432,6 +2477,7 @@ rules:
                 conn_r.close()
             ip_flag = f" --ip {custom_ip}" if custom_ip else ""
             ipv6_flag = f" --ipv6 {custom_ipv6}" if custom_ipv6 else ""
+            invalidate_stats_cache()
             install_cmd = f"wget -qO- https://{DOMAIN}/install-node.sh | sudo bash -s -- -e https://{DOMAIN} -t {new_token}{ip_flag}{ipv6_flag}"
             self._send_json({"ok": True, "uuid": new_uuid, "token": new_token, "name": name, "custom_ip": custom_ip, "custom_ipv6": custom_ipv6, "install_cmd": install_cmd})
             return
@@ -2537,7 +2583,126 @@ rules:
                 self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
                 return
             deleted_nodes_count = delete_server_fully(suuid)
+            invalidate_stats_cache()
             self._send_json({"ok": True, "deleted_nodes": deleted_nodes_count, "message": "服务器已彻底删除"})
+            return
+
+        if path in ["/api/servers/ssh/save", "/api/node-mgr/servers/ssh/save"]:
+            suuid = str(body.get("server_uuid") or body.get("uuid") or "").strip()
+            if not suuid:
+                self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
+                return
+            if os.path.exists(KOMARI_DB):
+                servers = get_servers()
+                if not any(s.get("uuid") == suuid for s in servers):
+                    self._send_json({"ok": False, "error": "目标服务器不存在"}, 404)
+                    return
+            host = str(body.get("host") or "").strip()
+            if host and body.get("unblock_host", True):
+                try:
+                    unblock_ip(host)
+                except Exception:
+                    pass
+            ok, meta, err = ssh_ops.save_ssh_credentials(
+                server_uuid=suuid,
+                host=host,
+                port=body.get("port", 22),
+                username=body.get("username", "root"),
+                auth_type=body.get("auth_type", "password"),
+                secret=body.get("secret", ""),
+            )
+            if not ok:
+                self._send_json({"ok": False, "error": err or "保存 SSH 凭据失败"}, 400)
+                return
+            self._send_json({"ok": True, "ssh": meta, "message": "SSH 凭据已加密保存"})
+            return
+
+        if path in ["/api/servers/ssh/clear", "/api/node-mgr/servers/ssh/clear"]:
+            suuid = str(body.get("server_uuid") or body.get("uuid") or "").strip()
+            if not suuid:
+                self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
+                return
+            ssh_ops.clear_ssh_credentials(suuid)
+            self._send_json({"ok": True, "message": "SSH 凭据已安全清除"})
+            return
+
+        if path in ["/api/servers/ssh/test", "/api/node-mgr/servers/ssh/test"]:
+            suuid = str(body.get("server_uuid") or body.get("uuid") or "").strip() or None
+            host = body.get("host")
+            if host and body.get("unblock_host", True):
+                try:
+                    unblock_ip(str(host).strip())
+                except Exception:
+                    pass
+            res = ssh_ops.test_ssh_connection(
+                server_uuid=suuid,
+                host=host,
+                port=body.get("port", 22),
+                username=body.get("username", "root"),
+                auth_type=body.get("auth_type", "password"),
+                secret=body.get("secret"),
+            )
+            self._send_json(res, 200 if res.get("ok") else 400)
+            return
+
+        if path in ["/api/servers/ssh/deploy", "/api/node-mgr/servers/ssh/deploy"]:
+            suuid = str(body.get("server_uuid") or body.get("uuid") or "").strip()
+            if not suuid:
+                self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
+                return
+            matched = next((s for s in get_servers() if s.get("uuid") == suuid), None)
+            if not matched or not matched.get("token"):
+                self._send_json({"ok": False, "error": "找不到该服务器的有效对接 Token"}, 404)
+                return
+            custom_ip = str(body.get("custom_ip") or "").strip()
+            custom_ipv6 = str(body.get("custom_ipv6") or "").strip()
+            if not custom_ip and os.path.exists(NODES_DB):
+                try:
+                    with _db_conn(NODES_DB) as conn_r:
+                        cr = conn_r.cursor()
+                        cr.execute("SELECT custom_ip, custom_ipv6 FROM server_realm_configs WHERE uuid = ?", (suuid,))
+                        rrow = cr.fetchone()
+                        if rrow:
+                            custom_ip = custom_ip or str(rrow[0] or "").strip()
+                            custom_ipv6 = custom_ipv6 or str(rrow[1] or "").strip()
+                except Exception:
+                    pass
+            endpoint = f"{self.get_req_proto()}://{self.get_req_domain()}"
+            try:
+                ok, deploy_id, err = ssh_ops.start_remote_deploy(
+                    server_uuid=suuid,
+                    endpoint=endpoint,
+                    token=matched["token"],
+                    custom_ip=custom_ip,
+                    custom_ipv6=custom_ipv6,
+                    skip_probe=bool(body.get("skip_probe", False)),
+                    skip_singbox=bool(body.get("skip_singbox", False)),
+                    with_realm=bool(body.get("with_realm", False)),
+                    use_sudo=bool(body.get("use_sudo", True)),
+                )
+            except ValueError as ve:
+                self._send_json({"ok": False, "error": str(ve)}, 400)
+                return
+            if not ok:
+                self._send_json({"ok": False, "error": err or "启动远程部署失败"}, 400)
+                return
+            self._send_json({"ok": True, "deploy_id": deploy_id, "message": "已开始远程一键对接部署"})
+            return
+
+        if path in ["/api/ssh/open", "/api/node-mgr/ssh/open"]:
+            suuid = str(body.get("server_uuid") or body.get("uuid") or "").strip()
+            if not suuid:
+                self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
+                return
+            ticket, err = ssh_ops.open_ws_ssh_ticket(
+                server_uuid=suuid,
+                cols=body.get("cols", 80),
+                rows=body.get("rows", 24),
+            )
+            if not ticket:
+                self._send_json({"ok": False, "error": err or "无法开启 Web SSH 控制台"}, 400)
+                return
+            self._send_json({"ok": True, "ticket": ticket, "ws_path": "/api/node-mgr/ssh/ws"})
             return
 
         if path in ["/api/ping-tasks/save", "/api/node-mgr/ping-tasks/save"]:
@@ -2882,20 +3047,38 @@ rules:
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/web-patch/assets/chunk-_layout-KM9Ke-Y5.js -o {web_patch_dir}/assets/chunk-_layout-KM9Ke-Y5.js
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/web-patch/assets/chunk-plugin_page-Xen4h3Tc.js -o {web_patch_dir}/assets/chunk-plugin_page-Xen4h3Tc.js
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/web-patch/assets/komari-singbox-helper.js -o {web_patch_dir}/assets/komari-singbox-helper.js
-                    mkdir -p /opt/komari/admin-spa
+                    mkdir -p /opt/komari/admin-spa /opt/komari/user-portal/assets
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/admin-spa/index.html -o /opt/komari/admin-spa/index.html
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/plugin/node-manager/panel/index.html -o /opt/komari/data/plugin/node-manager/panel/index.html
+                    for xasset in xterm.min.js xterm.min.css xterm-addon-fit.min.js; do
+                        curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/user-portal/assets/${{xasset}}" -o "/opt/komari/user-portal/assets/${{xasset}}" 2>/dev/null || true
+                    done
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/bin/hhub -o /usr/local/bin/hhub && chmod +x /usr/local/bin/hhub
                     mkdir -p /opt/komari/conf
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/conf/cloudflare-realip.conf -o /opt/komari/conf/cloudflare-realip.conf 2>/dev/null || true
+                    curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/conf/nginx-komari.conf -o /opt/komari/conf/nginx-komari.conf 2>/dev/null || true
                     if [ -d /etc/nginx/conf.d ] && [ -f /opt/komari/conf/cloudflare-realip.conf ]; then
                         cp -f /opt/komari/conf/cloudflare-realip.conf /etc/nginx/conf.d/cloudflare-realip.conf
                     fi
                     chmod 644 {web_patch_dir}/assets/*
 
+                    # 1.5 Ensure SSH client & sshpass are available
+                    if ! command -v ssh >/dev/null 2>&1 || ! command -v sshpass >/dev/null 2>&1; then
+                        if command -v apt-get >/dev/null 2>&1; then
+                            DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null 2>&1 || true
+                            DEBIAN_FRONTEND=noninteractive apt-get install -y openssh-client sshpass >/dev/null 2>&1 || true
+                        elif command -v dnf >/dev/null 2>&1; then
+                            dnf install -y openssh-clients sshpass >/dev/null 2>&1 || true
+                        elif command -v yum >/dev/null 2>&1; then
+                            yum install -y openssh-clients sshpass >/dev/null 2>&1 || true
+                        elif command -v apk >/dev/null 2>&1; then
+                            apk add openssh-client sshpass >/dev/null 2>&1 || true
+                        fi
+                    fi
+
                     # 2. Update backend modules safely with syntax validation
                     mkdir -p /tmp/node_mgr_upd
-                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py server.py; do
+                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py ssh_ops.py server.py; do
                         curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/node-mgr/${{mod_f}}" -o "/tmp/node_mgr_upd/${{mod_f}}"
                     done
                     if python3 -m py_compile /tmp/node_mgr_upd/*.py >/dev/null 2>&1; then
@@ -2904,7 +3087,31 @@ rules:
                         rm -rf /tmp/node_mgr_upd
                     fi
 
-                    # 3. Reload Nginx
+                    # 3. Ensure Nginx proxies WebSocket SSH cleanly and reload
+                    python3 - <<'PY_NGINX'
+import glob, os
+ws_block = '''    # Node Manager Interactive WebSocket SSH
+    location = /api/node-mgr/ssh/ws {{
+        proxy_http_version 1.1;
+        proxy_pass http://127.0.0.1:25775/api/ssh/ws;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+        proxy_buffering off;
+    }}
+
+    location /api/node-mgr/'''
+for path in glob.glob('/etc/nginx/sites-available/*.conf') + glob.glob('/etc/nginx/conf.d/*.conf'):
+    if os.path.isfile(path):
+        txt = open(path, 'r', encoding='utf-8', errors='ignore').read()
+        if 'proxy_pass http://127.0.0.1:25775' in txt and '/api/node-mgr/ssh/ws' not in txt and '    location /api/node-mgr/' in txt:
+            open(path, 'w', encoding='utf-8').write(txt.replace('    location /api/node-mgr/', ws_block, 1))
+PY_NGINX
                     nginx -s reload || systemctl reload nginx || true
 
                     # 4. Detached restart of komari-node-mgr
