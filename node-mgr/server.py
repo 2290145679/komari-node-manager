@@ -2407,7 +2407,7 @@ rules:
                 unblock_ip(custom_ipv6)
             new_uuid = str(uuid.uuid4())
             new_token = secrets.token_hex(16)
-            now_iso = datetime.now().isoformat()
+            now_iso = datetime.now(timezone.utc).isoformat()
             if os.path.exists(KOMARI_DB):
                 conn_k = sqlite3.connect(KOMARI_DB)
                 c_k = conn_k.cursor()
@@ -2570,8 +2570,10 @@ rules:
             conn_k.close()
 
             # Hot-restart Komari probe so agent scheduler dispatches new clients list immediately
+            notifications._last_komari_restart_ts = time.time()
             def _restart_komari():
                 try:
+                    notifications._last_komari_restart_ts = time.time()
                     subprocess.run(["systemctl", "restart", "komari"], timeout=5)
                 except Exception:
                     pass

@@ -122,7 +122,7 @@ def set_authoritative_server_ip(token, custom_ip="", custom_ipv6=""):
                     suuid = row_k[0]
                     cur_v4 = custom_ip if custom_ip else (row_k[1] or "")
                     cur_v6 = custom_ipv6 if custom_ipv6 else (row_k[2] or "")
-                    c_k.execute("UPDATE clients SET ipv4 = ?, ipv6 = ?, updated_at = ? WHERE uuid = ?", (cur_v4, cur_v6, datetime.now().isoformat(), suuid))
+                    c_k.execute("UPDATE clients SET ipv4 = ?, ipv6 = ?, updated_at = ? WHERE uuid = ?", (cur_v4, cur_v6, datetime.now(timezone.utc).isoformat(), suuid))
                     conn_k.commit()
         except Exception as e:
             print(f"[SetServerIP] komari.db error: {e}")
