@@ -341,7 +341,6 @@
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 status-pulse"></span>
             <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">服务器与探针实时监控</h1>
           </div>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">毫秒级 WebSocket 实时全网上下行吞吐监测 · 核心硬件负载概览</p>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
           <button onclick="openAddServerModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-md shadow-blue-500/20 flex items-center justify-center gap-2 btn-tap">
@@ -532,7 +531,6 @@
             <span class="w-2.5 h-2.5 rounded-full bg-teal-500 status-pulse"></span>
             <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">延迟设置</h1>
           </div>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">管理各服务器测延迟的监控目标地址与周期配置</p>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
           <button onclick="openAddPingTaskModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 shadow-md shadow-teal-500/20 flex items-center justify-center gap-2 btn-tap">
@@ -563,7 +561,6 @@
       <div class="bento-card p-4 sm:p-6 bg-gradient-to-br from-white via-macaron-pink/30 to-macaron-purple/20 dark:from-zinc-900 dark:to-zinc-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">多用户专属订阅管理</h1>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">为朋友与团队分配独立订阅地址 · 支持一键轮换重置并彻底作废旧 UUID 凭据</p>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
           <a href="/user/" target="_blank" class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 border border-purple-200 dark:border-purple-800 flex items-center justify-center gap-1.5 btn-tap" title="打开普通用户自服务登录页面">
@@ -588,9 +585,6 @@
               <span>客户端订阅名称 (Profile-Title)</span>
               <span class="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-normal">Clash / 小火箭 / Sing-box 显示标题</span>
             </div>
-            <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              自定义客户端导入订阅时显示的默认名称，子用户将自动附加用户名（如：[名称] - user1）
-            </div>
           </div>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -614,7 +608,6 @@
       <div class="bento-card p-4 sm:p-6 bg-gradient-to-br from-white via-macaron-blue/30 to-macaron-purple/20 dark:from-zinc-900 dark:to-zinc-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">智能分流决策与路由规则</h1>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">支持自由切换「原版经典分流」与内置「AIsouler/MyClash」多地区轻量规则集方案</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button type="button" onclick="previewRoutingYaml()" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-700/60 shadow-sm flex items-center justify-center gap-1.5 btn-tap">
@@ -1031,7 +1024,6 @@
             <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center text-xl">✈️</div>
             <div>
               <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">Telegram 告警机器人通道</h2>
-              <p class="text-xs text-slate-500">当服务器宕机、Sing-box 离线、TCP 阻断时即时向你的 Telegram 推送通知</p>
             </div>
           </div>
           <button onclick="testTelegramNotify()" class="px-4 py-2 text-xs font-bold rounded-xl text-blue-600 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap">
@@ -1095,7 +1087,6 @@
             <span class="w-2.5 h-2.5 rounded-full bg-fuchsia-500 status-pulse"></span>
             <h1 class="text-lg sm:text-2xl font-black text-slate-800 dark:text-slate-100">前台主题与主题商店</h1>
           </div>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">管理已安装前台展示大屏主题 · 导入在线或本地主题包 · 从官方主题商店一键安装</p>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap">
           <a href="/" target="_blank" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-fuchsia-800 dark:text-fuchsia-200 bg-fuchsia-100 dark:bg-fuchsia-950/50 hover:bg-fuchsia-200 transition btn-tap flex items-center justify-center gap-1.5" title="新标签页打开前台">
@@ -1197,7 +1188,6 @@
                   <span id="settingsVerBadge" class="px-2 py-0.5 text-[11px] font-extrabold rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/40">v1.0.0</span>
                   <span id="settingsStatusPill" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">稳定版</span>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">全自动检测 GitHub 远程最新版本，一键无损零停机平滑在线升级</p>
               </div>
             </div>
 
