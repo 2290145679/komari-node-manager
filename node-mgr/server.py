@@ -2746,17 +2746,19 @@ rules:
             conn_k.commit()
             conn_k.close()
 
-            # Hot-restart Komari probe so agent scheduler dispatches new clients list immediately
-            notifications._last_komari_restart_ts = time.time()
-            def _restart_komari():
-                try:
-                    notifications._last_komari_restart_ts = time.time()
-                    subprocess.run(["systemctl", "restart", "komari"], timeout=5)
-                except Exception:
-                    pass
-            threading.Thread(target=_restart_komari, daemon=True).start()
+            # Reload Komari PingTaskManager cleanly via RPC first; fall back to service restart only if RPC unavailable
+            reloaded = reload_komari_ping_tasks_rpc([tid], request_cookie=self.headers.get("Cookie"))
+            if not reloaded and os.path.exists("/etc/systemd/system/komari.service"):
+                notifications._last_komari_restart_ts = time.time()
+                def _restart_komari():
+                    try:
+                        notifications._last_komari_restart_ts = time.time()
+                        subprocess.run(["systemctl", "restart", "komari"], timeout=5)
+                    except Exception:
+                        pass
+                threading.Thread(target=_restart_komari, daemon=True).start()
 
-            self._send_json({"ok": True, "id": tid})
+            self._send_json({"ok": True, "id": tid, "reloaded": reloaded})
             return
 
         if path in ["/api/ping-tasks/delete", "/api/node-mgr/ping-tasks/delete"]:
@@ -2767,6 +2769,7 @@ rules:
                 c_k.execute("DELETE FROM ping_tasks WHERE id = ?", (tid,))
                 conn_k.commit()
                 conn_k.close()
+                reload_komari_ping_tasks_rpc(request_cookie=self.headers.get("Cookie"))
                 self._send_json({"ok": True})
                 return
             self._send_json({"ok": False, "error": "缺少任务ID"}, 400)

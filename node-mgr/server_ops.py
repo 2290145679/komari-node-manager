@@ -32,9 +32,94 @@ from config import (
     _basic_servers_cache, _db_conn, _node_latency_cache,
     _probe_inflight, _probe_inflight_lock, _stats_cache, _stats_cache_lock,
     _validate_ip_literal, format_bytes, invalidate_stats_cache, is_node_in_failover,
+    parse_iso_or_ts,
 )
 from db_ops import get_subscription_rules, redirect_rules_for_node
 from sub_builder import build_node_share_link
+
+
+def reload_komari_ping_tasks_rpc(task_ids=None, request_cookie=None):
+    """
+    Notify Komari Go Core to reload PingTaskManager in-memory schedules without restarting komari.service.
+    Uses either an API key from komari.db configs or a valid active admin session cookie via /api/rpc2.
+    """
+    if not os.path.exists(KOMARI_DB):
+        return False
+    try:
+        headers = {"Content-Type": "application/json"}
+        now_ts = time.time()
+        conn_k = sqlite3.connect(KOMARI_DB)
+        conn_k.row_factory = sqlite3.Row
+        c_k = conn_k.cursor()
+
+        auth_ok = False
+        if request_cookie and "session_token=" in request_cookie:
+            headers["Cookie"] = request_cookie
+            auth_ok = True
+        else:
+            try:
+                row_api = c_k.execute("SELECT value FROM configs WHERE key = 'api_key' LIMIT 1").fetchone()
+                api_val = json.loads(row_api[0]) if row_api and row_api[0] else ""
+                if isinstance(api_val, str) and api_val.strip():
+                    headers["Authorization"] = f"Bearer {api_val.strip()}"
+                    auth_ok = True
+            except Exception:
+                pass
+            if not auth_ok:
+                try:
+                    for srow in c_k.execute("SELECT session, expires FROM sessions ORDER BY expires DESC LIMIT 10"):
+                        exp_ts = parse_iso_or_ts(srow["expires"]) if srow["expires"] else 0
+                        if not srow["expires"] or exp_ts > now_ts:
+                            headers["Cookie"] = f"session_token={srow['session']}"
+                            auth_ok = True
+                            break
+                except Exception:
+                    pass
+
+        if not auth_ok:
+            conn_k.close()
+            return False
+
+        if task_ids:
+            placeholders = ",".join("?" for _ in task_ids)
+            rows = c_k.execute(f"SELECT id, name, clients, all_clients, type, target, interval, weight FROM ping_tasks WHERE id IN ({placeholders})", list(task_ids)).fetchall()
+        else:
+            rows = c_k.execute("SELECT id, name, clients, all_clients, type, target, interval, weight FROM ping_tasks ORDER BY id ASC LIMIT 1").fetchall()
+        conn_k.close()
+
+        if not rows:
+            return False
+
+        task_objs = []
+        for r in rows:
+            try:
+                clients = json.loads(r["clients"]) if r["clients"] else []
+            except Exception:
+                clients = []
+            task_objs.append({
+                "id": int(r["id"]),
+                "name": str(r["name"] or ""),
+                "clients": clients if isinstance(clients, list) else [],
+                "default_on": bool(r["all_clients"]),
+                "type": str(r["type"] or "tcp"),
+                "target": str(r["target"] or ""),
+                "interval": int(r["interval"] or 60),
+                "weight": int(r["weight"] or 0),
+            })
+
+        req = urllib.request.Request(
+            "http://127.0.0.1:25774/api/rpc2",
+            data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "admin:editPingTask", "params": {"tasks": task_objs}}).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            if resp.status == 200:
+                res_obj = json.loads(resp.read().decode("utf-8"))
+                return "error" not in res_obj
+    except Exception:
+        pass
+    return False
 
 def sync_ping_tasks_all_clients():
     """
@@ -62,6 +147,7 @@ def sync_ping_tasks_all_clients():
         c_k.execute("SELECT id, name, target, clients, all_clients FROM ping_tasks")
         tasks = c_k.fetchall()
         updated_count = 0
+        updated_tids = []
         for tid, tname, target, clients_json, all_clients in tasks:
             try:
                 clist = json.loads(clients_json) if clients_json else []
@@ -89,11 +175,14 @@ def sync_ping_tasks_all_clients():
             if set(clean_list) != set(clist) or len(clean_list) != len(clist):
                 c_k.execute("UPDATE ping_tasks SET clients = ? WHERE id = ?", (json.dumps(clean_list), tid))
                 updated_count += 1
+                updated_tids.append(tid)
 
         if updated_count > 0:
             conn_k.commit()
             print(f"[PingSync] Safely updated ping_tasks in DB (updated {updated_count} tasks, probe daemon kept running)")
         conn_k.close()
+        if updated_tids:
+            reload_komari_ping_tasks_rpc(updated_tids)
         return updated_count
     except Exception as e:
         print(f"[PingSync] Error syncing all_clients ping tasks: {e}")
