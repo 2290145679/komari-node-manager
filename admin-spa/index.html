@@ -493,20 +493,20 @@
         </div>
       </div>
 
-      <!-- Node List Table / Cards -->
-      <div class="bento-card p-3.5 sm:p-6 space-y-3.5">
+      <!-- Node List (Clean Plan A Row List) -->
+      <div class="space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-            <span>节点明细列表</span>
-            <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-500 font-bold" id="nodesCountBadge">0 个</span>
-          </h2>
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">节点明细列表</h2>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700 text-slate-500 font-bold" id="nodesCountBadge">0 个</span>
+          </div>
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <div class="relative flex items-center flex-1 sm:w-56">
               <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
-              <input type="search" id="nodeSearchInput" name="node_filter_keyword_no_autofill" autocomplete="one-time-code" readonly onfocus="this.removeAttribute('readonly')" onblur="if(!this.value) this.setAttribute('readonly', 'readonly')" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="renderNodesList()" placeholder="搜索节点名称 / IP / 协议..." class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none focus:border-purple-400">
+              <input type="search" id="nodeSearchInput" name="node_filter_keyword_no_autofill" autocomplete="one-time-code" readonly onfocus="this.removeAttribute('readonly')" onblur="if(!this.value) this.setAttribute('readonly', 'readonly')" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="renderNodesList()" placeholder="搜索节点名称 / IP / 协议..." class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:border-purple-400">
               <button type="button" id="clearNodeSearchBtn" onclick="clearNodeSearch()" class="hidden absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold leading-none" title="清空搜索">✕</button>
             </div>
-            <button type="button" onclick="pingAllNodes()" id="pingAllNodesBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0">
+            <button type="button" onclick="pingAllNodes()" id="pingAllNodesBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 border border-purple-200/60 dark:border-purple-800/40 hover:bg-purple-100 transition btn-tap flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0">
               <i data-lucide="zap" class="w-3.5 h-3.5"></i>
               <span>并发测速全部</span>
             </button>
@@ -515,9 +515,17 @@
         <div id="nodeFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           <!-- Rendered by JS -->
         </div>
-        <div id="nodesListContainer" class="grid grid-cols-1 xl:grid-cols-2 min-[2200px]:grid-cols-3 gap-3.5">
-          <div class="bento-card p-4 space-y-3 skeleton-shimmer"><div class="h-4 w-1/3 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-3/4 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-7 w-full bg-slate-100 dark:bg-zinc-800 rounded-xl"></div></div>
-          <div class="bento-card p-4 space-y-3 skeleton-shimmer hidden xl:block"><div class="h-4 w-1/3 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-2/3 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-7 w-full bg-slate-100 dark:bg-zinc-800 rounded-xl"></div></div>
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200/90 dark:border-zinc-800 shadow-bento">
+          <div class="hidden lg:grid grid-cols-12 gap-3 px-4 py-2.5 text-[11px] font-semibold text-slate-400 border-b border-slate-100 dark:border-zinc-800">
+            <div class="col-span-4">节点名称 / 协议</div>
+            <div class="col-span-4">接入路线与端口</div>
+            <div class="col-span-1 text-right">延迟</div>
+            <div class="col-span-3 text-right">状态与操作</div>
+          </div>
+          <div id="nodesListContainer" class="divide-y divide-slate-100 dark:divide-zinc-800/80">
+            <div class="p-4 flex items-center justify-between gap-4 skeleton-shimmer"><div class="h-4 w-1/3 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-1/4 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-6 w-24 bg-slate-100 dark:bg-zinc-800 rounded-lg"></div></div>
+            <div class="p-4 flex items-center justify-between gap-4 skeleton-shimmer"><div class="h-4 w-2/5 bg-slate-200 dark:bg-zinc-800 rounded"></div><div class="h-3 w-1/3 bg-slate-100 dark:bg-zinc-800/80 rounded"></div><div class="h-6 w-24 bg-slate-100 dark:bg-zinc-800 rounded-lg"></div></div>
+          </div>
         </div>
       </div>
     </section>
@@ -3832,19 +3840,11 @@
       document.getElementById('nodesCountBadge').textContent = `${filtered.length} 个`;
 
       if (filtered.length === 0) {
-        container.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400">暂无匹配的托管节点</div>`;
+        container.innerHTML = `<div class="p-10 text-center text-xs text-slate-400">暂无匹配的托管节点</div>`;
         return;
       }
 
-      container.innerHTML = filtered.map(n => {
-        const protoBadges = {
-          vless_reality: 'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
-          hysteria2: 'bg-pink-100 text-pink-700 dark:bg-pink-950/40 dark:text-pink-300',
-          tuic: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-          trojan: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-          vmess_ws: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-        };
-        const badgeColor = protoBadges[n.protocol] || 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-slate-300';
+      container.innerHTML = filtered.map((n, idx) => {
         const protoLabels = {
           vless_reality: 'VLESS Reality',
           hysteria2: 'Hysteria 2',
@@ -3855,191 +3855,187 @@
         const protoText = protoLabels[n.protocol] || (n.protocol || 'CUSTOM').toUpperCase().replace('_', ' ');
 
         const lat = state.nodeLatencies[n.id] !== undefined ? state.nodeLatencies[n.id] : n.ping_ms;
-        let latBadge = '';
+        let latTextHtml = `<span class="text-xs font-mono text-slate-300 dark:text-zinc-600">--</span>`;
         if (lat === 'testing') {
-          latBadge = `<span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold bg-purple-100 text-purple-700 status-pulse">测速中</span>`;
+          latTextHtml = `<span class="text-[11px] font-mono font-semibold text-purple-600 dark:text-purple-400 status-pulse">测速中</span>`;
         } else if (typeof lat === 'number' && lat > 0) {
-          const c = lat < 100 ? 'bg-emerald-100 text-emerald-700' : (lat < 220 ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700');
-          latBadge = `<span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold ${c}">⚡ ${lat} ms</span>`;
+          const c = lat < 100
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : (lat < 220 ? 'text-blue-600 dark:text-blue-400' : 'text-amber-600 dark:text-amber-400');
+          latTextHtml = `<span class="text-xs font-mono font-bold tabular-nums ${c}">${lat} ms</span>`;
         } else if (lat === -1) {
-          latBadge = `<span class="px-2 py-0.5 rounded-lg text-[10px] font-mono font-semibold bg-rose-100 text-rose-700">超时</span>`;
+          latTextHtml = `<span class="text-[11px] font-mono font-semibold text-rose-500">超时</span>`;
         }
 
         const isOnline = Boolean(n.is_external || (
-          n.server_online && 
-          n.singbox_online && 
-          n.node_status !== 'core_offline' && 
-          n.node_status !== 'offline' && 
-          n.node_status !== 'relay_offline' && 
+          n.server_online &&
+          n.singbox_online &&
+          n.node_status !== 'core_offline' &&
+          n.node_status !== 'offline' &&
+          n.node_status !== 'relay_offline' &&
           n.node_status !== 'failover'
         ));
 
-        let statusDot = '';
-        let offlineBanner = '';
-        let cardOfflineBorder = '';
+        let dotClass = 'bg-emerald-500';
+        let statusTitle = '节点在线';
+        let rowAlertText = '';
+        let rowAccentClass = '';
 
         if (n.is_external) {
-          statusDot = `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>外部</span>`;
+          dotClass = 'bg-blue-500';
+          statusTitle = '外部导入节点';
         } else if (n.node_status === 'failover') {
-          statusDot = `<span class="inline-flex items-center gap-1 text-[11px] font-black text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>熔断中</span>`;
-          offlineBanner = `
-            <div class="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between text-[11px] text-amber-700 dark:text-amber-300">
-              <span class="flex items-center gap-1.5 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>⚠️ 测速连续失败已自动熔断降级，已临时移出订阅</span>
-            </div>
-          `;
-          cardOfflineBorder = '!border-amber-400/80 dark:!border-amber-600/70 bg-gradient-to-br from-amber-50/20 via-white to-amber-50/10 dark:from-amber-950/20 dark:via-zinc-900 dark:to-amber-950/10';
+          dotClass = 'bg-amber-500';
+          statusTitle = '熔断降级中';
+          rowAlertText = '测速连续失败已熔断，已临时移出订阅';
+          rowAccentClass = 'border-l-[3px] border-l-amber-400 bg-amber-50/30 dark:bg-amber-950/15';
         } else if (n.node_status === 'core_offline' || (!n.singbox_online && n.server_online)) {
-          statusDot = `<span class="inline-flex items-center gap-1.5 text-[11px] font-black text-rose-600 dark:text-rose-400 px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/40"><span class="w-2 h-2 rounded-full bg-rose-500 status-pulse"></span>核心离线</span>`;
-          offlineBanner = `
-            <div class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-center justify-between text-[11px] text-rose-700 dark:text-rose-300">
-              <span class="flex items-center gap-1.5 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-rose-500 status-pulse"></span>⚠️ Sing-box 核心离线 (服务未运行)，已自动从客户端订阅中摘除</span>
-            </div>
-          `;
-          cardOfflineBorder = '!border-rose-400/80 dark:!border-rose-600/70 shadow-[0_0_16px_rgba(244,63,94,0.12)] bg-gradient-to-br from-rose-50/25 via-white to-rose-50/10 dark:from-rose-950/25 dark:via-zinc-900 dark:to-rose-950/15';
+          dotClass = 'bg-rose-500';
+          statusTitle = 'Sing-box 核心离线';
+          rowAlertText = 'Sing-box 核心离线，已自动从订阅摘除';
+          rowAccentClass = 'border-l-[3px] border-l-rose-500 bg-rose-50/30 dark:bg-rose-950/15';
         } else if (n.node_status === 'relay_offline' || (n.is_relay && n.relay_server_online === false)) {
-          statusDot = `<span class="inline-flex items-center gap-1.5 text-[11px] font-black text-rose-600 dark:text-rose-400 px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/40"><span class="w-2 h-2 rounded-full bg-rose-500"></span>中转离线</span>`;
-          offlineBanner = `
-            <div class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-center justify-between text-[11px] text-rose-700 dark:text-rose-300">
-              <span class="flex items-center gap-1.5 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>⚠️ 中转入口线路机离线，已自动从客户端订阅中摘除</span>
-            </div>
-          `;
-          cardOfflineBorder = '!border-rose-400/80 dark:!border-rose-600/70 shadow-[0_0_16px_rgba(244,63,94,0.12)] bg-gradient-to-br from-rose-50/25 via-white to-rose-50/10 dark:from-rose-950/25 dark:via-zinc-900 dark:to-rose-950/15';
+          dotClass = 'bg-rose-500';
+          statusTitle = '中转机离线';
+          rowAlertText = '中转入口服务器离线，已自动从订阅摘除';
+          rowAccentClass = 'border-l-[3px] border-l-rose-500 bg-rose-50/30 dark:bg-rose-950/15';
         } else if (!isOnline || n.node_status === 'offline' || !n.server_online) {
-          statusDot = `<span class="inline-flex items-center gap-1.5 text-[11px] font-black text-rose-600 dark:text-rose-400 px-2 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/40"><span class="w-2 h-2 rounded-full bg-rose-500"></span>主机离线</span>`;
-          offlineBanner = `
-            <div class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-center justify-between text-[11px] text-rose-700 dark:text-rose-300">
-              <span class="flex items-center gap-1.5 font-bold"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>⚠️ 服务器失联断网，已自动从客户端订阅中摘除</span>
-            </div>
-          `;
-          cardOfflineBorder = '!border-rose-400/80 dark:!border-rose-600/70 shadow-[0_0_16px_rgba(244,63,94,0.12)] bg-gradient-to-br from-rose-50/25 via-white to-rose-50/10 dark:from-rose-950/25 dark:via-zinc-900 dark:to-rose-950/15';
-        } else {
-          statusDot = `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 status-pulse"></span>在线</span>`;
+          dotClass = 'bg-rose-500';
+          statusTitle = '服务器失联';
+          rowAlertText = '宿主机失联，已自动从订阅摘除';
+          rowAccentClass = 'border-l-[3px] border-l-rose-500 bg-rose-50/30 dark:bg-rose-950/15';
         }
 
-        // 判定该节点所对应的主机是否确实拥有 IPv6
+        const isLandingBase = Boolean(!n.is_relay && !n.is_external && (n.is_landing || (n.name && n.name.includes('[落地]'))));
+        const roleMeta = n.is_relay
+          ? '中转'
+          : (isLandingBase ? '落地底座 · 不入订阅' : (n.is_external ? '外部' : ''));
+
         const directSrv = state.servers?.find(s => s.uuid === n.server_uuid);
         const relaySrv = n.is_relay ? state.servers?.find(s => s.uuid === n.relay_server_uuid) : null;
         const hostSrv = n.is_relay ? (relaySrv || directSrv) : directSrv;
         const serverHasIpv6 = !!(hostSrv && (hostSrv.ipv6 || hostSrv.ipv6_address || hostSrv.ip_v6));
+        const canCloneV6 = !n.is_external && !n.name.includes('[IPv6]') && serverHasIpv6;
 
-        // 关键路由信息：服务器、端口、中转
-        const routeInfoHtml = n.is_relay ? `
-          <div class="p-2.5 rounded-xl bg-gradient-to-r from-indigo-50/80 via-purple-50/60 to-pink-50/40 dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-pink-950/10 border border-indigo-100/80 dark:border-indigo-900/40 flex items-center justify-between text-xs">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="w-5 h-5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs shrink-0 font-bold">✈️</span>
-              <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.relay_server_name || '中转机')}</span>
-              <span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 font-bold shrink-0">:${n.relay_port || n.port}</span>
-            </div>
-            <div class="flex items-center gap-1 text-slate-400 dark:text-slate-500 shrink-0 px-1 font-mono font-bold text-xs">➔</div>
-            <div class="flex items-center gap-1.5 min-w-0 justify-end">
-              <span class="w-5 h-5 rounded-md bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center text-xs shrink-0 font-bold">🎯</span>
-              <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.server_name || '落地机')}</span>
-              <span class="font-mono text-[11px] text-pink-600 dark:text-pink-400 font-bold shrink-0">:${n.port}</span>
-            </div>
+        const routeLineHtml = n.is_relay ? `
+          <div class="flex items-center gap-1.5 text-xs font-mono min-w-0">
+            <span class="font-sans font-medium text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.relay_server_name || '中转机')}</span>
+            <span class="text-indigo-600 dark:text-indigo-400 font-semibold shrink-0">:${n.relay_port || n.port}</span>
+            <span class="text-slate-300 dark:text-zinc-600 shrink-0">→</span>
+            <span class="font-sans font-medium text-slate-600 dark:text-slate-300 truncate">${escapeHtml(n.server_name || '落地机')}</span>
+            <span class="text-slate-400 shrink-0">:${n.port}</span>
           </div>
         ` : `
-          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 flex items-center justify-between text-xs">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-zinc-700 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs shrink-0">
-                <i data-lucide="server" class="w-3 h-3"></i>
-              </span>
-              <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.server_name || '自建服务器')}</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-zinc-800 px-2 py-0.5 rounded-lg border border-slate-200/60 dark:border-zinc-700">
-              <span class="text-slate-400 font-sans text-[10px]">端口:</span>
-              <span class="font-bold text-purple-600 dark:text-purple-400">${n.port || '-'}</span>
-              <span class="text-slate-300 dark:text-zinc-600">·</span>
-              <span class="truncate max-w-[130px] sm:max-w-none text-slate-500">${escapeHtml(n.server_ip || '127.0.0.1')}</span>
-            </div>
+          <div class="flex items-center gap-1.5 text-xs min-w-0">
+            <span class="font-medium text-slate-700 dark:text-slate-200 truncate">${escapeHtml(n.server_name || '自建服务器')}</span>
+            <span class="text-slate-300 dark:text-zinc-600 shrink-0">·</span>
+            <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(n.server_ip || '127.0.0.1')}:${n.port || '-'}</span>
           </div>
         `;
 
+        const disabledRowClass = !n.enabled ? 'opacity-55 hover:opacity-95' : '';
+        const edgeRoundClass = `${idx === 0 ? 'rounded-t-2xl' : ''} ${idx === filtered.length - 1 ? 'rounded-b-2xl' : ''}`;
+        const openUpClass = (idx >= filtered.length - 2 && filtered.length > 3) ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
+
         return `
-          <div class="bento-card bento-interactive p-3.5 sm:p-5 flex flex-col justify-between space-y-3 relative overflow-hidden transition-all duration-200 border-slate-100 dark:border-zinc-800/80 hover:border-purple-200 dark:hover:border-purple-900/40 ${cardOfflineBorder}">
-            <!-- Row 1: Header (Protocol, Name, Latency, Status) -->
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5 flex-wrap mb-1">
-                  <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${badgeColor} shrink-0">
-                    ${protoText}
-                  </span>
-                  ${n.is_relay 
-                    ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/40 shrink-0">✈️ 中转</span>' 
-                    : (n.is_landing || (n.name && n.name.includes('[落地]')))
-                      ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-300 border border-pink-200/60 dark:border-pink-800/40 shrink-0" title="该节点仅作为出网底座运行，不推送到用户客户端订阅">🎯 落地底座 (不入订阅)</span>'
-                      : '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40 shrink-0">🟢 直连</span>'
-                  }
-                  ${n.name.includes('[IPv6]') ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 shrink-0">IPv6</span>' : ''}
-                  ${n.is_external ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 shrink-0">外部</span>' : ''}
+          <div class="group px-3.5 sm:px-4 py-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors flex flex-col lg:grid lg:grid-cols-12 lg:items-center gap-2 lg:gap-3 ${rowAccentClass} ${disabledRowClass} ${edgeRoundClass}">
+            <!-- Col 1: Status + Name + Subtle Meta -->
+            <div class="lg:col-span-4 flex items-center justify-between gap-2 min-w-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0 ${dotClass}" title="${statusTitle}"></span>
+                <div class="min-w-0">
+                  <div class="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 truncate">${escapeHtml(n.name)}</div>
+                  <div class="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 flex-wrap">
+                    <span class="font-medium text-slate-500 dark:text-slate-400">${protoText}</span>
+                    ${roleMeta ? `<span>·</span><span class="${isLandingBase ? 'text-pink-600 dark:text-pink-400 font-medium' : (n.is_relay ? 'text-indigo-600 dark:text-indigo-400 font-medium' : '')}">${roleMeta}</span>` : ''}
+                    ${n.name.includes('[IPv6]') ? '<span>·</span><span class="text-blue-600 dark:text-blue-400 font-mono">IPv6</span>' : ''}
+                    ${rowAlertText ? `<span>·</span><span class="text-rose-600 dark:text-rose-400 font-medium">${rowAlertText}</span>` : ''}
+                  </div>
                 </div>
-                <h3 class="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 break-words leading-snug">
-                  ${escapeHtml(n.name)}
-                </h3>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0 pt-0.5">
-                ${latBadge}
-                ${statusDot}
-              </div>
+              <div class="lg:hidden shrink-0">${latTextHtml}</div>
             </div>
 
-            <!-- Row 2: 核心关键信息展示 (服务器、端口、中转/直连拓扑) -->
-            ${routeInfoHtml}
-            ${offlineBanner}
+            <!-- Col 2: Topology & IP:Port -->
+            <div class="lg:col-span-4 min-w-0 pl-4 lg:pl-0">
+              ${routeLineHtml}
+            </div>
 
-            <!-- Row 3: 底部操作栏 (手机端自然换行不裁切，桌面端单行紧凑) -->
-            <div class="pt-2.5 border-t border-slate-100 dark:border-zinc-800/70 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5">
-              <div class="flex items-center gap-1.5 flex-wrap py-0.5">
-                <!-- 测速 -->
-                <button onclick="pingSingleNode(${n.id})" id="ping-btn-${n.id}" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="实时测速">
+            <!-- Col 3: Latency (Desktop) -->
+            <div class="hidden lg:block lg:col-span-1 text-right">
+              ${latTextHtml}
+            </div>
+
+            <!-- Col 4: Switch + Compact Action Buttons + Overflow Menu -->
+            <div class="lg:col-span-3 flex items-center justify-between lg:justify-end gap-1.5 pl-4 lg:pl-0 pt-1 lg:pt-0">
+              <button type="button" role="switch" aria-checked="${n.enabled ? 'true' : 'false'}" onclick="toggleNodeEnabled(${n.id}, ${n.enabled ? 'false' : 'true'})" class="relative inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors ${n.enabled ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-zinc-700'}" title="${n.enabled ? '已启用，点击停用' : '已停用，点击启用'}">
+                <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${n.enabled ? 'translate-x-4' : 'translate-x-0.5'}"></span>
+              </button>
+
+              <div class="flex items-center gap-0.5">
+                <button type="button" onclick="pingSingleNode(${n.id})" id="ping-btn-${n.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition btn-tap" title="实时测速">
                   <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-                  <span>测速</span>
                 </button>
-
-                <!-- 为自建落地底座节点挂载 Realm 端口中转 -->
-                ${(!n.is_relay && !n.is_external && (n.is_landing || (n.name && n.name.includes('[落地]')))) ? `
-                  <button onclick="openCreateNodeModal('relay', ${n.id})" class="px-2.5 py-1 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="为此落地底座挂载 Realm 端口中转">
-                    <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-                    <span>+中转</span>
-                  </button>
-                ` : ''}
-
-                <!-- 复制 -->
-                <button onclick="copyNodeLink(${n.id})" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="复制节点直连链接">
+                <button type="button" onclick="copyNodeLink(${n.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="复制节点链接">
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                  <span>复制</span>
                 </button>
-
-                <!-- 编辑 -->
-                <button onclick="openEditNodeModal(${n.id})" class="px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="编辑节点参数">
+                <button type="button" onclick="openEditNodeModal(${n.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="编辑节点参数">
                   <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                  <span>编辑</span>
                 </button>
-
-                <!-- 克隆 IPv6 (仅当对应服务器真的有 IPv6 时才渲染，绝不占用无 IPv6 机器的空间) -->
-                ${(!n.is_external && !n.name.includes('[IPv6]') && serverHasIpv6) ? `
-                  <button onclick="cloneIpv6Node(${n.id})" class="px-2 py-1 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap flex items-center gap-1 shrink-0 whitespace-nowrap" title="克隆该节点的 IPv6 入口">
-                    <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-                    <span>IPv6</span>
+                <div class="relative node-more-menu-wrap">
+                  <button type="button" onclick="toggleNodeActionMenu(${n.id}, event)" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="更多操作">
+                    <i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i>
                   </button>
-                ` : ''}
-              </div>
-
-              <div class="flex items-center gap-1 shrink-0 pl-1">
-                <!-- 启用/停用轻量切换 -->
-                <button onclick="toggleNodeEnabled(${n.id}, ${n.enabled ? 'false' : 'true'})" class="px-2 py-1 rounded-lg text-xs font-bold transition btn-tap whitespace-nowrap ${n.enabled ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40' : 'bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500'}" title="点击切换状态">
-                  ${n.enabled ? '已启用' : '已停用'}
-                </button>
-
-                <!-- 删除 -->
-                <button onclick="deleteNode(${n.id}, '${escapeHtml(n.name)}')" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition btn-tap shrink-0" title="删除节点">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
-                </button>
+                  <div id="node-menu-${n.id}" class="node-more-menu hidden absolute right-0 ${openUpClass} z-30 w-36 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl shadow-lg py-1 text-xs">
+                    ${isLandingBase ? `
+                      <button type="button" onclick="closeAllNodeActionMenus(); openCreateNodeModal('relay', ${n.id})" class="w-full px-3 py-1.5 text-left text-indigo-600 dark:text-indigo-400 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-2 font-medium">
+                        <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                        <span>挂载中转</span>
+                      </button>
+                    ` : ''}
+                    ${canCloneV6 ? `
+                      <button type="button" onclick="closeAllNodeActionMenus(); cloneIpv6Node(${n.id})" class="w-full px-3 py-1.5 text-left text-blue-600 dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-2 font-medium">
+                        <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+                        <span>克隆 IPv6</span>
+                      </button>
+                    ` : ''}
+                    <button type="button" onclick="closeAllNodeActionMenus(); deleteNode(${n.id}, '${escapeHtml(n.name)}')" class="w-full px-3 py-1.5 text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2 font-medium">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      <span>删除节点</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         `;
       }).join('');
       initLucide();
+    }
+
+    function closeAllNodeActionMenus() {
+      document.querySelectorAll('.node-more-menu').forEach(el => el.classList.add('hidden'));
+    }
+
+    function toggleNodeActionMenu(id, event) {
+      if (event) event.stopPropagation();
+      const target = document.getElementById(`node-menu-${id}`);
+      if (!target) return;
+      const willOpen = target.classList.contains('hidden');
+      closeAllNodeActionMenus();
+      if (willOpen) {
+        target.classList.remove('hidden');
+        initLucide();
+      }
+    }
+
+    if (!window.__nodeActionMenuBound) {
+      window.__nodeActionMenuBound = true;
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.node-more-menu-wrap')) {
+          closeAllNodeActionMenus();
+        }
+      });
     }
 
     // 3. USERS SUBSCRIPTIONS DATA
