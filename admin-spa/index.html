@@ -75,16 +75,15 @@
       display: none;
     }
 
-    /* Bento Card Ambient Styles */
+    /* Bento Card Ambient Styles (avoid per-card backdrop blur for smooth scrolling) */
     .bento-card {
-      background: rgba(255, 255, 255, 0.95);
-      backdrop-filter: blur(8px);
+      background: rgba(255, 255, 255, 0.98);
       border: 1px solid rgba(226, 232, 240, 0.9);
       border-radius: 1.25rem;
       transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .dark .bento-card {
-      background: rgba(24, 24, 27, 0.9);
+      background: rgba(24, 24, 27, 0.96);
       border-color: rgba(63, 63, 70, 0.8);
     }
     @media (hover: hover) and (pointer: fine) {
@@ -179,7 +178,12 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">登录密码</label>
-          <input type="password" id="loginPassword" required placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+          <div class="relative flex items-center">
+            <input type="password" id="loginPassword" required placeholder="••••••••" class="w-full pl-4 pr-10 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" class="absolute right-2.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition" aria-label="显示密码" title="显示/隐藏密码">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
         <button type="submit" id="loginSubmitBtn" class="w-full py-3.5 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-lg shadow-purple-500/25 btn-tap flex items-center justify-center gap-2">
           <span>立即登录</span>
@@ -347,7 +351,7 @@
             <i data-lucide="plus" class="w-4 h-4"></i>
             <span>添加服务器</span>
           </button>
-          <button onclick="refreshData()" class="p-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="刷新数据">
+          <button onclick="refreshData()" class="hidden md:inline-flex p-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap" title="刷新数据">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
           </button>
         </div>
@@ -437,10 +441,6 @@
             <span>一键导入客户端 / 扫码</span>
           </button>
           <div class="flex gap-2">
-            <button type="button" onclick="manualPingAllNodes()" class="flex-1 sm:flex-initial px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition flex items-center justify-center gap-1.5 btn-tap">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-blue-500"></i>
-              <span>测速</span>
-            </button>
             <button type="button" onclick="openImportNodeModal()" class="flex-1 sm:flex-initial px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition flex items-center justify-center gap-1.5 btn-tap">
               <i data-lucide="download" class="w-3.5 h-3.5 text-amber-500"></i>
               <span>导入</span>
@@ -1153,9 +1153,10 @@
             <span class="text-xs text-slate-400">来源: komari-monitor 官方仓库</span>
           </div>
           <div class="flex items-center gap-2 w-full sm:w-auto">
-            <div class="relative flex-1 sm:w-64">
-              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              <input type="text" id="marketSearchInput" oninput="filterMarketThemes()" placeholder="搜索主题名称 / 描述 / 作者..." class="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus:outline-none">
+            <div class="relative flex items-center flex-1 sm:w-64">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none"></i>
+              <input type="text" id="marketSearchInput" oninput="filterMarketThemes()" placeholder="搜索主题名称 / 描述 / 作者..." class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus:outline-none focus:border-emerald-400">
+              <button type="button" id="clearMarketSearchBtn" onclick="clearMarketSearch()" class="hidden absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs font-bold leading-none" title="清空搜索">✕</button>
             </div>
             <button onclick="loadMarketThemes(true)" id="refreshMarketBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap flex items-center gap-1.5">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -1218,25 +1219,6 @@
           </div>
         </div>
 
-        <!-- Card 0: Theme Settings Shortcut -->
-        <div class="bento-card p-5 space-y-3 bg-gradient-to-br from-fuchsia-50/50 via-white to-purple-50/40 dark:from-zinc-800 dark:to-zinc-800/80 border border-fuchsia-200 dark:border-zinc-700 md:col-span-2">
-          <div class="flex items-center justify-between flex-wrap gap-2">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-fuchsia-100 dark:bg-fuchsia-950/40 text-fuchsia-600 flex items-center justify-center">🎨</div>
-              <div>
-                <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">前台展示大屏主题管理</h3>
-                <p class="text-xs text-slate-400">当前激活主题: <span class="font-bold text-fuchsia-600">LuminaPlus v1.3.6</span> · 现代多功能大屏</p>
-              </div>
-            </div>
-            <button onclick="switchTab('theme')" class="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-700 hover:to-purple-700 rounded-xl shadow-md shadow-fuchsia-500/20 transition btn-tap flex items-center gap-1.5">
-              <i data-lucide="palette" class="w-4 h-4"></i>
-              <span>进入主题与视觉工作室</span>
-              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-            </button>
-          </div>
-          <p class="text-xs text-slate-500">支持自定义 LanternRivers 动态背景视频、静态壁纸、卡片透明度、樱花特效与三网延迟绑定。</p>
-        </div>
-
         <!-- Card 1: BBR & Network -->
         <div class="bento-card p-5 space-y-3">
           <div class="flex items-center justify-between">
@@ -1267,8 +1249,13 @@
             </div>
           </div>
           <div class="pt-2 flex gap-2">
-            <input type="password" id="newAdminPassword" placeholder="输入新密码 (至少6位)" class="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
-            <button onclick="changeAdminPassword()" class="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition btn-tap">
+            <div class="relative flex-1 flex items-center">
+              <input type="password" id="newAdminPassword" placeholder="输入新密码 (至少8位)" onkeydown="if(event.key==='Enter') changeAdminPassword()" class="w-full pl-3 pr-9 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none focus:border-amber-500">
+              <button type="button" onclick="togglePasswordVisibility('newAdminPassword', this)" class="absolute right-2 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition" aria-label="显示密码" title="显示/隐藏密码">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <button onclick="changeAdminPassword()" class="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition btn-tap shrink-0">
               保存密码
             </button>
           </div>
@@ -2738,8 +2725,27 @@
     </div>
   </div>
 
+  <!-- Universal Bento Confirm Dialog -->
+  <div id="modalConfirmDialog" class="fixed inset-0 z-[85] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm hidden sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmDialogTitle">
+    <div class="sheet-panel w-full sm:max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-start gap-3">
+        <div id="confirmDialogIconWrap" class="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h3 id="confirmDialogTitle" class="text-base font-bold text-slate-800 dark:text-slate-100">确认操作</h3>
+          <p id="confirmDialogMessage" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 whitespace-pre-line leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1 safe-sheet-pad sm:pb-0">
+        <button type="button" id="confirmDialogCancelBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition btn-tap">取消</button>
+        <button type="button" id="confirmDialogOkBtn" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition btn-tap">确认</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
-  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+  <div id="toastContainer" class="fixed top-[calc(4rem+env(safe-area-inset-top))] md:top-4 right-3 md:right-4 z-[90] flex flex-col gap-2 max-w-[calc(100vw-1.5rem)] sm:max-w-sm pointer-events-none"></div>
 
   <!-- ============================================================== -->
   <!-- 7. APP LOGIC & DATA BINDING SCRIPT                             -->
@@ -2809,6 +2815,19 @@
       initLucide();
     }
 
+    function togglePasswordVisibility(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      if (btn) {
+        btn.setAttribute('aria-label', isHidden ? '隐藏密码' : '显示密码');
+        const sizeCls = inputId === 'newAdminPassword' ? 'w-3.5 h-3.5' : 'w-4 h-4';
+        btn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}" class="${sizeCls}"></i>`;
+        initLucide();
+      }
+    }
+
     async function manualHeaderRefresh(btn) {
       const icon = btn ? btn.querySelector('svg, i') : null;
       if (icon) icon.classList.add('animate-spin');
@@ -2832,9 +2851,12 @@
       document.querySelectorAll('#desktopNav .nav-item').forEach(btn => {
         const isCur = btn.getAttribute('data-tab') === tabId;
         btn.classList.toggle('bg-purple-50', isCur);
-        btn.classList.toggle('dark:bg-purple-950/30', isCur);
-        btn.classList.toggle('text-purple-600', isCur);
+        btn.classList.toggle('dark:bg-purple-950/40', isCur);
+        btn.classList.toggle('text-purple-700', isCur);
         btn.classList.toggle('dark:text-purple-300', isCur);
+        btn.classList.toggle('ring-1', isCur);
+        btn.classList.toggle('ring-purple-200/80', isCur);
+        btn.classList.toggle('dark:ring-purple-800/50', isCur);
       });
 
       // Update Mobile Dock styles (highlight "More" when on secondary modules)
@@ -2842,12 +2864,20 @@
       document.querySelectorAll('.mobile-dock-btn').forEach(btn => {
         const isCur = btn.getAttribute('data-mobile-tab') === tabId;
         btn.classList.toggle('text-purple-600', isCur);
+        btn.classList.toggle('dark:text-purple-300', isCur);
+        btn.classList.toggle('bg-purple-50/90', isCur);
+        btn.classList.toggle('dark:bg-purple-950/40', isCur);
+        btn.classList.toggle('rounded-xl', isCur);
         btn.classList.toggle('text-slate-400', !isCur);
       });
       const moreBtn = document.getElementById('mobileMoreBtn');
       if (moreBtn) {
         const inMore = !primaryTabs.includes(tabId);
         moreBtn.classList.toggle('text-purple-600', inMore);
+        moreBtn.classList.toggle('dark:text-purple-300', inMore);
+        moreBtn.classList.toggle('bg-purple-50/90', inMore);
+        moreBtn.classList.toggle('dark:bg-purple-950/40', inMore);
+        moreBtn.classList.toggle('rounded-xl', inMore);
         moreBtn.classList.toggle('text-slate-400', !inMore);
       }
 
@@ -2933,12 +2963,70 @@
         initLucide();
       }
     }
+    // Universal Bento Confirm Dialog
+    let _confirmResolve = null;
+    function showConfirmDialog(message, opts = {}) {
+      const modal = document.getElementById('modalConfirmDialog');
+      if (!modal) return Promise.resolve(window.confirm(message));
+      if (_confirmResolve) {
+        _confirmResolve(false);
+        _confirmResolve = null;
+      }
+      const {
+        title = '确认操作',
+        confirmText = '确认',
+        cancelText = '取消',
+        danger = true
+      } = opts;
+
+      const titleEl = document.getElementById('confirmDialogTitle');
+      const msgEl = document.getElementById('confirmDialogMessage');
+      const iconWrap = document.getElementById('confirmDialogIconWrap');
+      const okBtn = document.getElementById('confirmDialogOkBtn');
+      const cancelBtn = document.getElementById('confirmDialogCancelBtn');
+
+      if (titleEl) titleEl.textContent = title;
+      if (msgEl) msgEl.textContent = message || '';
+      if (cancelBtn) cancelBtn.textContent = cancelText;
+      if (okBtn) {
+        okBtn.textContent = confirmText;
+        okBtn.className = danger
+          ? 'px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition btn-tap'
+          : 'px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-sm transition btn-tap';
+      }
+      if (iconWrap) {
+        iconWrap.className = danger
+          ? 'w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0'
+          : 'w-10 h-10 rounded-2xl bg-purple-100 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0';
+        iconWrap.innerHTML = `<i data-lucide="${danger ? 'alert-triangle' : 'help-circle'}" class="w-5 h-5"></i>`;
+      }
+
+      return new Promise((resolve) => {
+        const settle = (result) => {
+          if (_confirmResolve !== resolve) return;
+          _confirmResolve = null;
+          closeModal('modalConfirmDialog');
+          resolve(result);
+        };
+        _confirmResolve = resolve;
+        if (okBtn) okBtn.onclick = () => settle(true);
+        if (cancelBtn) cancelBtn.onclick = () => settle(false);
+        openModal('modalConfirmDialog');
+        if (okBtn) setTimeout(() => okBtn.focus(), 20);
+      });
+    }
+
     function closeModal(id) {
       const el = document.getElementById(id);
       if (el) {
         el.classList.add('hidden');
         const panel = el.querySelector('.sheet-panel');
         if (panel) panel.style.transform = '';
+      }
+      if (id === 'modalConfirmDialog' && _confirmResolve) {
+        const r = _confirmResolve;
+        _confirmResolve = null;
+        r(false);
       }
       syncBodyScrollLock();
       if (id === 'modalCreateNode' || id === 'modalEditNode') {
@@ -3005,12 +3093,21 @@
       }
     });
 
-    // Close modal on Escape key
+    // Close only the topmost modal on Escape key
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        document.querySelectorAll('.sheet-backdrop:not(.hidden)').forEach(el => {
-          if (el.id !== 'loginOverlay') closeModal(el.id);
+        const openModals = Array.from(document.querySelectorAll('.sheet-backdrop:not(.hidden)')).filter(el => el.id !== 'loginOverlay');
+        if (openModals.length === 0) return;
+        let topModal = openModals[0];
+        let maxZ = -1;
+        openModals.forEach(el => {
+          const z = parseInt(window.getComputedStyle(el).zIndex, 10) || 0;
+          if (z >= maxZ) {
+            maxZ = z;
+            topModal = el;
+          }
         });
+        closeModal(topModal.id);
       }
     });
 
@@ -3193,7 +3290,7 @@
     }
 
     async function handleLogout() {
-      if (!confirm('确认退出当前管理员账号吗？')) return;
+      if (!await showConfirmDialog('确认退出当前管理员账号吗？', { title: '退出登录', confirmText: '确认退出', danger: true })) return;
       try {
         await fetch('/api/logout');
       } catch(e) {}
@@ -5776,7 +5873,7 @@
     }
 
     async function unblockIp(targetIp) {
-      if (targetIp === 'all' && !confirm('确认要解封当前所有被拦截的 IP 吗？')) return;
+      if (targetIp === 'all' && !await showConfirmDialog('确认要解封当前所有被拦截的 IP 吗？', { title: '批量解封 IP', confirmText: '全部解封', danger: false })) return;
       try {
         const res = await fetch('/api/node-mgr/security/unblock-ip', {
           method: 'POST',
@@ -6360,7 +6457,7 @@
     }
 
     async function deletePingTask(id, name) {
-      if (!confirm(`确定要删除延迟测速任务【${name}】吗？`)) return;
+      if (!await showConfirmDialog(`确定要删除延迟测速任务【${name}】吗？`, { title: '删除测速任务', confirmText: '确认删除', danger: true })) return;
       try {
         await fetch('/api/node-mgr/ping-tasks/delete', {
           method: 'POST',
@@ -6463,7 +6560,7 @@
     }
 
     async function deleteServer(uuid, name) {
-      if (!confirm(`确定要彻底删除服务器【${name}】吗？\n\n警告：绑定的节点、探针连接和监控数据也将一并彻底移除！`)) return;
+      if (!await showConfirmDialog(`确定要彻底删除服务器【${name}】吗？\n\n警告：绑定的节点、探针连接和监控数据也将一并彻底移除！`, { title: '彻底删除服务器', confirmText: '彻底删除', danger: true })) return;
       try {
         const res = await fetch(`/api/node-mgr/servers/${uuid}`, { method: 'DELETE' }).then(r => r.json());
         if (res && res.ok) {
@@ -6665,7 +6762,7 @@
     }
 
     async function deleteNode(id, name) {
-      if (!confirm(`确认删除节点【${name}】吗？`)) return;
+      if (!await showConfirmDialog(`确认删除节点【${name}】吗？`, { title: '删除节点', confirmText: '确认删除', danger: true })) return;
       try {
         await fetch(`/api/node-mgr/nodes/${id}`, { method: 'DELETE' });
         showToast('节点已删除', 'success');
@@ -7943,7 +8040,7 @@
     async function resetUserTrafficDirect(id) {
       const targetId = id || parseInt(document.getElementById('editUserId').value);
       if (!targetId) return;
-      if (!confirm('确定要将该用户的已用流量清零重置为 0 GB 吗？')) return;
+      if (!await showConfirmDialog('确定要将该用户的已用流量清零重置为 0 GB 吗？', { title: '清零用户流量', confirmText: '确认清零', danger: true })) return;
       try {
         const res = await fetch('/api/node-mgr/sub/users/reset-traffic', {
           method: 'POST',
@@ -7965,7 +8062,7 @@
     }
 
     async function resetUserSubscription(id) {
-      if (!confirm('⚠️ 确定要重置该用户的专属订阅吗？\n\n重置后将自动生成新订阅并彻底作废该用户的旧 UUID 凭据，旧客户端连接将立即断开！')) return;
+      if (!await showConfirmDialog('确定要重置该用户的专属订阅吗？\n\n重置后将自动生成新订阅并彻底作废该用户的旧 UUID 凭据，旧客户端连接将立即断开！', { title: '轮换重置订阅 UUID', confirmText: '确认重置', danger: true })) return;
       try {
         const res = await fetch('/api/node-mgr/sub/users/reset', {
           method: 'POST',
@@ -7998,7 +8095,7 @@
     }
 
     async function deleteUserSubscription(id, name) {
-      if (!confirm(`确定要彻底删除用户【${name}】吗？`)) return;
+      if (!await showConfirmDialog(`确定要彻底删除用户【${name}】吗？`, { title: '删除用户订阅', confirmText: '彻底删除', danger: true })) return;
       try {
         await fetch('/api/node-mgr/sub/users/delete', {
           method: 'POST',
@@ -8073,9 +8170,14 @@
     }
 
     async function handleImportBackupFile(event) {
-      const file = event.target.files[0];
+      const inputEl = event.target;
+      const file = inputEl.files && inputEl.files[0];
       if (!file) return;
-      if (!confirm('确认从该文件导入还原数据吗？这将合并并更新节点与订阅记录。')) return;
+      const ok = await showConfirmDialog('确认从该文件导入还原数据吗？这将合并并更新节点与订阅记录。', { title: '导入备份还原', confirmText: '开始导入', danger: false });
+      if (!ok) {
+        inputEl.value = '';
+        return;
+      }
 
       const reader = new FileReader();
       reader.onload = async (e) => {
@@ -8100,7 +8202,7 @@
     }
 
     async function resetTrafficBaseline() {
-      if (!confirm('确定要将所有服务器的流量基线统计清零吗？')) return;
+      if (!await showConfirmDialog('确定要将所有服务器的流量基线统计清零吗？', { title: '清零流量基线', confirmText: '确认清零', danger: true })) return;
       try {
         const resp = await fetch('/api/node-mgr/traffic/reset', { method: 'POST' });
         if (showLoginOverlayIfUnauthorized(resp)) return;
@@ -8326,7 +8428,7 @@
     }
 
     async function deleteInstalledTheme(short, name) {
-      if (!confirm(`确定要彻底删除已安装主题「${name || short}」吗？此操作不可逆。`)) return;
+      if (!await showConfirmDialog(`确定要彻底删除已安装主题「${name || short}」吗？此操作不可逆。`, { title: '删除主题', confirmText: '彻底删除', danger: true })) return;
       try {
         const res = await fetch('/api/node-mgr/theme/delete', {
           method: 'POST',
@@ -8365,8 +8467,17 @@
       }
     }
 
+    function clearMarketSearch() {
+      const el = document.getElementById('marketSearchInput');
+      if (el) el.value = '';
+      filterMarketThemes();
+    }
+
     function filterMarketThemes() {
-      const q = (document.getElementById('marketSearchInput')?.value || '').trim().toLowerCase();
+      const inputEl = document.getElementById('marketSearchInput');
+      const clearBtn = document.getElementById('clearMarketSearchBtn');
+      const q = (inputEl?.value || '').trim().toLowerCase();
+      if (clearBtn) clearBtn.classList.toggle('hidden', !q);
       let list = state.marketThemes || [];
       if (q) {
         list = list.filter(t => 
@@ -8482,7 +8593,7 @@
     }
 
     async function installMarketTheme(short, downloadUrl) {
-      if (!confirm(`确定要从主题商店安装主题「${short}」吗？`)) return;
+      if (!await showConfirmDialog(`确定要从主题商店安装主题「${short}」吗？`, { title: '安装主题', confirmText: '立即安装', danger: false })) return;
       showToast(`正在下载并安装主题 ${short}...`, 'info');
       try {
         const res = await fetch('/api/node-mgr/theme/market/install', {
@@ -8737,7 +8848,7 @@
     }
 
     async function triggerSystemHotUpdate() {
-      if (!confirm('确定执行一键在线平滑升级吗？\n\n系统将自动从官方仓库同步最新前端补丁与后端核心，并在后台平滑重载（服务零停机，数据安全无损）。')) {
+      if (!await showConfirmDialog('确定执行一键在线平滑升级吗？\n\n系统将自动从官方仓库同步最新前端补丁与后端核心，并在后台平滑重载（服务零停机，数据安全无损）。', { title: '在线平滑升级', confirmText: '立即升级', danger: false })) {
         return;
       }
       const upgradeBtn = document.getElementById('btnTriggerUpgrade');
