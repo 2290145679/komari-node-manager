@@ -972,6 +972,64 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         st_def_new_200, _, _ = self._request("GET", f"/sub/{new_def_tok}?format=raw", headers={"X-Forwarded-For": "203.0.113.10"})
         self.assertEqual(st_def_new_200, 200)
 
+    def test_komari_restart_does_not_trigger_false_server_offline_alerts(self):
+        notif_mod = self.srv_mod.notifications
+        dispatched = []
+
+        def fake_dispatch(title, message, level="info", rule_key=""):
+            dispatched.append((rule_key, title, message))
+            return {"ok": True}
+
+        stale_ts = "2020-01-01T00:00:00+00:00"
+        cur_state = {
+            "servers": [{
+                "uuid": "srv-uuid-grace-1",
+                "name": "TestNode1",
+                "ipv4": "203.0.113.5",
+                "updated_at": stale_ts,
+                "probe_online": True,
+                "singbox_online": True,
+                "server_online": True,
+                "singbox_installed": False,
+            }]
+        }
+
+        orig_restart_ts = notif_mod._last_komari_restart_ts
+        try:
+            with mock.patch.object(notif_mod, "get_cached_servers_with_stats", side_effect=lambda: cur_state), \
+                 mock.patch.object(notif_mod, "dispatch_notification", side_effect=fake_dispatch), \
+                 mock.patch.object(notif_mod, "_get_komari_uptime_seconds", return_value=5.0):
+                # 1. Seed initial online state
+                notif_mod.check_and_notify_events()
+                self.assertEqual(dispatched, [])
+
+                # 2. Simulate Komari restart: probe_online=False and stale updated_at, but within restart grace (5s)
+                cur_state["servers"][0]["probe_online"] = False
+                cur_state["servers"][0]["server_online"] = False
+                notif_mod.check_and_notify_events()
+                notif_mod.check_and_notify_events()
+                self.assertEqual(dispatched, [])
+
+            with mock.patch.object(notif_mod, "get_cached_servers_with_stats", side_effect=lambda: cur_state), \
+                 mock.patch.object(notif_mod, "dispatch_notification", side_effect=fake_dispatch), \
+                 mock.patch.object(notif_mod, "_get_komari_uptime_seconds", return_value=300.0):
+                # 3. After grace, if server_online is True (agent heartbeat alive), still no false offline alert
+                cur_state["servers"][0]["server_online"] = True
+                notif_mod.check_and_notify_events()
+                notif_mod.check_and_notify_events()
+                self.assertEqual(dispatched, [])
+
+                # 4. Real outage (both probe_online & server_online False, after grace): requires 2 consecutive checks
+                cur_state["servers"][0]["server_online"] = False
+                notif_mod.check_and_notify_events()
+                self.assertEqual(dispatched, [], "Should debounce 1st offline check")
+                notif_mod.check_and_notify_events()
+                self.assertEqual(len(dispatched), 1)
+                self.assertEqual(dispatched[0][0], "server_status")
+                self.assertIn("离线告警", dispatched[0][1])
+        finally:
+            notif_mod._last_komari_restart_ts = orig_restart_ts
+
 
 if __name__ == "__main__":
     unittest.main()

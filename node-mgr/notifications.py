@@ -152,6 +152,26 @@ def dispatch_notification(title, message, level="info", rule_key=""):
 
     return {"ok": True, "results": results}
 
+_last_komari_restart_ts = 0.0
+
+
+def _get_komari_uptime_seconds(now_ts=None):
+    """Return seconds since the local komari probe service started, or None if unavailable."""
+    now_f = float(now_ts or time.time())
+    grace_candidates = []
+    if _last_komari_restart_ts > 0:
+        grace_candidates.append(max(0.0, now_f - _last_komari_restart_ts))
+    try:
+        out = subprocess.check_output(["pgrep", "-x", "komari"], text=True, timeout=1).strip()
+        pids = [p.strip() for p in out.splitlines() if p.strip().isdigit()]
+        if pids:
+            st = os.stat(f"/proc/{pids[0]}")
+            grace_candidates.append(max(0.0, now_f - float(st.st_mtime)))
+    except Exception:
+        pass
+    return min(grace_candidates) if grace_candidates else None
+
+
 def check_and_notify_events():
     if not os.path.exists(NODES_DB) or not os.path.exists(KOMARI_DB):
         return
@@ -177,6 +197,7 @@ def check_and_notify_events():
 
     now = int(time.time())
     now_dt = datetime.now()
+    komari_uptime = _get_komari_uptime_seconds(now)
 
     # 1. Fetch live servers stats (reuse short TTL cache)
     try:
@@ -197,24 +218,40 @@ def check_and_notify_events():
         host_timeout = int(cfg_srv_st.get("offline_timeout", 120))
         notify_host_rec = bool(cfg_srv_st.get("notify_recovery", True))
         last_rec_time = parse_iso_or_ts(s.get("updated_at"))
-        host_online = (now - last_rec_time) <= host_timeout if last_rec_time > 0 else True
+        in_komari_grace = (komari_uptime is not None and komari_uptime < max(90, host_timeout))
+        host_online = bool(
+            s.get("probe_online")
+            or s.get("server_online")
+            or ((now - last_rec_time) <= host_timeout if last_rec_time > 0 else True)
+        )
 
         if "server_status" in enabled_rules:
             last_host_st = get_state(f"host_st:{uuid_val}")
+            host_fail_cnt = int(get_state(f"host_fail_cnt:{uuid_val}", "0") or "0")
             if not last_host_st:
                 set_state(f"host_st:{uuid_val}", "online" if host_online else "offline")
-            elif last_host_st == "online" and not host_online:
-                set_state(f"host_st:{uuid_val}", "offline")
-                set_state(f"host_off_time:{uuid_val}", str(now))
-                timeout_desc = f"{host_timeout // 60} 分钟" if host_timeout >= 60 else f"{host_timeout} 秒"
-                dispatch_notification(
-                    title="🔴 服务器系统离线告警",
-                    message=f"<b>服务器名称</b>: <code>{s_name}</code>\n<b>IP 地址</b>: <code>{ip}</code>\n<b>状态</b>: 探针心跳已失联超过 {timeout_desc}！主机可能已宕机、断网或被服务商关机。",
-                    level="danger",
-                    rule_key="server_status"
-                )
+                set_state(f"host_fail_cnt:{uuid_val}", "0")
+            elif last_host_st == "online":
+                if not host_online and not in_komari_grace:
+                    host_fail_cnt += 1
+                    set_state(f"host_fail_cnt:{uuid_val}", str(host_fail_cnt))
+                    # Require 2 consecutive checks before alerting to absorb brief probe reconnects
+                    if host_fail_cnt >= 2:
+                        set_state(f"host_st:{uuid_val}", "offline")
+                        set_state(f"host_off_time:{uuid_val}", str(now))
+                        set_state(f"host_fail_cnt:{uuid_val}", "0")
+                        timeout_desc = f"{host_timeout // 60} 分钟" if host_timeout >= 60 else f"{host_timeout} 秒"
+                        dispatch_notification(
+                            title="🔴 服务器系统离线告警",
+                            message=f"<b>服务器名称</b>: <code>{s_name}</code>\n<b>IP 地址</b>: <code>{ip}</code>\n<b>状态</b>: 探针心跳已失联超过 {timeout_desc}！主机可能已宕机、断网或被服务商关机。",
+                            level="danger",
+                            rule_key="server_status"
+                        )
+                elif host_fail_cnt > 0:
+                    set_state(f"host_fail_cnt:{uuid_val}", "0")
             elif last_host_st == "offline" and host_online:
                 set_state(f"host_st:{uuid_val}", "online")
+                set_state(f"host_fail_cnt:{uuid_val}", "0")
                 if notify_host_rec:
                     off_time = int(get_state(f"host_off_time:{uuid_val}", str(now)))
                     dur_s = max(0, now - off_time)
