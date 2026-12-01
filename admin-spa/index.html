@@ -4124,16 +4124,7 @@
     };
 
     function getNodeFlag(name) {
-      if (!name) return '🌐';
-      if (/香港|hk|hongkong|hkl|hkt/i.test(name)) return '🇭🇰';
-      if (/新加坡|sg|singapore/i.test(name)) return '🇸🇬';
-      if (/日本|jp|japan|tokyo|osaka/i.test(name)) return '🇯🇵';
-      if (/美国|us|america|united states/i.test(name)) return '🇺🇸';
-      if (/台湾|tw|taiwan/i.test(name)) return '🇹🇼';
-      if (/韩国|kr|korea|seoul/i.test(name)) return '🇰🇷';
-      if (/德国|de|germany/i.test(name)) return '🇩🇪';
-      if (/英国|uk|gb|london/i.test(name)) return '🇬🇧';
-      return '🌐';
+      return getRegionFlag(name || '');
     }
 
     function getTargetDisplayInfo(key, val) {
@@ -6694,9 +6685,51 @@
       }
     }
 
-    function getRegionFlag(serverOrName, optRegion = '') {
+    const REGION_CATALOG = [
+      { flag: '🇭🇰', name: '香港', short: '香港', re: /\bhk\b|hong\s*kong|hongkong|香港|广港|深港|hkl|hkt/i },
+      { flag: '🇯🇵', name: '日本', short: '日本', re: /\bjp\b|japan|日本|东京|大阪|软银|樱花|tokyo|osaka|沪日/i },
+      { flag: '🇸🇬', name: '新加坡', short: '狮城', re: /\bsg\b|singapore|新加坡|狮城|广新/i },
+      { flag: '🇺🇸', name: '美国', short: '美国', re: /\bus\b|united\s*states|america|美国|美西|美东|洛杉矶|圣何塞|硅谷|凤凰城|芝加哥|纽约|达拉斯|波特兰|西雅图/i },
+      { flag: '🇹🇼', name: '台湾', short: '台湾', re: /\btw\b|taiwan|台湾|台北|台中|彰化/i },
+      { flag: '🇰🇷', name: '韩国', short: '首尔', re: /\bkr\b|korea|韩国|首尔|春川|沪韩/i },
+      { flag: '🇬🇧', name: '英国', short: '英国', re: /\b(?:uk|gb)\b|britain|england|london|英国|伦敦/i },
+      { flag: '🇩🇪', name: '德国', short: '德国', re: /\bde\b|germany|德国|法兰克福|京德/i },
+      { flag: '🇫🇷', name: '法国', short: '法国', re: /\bfr\b|france|法国|巴黎/i },
+      { flag: '🇨🇦', name: '加拿大', short: '加拿大', re: /\bca\b|canada|加拿大|多伦多|温哥华/i },
+      { flag: '🇦🇺', name: '澳大利亚', short: '澳洲', re: /\bau\b|australia|澳大利亚|澳洲|悉尼|墨尔本/i },
+      { flag: '🇷🇺', name: '俄罗斯', short: '俄罗斯', re: /\bru\b|russia|俄罗斯|莫斯科|伯力|海参崴/i },
+      { flag: '🇳🇱', name: '荷兰', short: '荷兰', re: /\bnl\b|netherlands|荷兰|阿姆斯特丹/i },
+      { flag: '🇮🇳', name: '印度', short: '印度', re: /\bin\b|india|印度|孟买/i },
+      { flag: '🇲🇾', name: '马来西亚', short: '大马', re: /\bmy\b|malaysia|马来|马来西亚|吉隆坡/i },
+      { flag: '🇹🇭', name: '泰国', short: '泰国', re: /\bth\b|thailand|泰国|曼谷/i },
+      { flag: '🇻🇳', name: '越南', short: '越南', re: /\bvn\b|vietnam|越南|河内|胡志明/i },
+      { flag: '🇵🇭', name: '菲律宾', short: '菲律宾', re: /\bph\b|philippines|菲律宾|马尼拉/i },
+      { flag: '🇹🇷', name: '土耳其', short: '土耳其', re: /\btr\b|turkey|土耳其|伊斯坦布尔/i },
+      { flag: '🇧🇷', name: '巴西', short: '巴西', re: /\bbr\b|brazil|巴西|圣保罗/i },
+      { flag: '🇦🇪', name: '阿联酋', short: '迪拜', re: /\bae\b|uae|dubai|阿联酋|迪拜/i },
+      { flag: '🇨🇳', name: '中国', short: '国内', re: /\bcn\b|china|中国|广州|上海|北京|深圳|镇江|常州|徐州/i }
+    ];
+
+    function extractFlagEmoji(str) {
+      if (!str) return '';
+      const flagMatch = str.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
+      if (flagMatch) return flagMatch[0];
+      const picMatch = str.match(/\p{Extended_Pictographic}/u);
+      return picMatch ? picMatch[0] : '';
+    }
+
+    function flagEmojiToIsoCode(flag) {
+      if (!flag) return '';
+      const cps = Array.from(flag).map(c => c.codePointAt(0));
+      if (cps.length === 2 && cps.every(cp => cp >= 127462 && cp <= 127487)) {
+        return String.fromCharCode(cps[0] - 127397, cps[1] - 127397);
+      }
+      return '';
+    }
+
+    function resolveRegionContext(serverOrName, optRegion = '') {
       let name = '';
-      let region = optRegion;
+      let region = optRegion || '';
       if (typeof serverOrName === 'object' && serverOrName !== null) {
         name = serverOrName.name || '';
         region = serverOrName.region || optRegion || '';
@@ -6705,44 +6738,22 @@
         const matchedSrv = state.servers?.find(s => s.name === name);
         if (matchedSrv && matchedSrv.region) region = matchedSrv.region;
       }
+      const embeddedFlag = extractFlagEmoji(region) || extractFlagEmoji(name);
+      const isoFromFlag = flagEmojiToIsoCode(embeddedFlag);
+      const text = `${name} ${region} ${isoFromFlag}`.trim();
+      return { name, region, embeddedFlag, isoFromFlag, text };
+    }
 
-      // 1. If region already has an emoji (e.g. 🇸🇬, 🇯🇵, 🇭🇰, 🇺🇸)
-      if (region && /\p{Extended_Pictographic}/u.test(region)) {
-        const match = region.match(/\p{Extended_Pictographic}+/u);
-        if (match) return match[0];
-      }
-
-      // 2. If region is 2-letter country code (e.g. HK, JP, SG, US)
+    function getRegionFlag(serverOrName, optRegion = '') {
+      const { region, embeddedFlag, text } = resolveRegionContext(serverOrName, optRegion);
+      if (embeddedFlag) return embeddedFlag;
       if (region && /^[A-Za-z]{2}$/.test(region.trim())) {
         const code = region.trim().toUpperCase();
         return String.fromCodePoint(...code.split('').map(c => 127397 + c.charCodeAt(0)));
       }
-
-      // 3. Match keywords in name and region
-      const text = `${name} ${region}`.toLowerCase();
-      if (/hk|hong\s*kong|香港|广港|深港/.test(text)) return '🇭🇰';
-      if (/jp|japan|日本|东京|大阪|软银|樱花|tokyo|osaka|沪日/.test(text)) return '🇯🇵';
-      if (/sg|singapore|新加坡|狮城|广新/.test(text)) return '🇸🇬';
-      if (/us|united\s*states|america|美国|美西|美东|洛杉矶|圣何塞|硅谷|凤凰城|芝加哥|纽约|达拉斯|波特兰|西雅图/.test(text)) return '🇺🇸';
-      if (/tw|taiwan|台湾|台北|台中|彰化/.test(text)) return '🇹🇼';
-      if (/kr|korea|韩国|首尔|春川|沪韩/.test(text)) return '🇰🇷';
-      if (/uk|gb|britain|england|英国|伦敦/.test(text)) return '🇬🇧';
-      if (/de|germany|德国|法兰克福|京德/.test(text)) return '🇩🇪';
-      if (/fr|france|法国|巴黎/.test(text)) return '🇫🇷';
-      if (/ca|canada|加拿大|多伦多|温哥华/.test(text)) return '🇨🇦';
-      if (/au|australia|澳大利亚|澳洲|悉尼|墨尔本/.test(text)) return '🇦🇺';
-      if (/ru|russia|俄罗斯|莫斯科|伯力|海参崴/.test(text)) return '🇷🇺';
-      if (/nl|netherlands|荷兰|阿姆斯特丹/.test(text)) return '🇳🇱';
-      if (/in|india|印度|孟买/.test(text)) return '🇮🇳';
-      if (/my|malaysia|马来|马来西亚|吉隆坡/.test(text)) return '🇲🇾';
-      if (/th|thailand|泰国|曼谷/.test(text)) return '🇹🇭';
-      if (/vn|vietnam|越南|河内|胡志明/.test(text)) return '🇻🇳';
-      if (/ph|philippines|菲律宾|马尼拉/.test(text)) return '🇵🇭';
-      if (/tr|turkey|土耳其|伊斯坦布尔/.test(text)) return '🇹🇷';
-      if (/br|brazil|巴西|圣保罗/.test(text)) return '🇧🇷';
-      if (/ae|uae|dubai|阿联酋|迪拜/.test(text)) return '🇦🇪';
-      if (/cn|china|中国|广州|上海|北京|深圳|镇江|常州|徐州/.test(text)) return '🇨🇳';
-
+      for (const entry of REGION_CATALOG) {
+        if (entry.re.test(text)) return entry.flag;
+      }
       return '🌐';
     }
 
@@ -6761,38 +6772,15 @@
     }
 
     function getRegionMeta(serverOrName, optRegion = '') {
-      let name = '';
-      let region = optRegion;
-      if (typeof serverOrName === 'object' && serverOrName !== null) {
-        name = serverOrName.name || '';
-        region = serverOrName.region || optRegion || '';
-      } else if (typeof serverOrName === 'string') {
-        name = serverOrName;
-        const matchedSrv = state.servers?.find(s => s.name === name);
-        if (matchedSrv && matchedSrv.region) region = matchedSrv.region;
+      const { name, text } = resolveRegionContext(serverOrName, optRegion);
+      for (const entry of REGION_CATALOG) {
+        if (entry.re.test(text)) {
+          if (entry.flag === '🇯🇵' && /东京|tokyo/i.test(text)) {
+            return { flag: entry.flag, name: entry.name, short: '东京' };
+          }
+          return { flag: entry.flag, name: entry.name, short: entry.short };
+        }
       }
-
-      const text = `${name} ${region}`.toLowerCase();
-      if (/hk|hong\s*kong|香港|广港|深港/.test(text)) return { flag: '🇭🇰', name: '香港', short: '香港' };
-      if (/jp|japan|日本|东京|大阪|软银|樱花|tokyo|osaka|沪日/.test(text)) {
-        const isTokyo = /东京|tokyo/.test(text);
-        return { flag: '🇯🇵', name: '日本', short: isTokyo ? '东京' : '日本' };
-      }
-      if (/sg|singapore|新加坡|狮城|广新/.test(text)) return { flag: '🇸🇬', name: '新加坡', short: '狮城' };
-      if (/us|united\s*states|america|美国|美西|美东|洛杉矶|圣何塞|硅谷|凤凰城|芝加哥|纽约|达拉斯|波特兰|西雅图/.test(text)) return { flag: '🇺🇸', name: '美国', short: '美国' };
-      if (/tw|taiwan|台湾|台北|台中|彰化/.test(text)) return { flag: '🇹🇼', name: '台湾', short: '台湾' };
-      if (/kr|korea|韩国|首尔|春川|沪韩/.test(text)) return { flag: '🇰🇷', name: '韩国', short: '首尔' };
-      if (/uk|gb|britain|england|英国|伦敦/.test(text)) return { flag: '🇬🇧', name: '英国', short: '英国' };
-      if (/de|germany|德国|法兰克福|京德/.test(text)) return { flag: '🇩🇪', name: '德国', short: '德国' };
-      if (/fr|france|法国|巴黎/.test(text)) return { flag: '🇫🇷', name: '法国', short: '法国' };
-      if (/ca|canada|加拿大|多伦多|温哥华/.test(text)) return { flag: '🇨🇦', name: '加拿大', short: '加拿大' };
-      if (/au|australia|澳大利亚|澳洲|悉尼|墨尔本/.test(text)) return { flag: '🇦🇺', name: '澳大利亚', short: '澳洲' };
-      if (/ru|russia|俄罗斯|莫斯科|伯力|海参崴/.test(text)) return { flag: '🇷🇺', name: '俄罗斯', short: '俄罗斯' };
-      if (/nl|netherlands|荷兰|阿姆斯特丹/.test(text)) return { flag: '🇳🇱', name: '荷兰', short: '荷兰' };
-      if (/my|malaysia|马来|马来西亚|吉隆坡/.test(text)) return { flag: '🇲🇾', name: '马来西亚', short: '大马' };
-      if (/th|thailand|泰国|曼谷/.test(text)) return { flag: '🇹🇭', name: '泰国', short: '泰国' };
-      if (/cn|china|中国|广州|上海|北京|深圳|镇江|常州|徐州/.test(text)) return { flag: '🇨🇳', name: '中国', short: '国内' };
-
       const flag = getRegionFlag(serverOrName, optRegion);
       return { flag: flag || '🌐', name: name || '通用', short: name || '通用' };
     }
