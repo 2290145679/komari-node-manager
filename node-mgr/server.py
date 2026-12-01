@@ -66,8 +66,8 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         if safe_dom and safe_dom not in ["127.0.0.1", "localhost", "0.0.0.0"]:
             return safe_dom
         if config.DOMAIN and config.DOMAIN not in ["127.0.0.1", "localhost", "0.0.0.0"]:
-            return _validate_req_host(config.DOMAIN, fallback="jgw2.yohoo.xyz")
-        return "jgw2.yohoo.xyz"
+            return _validate_req_host(config.DOMAIN, fallback="127.0.0.1")
+        return "127.0.0.1"
 
     def get_req_proto(self):
         proto = (self.headers.get("X-Forwarded-Proto") or "").strip().lower()
@@ -2693,6 +2693,11 @@ rules:
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/admin-spa/index.html -o /opt/komari/admin-spa/index.html
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/plugin/node-manager/panel/index.html -o /opt/komari/data/plugin/node-manager/panel/index.html
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/bin/hhub -o /usr/local/bin/hhub && chmod +x /usr/local/bin/hhub
+                    mkdir -p /opt/komari/conf
+                    curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/conf/cloudflare-realip.conf -o /opt/komari/conf/cloudflare-realip.conf 2>/dev/null || true
+                    if [ -d /etc/nginx/conf.d ] && [ -f /opt/komari/conf/cloudflare-realip.conf ]; then
+                        cp -f /opt/komari/conf/cloudflare-realip.conf /etc/nginx/conf.d/cloudflare-realip.conf
+                    fi
                     chmod 644 {web_patch_dir}/assets/*
 
                     # 2. Update backend modules safely with syntax validation

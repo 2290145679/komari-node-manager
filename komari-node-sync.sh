@@ -1,7 +1,7 @@
 #!/bin/bash
 # Komari Pro Node Sync Service (komari-pro-node-sync)
-MASTER_URL="https://jgw2.yohoo.xyz"
-TOKEN="RxSnvOK9YfW63atsq6HqAw"
+MASTER_URL="https://panel.example.com"
+TOKEN="<YOUR_AGENT_TOKEN>"
 CONFIG_FILE="/etc/sing-box/config.json"
 MD5_FILE="/etc/sing-box/config.md5"
 

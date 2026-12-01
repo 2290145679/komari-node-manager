@@ -997,7 +997,7 @@ def get_servers():
 def get_user_portal_payload(token, domain=None, proto=None):
     use_domain = domain if (domain and domain not in ["127.0.0.1", "localhost", "0.0.0.0"]) else config.DOMAIN
     if not use_domain or use_domain in ["127.0.0.1", "localhost", "0.0.0.0"]:
-        use_domain = "jgw2.yohoo.xyz"
+        use_domain = "127.0.0.1"
     use_proto = proto or "https"
     conn = sqlite3.connect(NODES_DB)
     c = conn.cursor()
