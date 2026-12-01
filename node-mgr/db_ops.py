@@ -22,13 +22,14 @@ import shutil
 import html
 import gzip
 import hashlib
+import ipaddress
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlparse, parse_qs
 import config
 from config import (
     BLOCKED_IPS_FILE, DATA_DIR, KOMARI_DB, NODES_DB,
-    _fail_tracker_lock, _token_fail_tracker,
+    _db_conn, _fail_tracker_lock, _token_fail_tracker,
     hash_user_password, parse_iso_or_ts,
 )
 from sub_builder import DEFAULT_MYCLASH_ENABLE_GROUPS, parse_myclash_options
@@ -62,15 +63,46 @@ def get_or_create_admin_key():
             _ADMIN_API_KEY = secrets.token_hex(24)
     return _ADMIN_API_KEY
 
+def _verify_cookie_csrf(request_handler):
+    """Enforce Same-Origin and JSON Content-Type for Cookie-authenticated state-changing requests."""
+    method = getattr(request_handler, "command", "GET").upper()
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return True
+    headers = request_handler.headers
+    origin = (headers.get("Origin") or "").strip()
+    referer = (headers.get("Referer") or "").strip()
+    src = origin or referer
+    if not src:
+        return False
+    src_parsed = urlparse(src)
+    if src_parsed.scheme not in ("http", "https") or not src_parsed.hostname:
+        return False
+    req_host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").strip()
+    req_hostname = req_host.split(",")[0].strip().split(":")[0].strip("[]").lower()
+    src_hostname = (src_parsed.hostname or "").strip("[]").lower()
+    allowed_hosts = {h for h in (req_hostname, (config.DOMAIN or "").strip("[]").lower(), "127.0.0.1", "localhost") if h}
+    if src_hostname not in allowed_hosts:
+        return False
+    raw_len = (headers.get("Content-Length") or "0").strip()
+    try:
+        content_len = int(raw_len)
+    except ValueError:
+        return False
+    if content_len > 0:
+        ctype = (headers.get("Content-Type") or "").strip().lower()
+        if not ctype.startswith("application/json"):
+            return False
+    return True
+
+
 def check_admin_auth(request_handler):
     """
     Validates whether incoming request is from authorized admin:
     0. Allows local CLI requests directly made to 127.0.0.1 (not proxied through Nginx from outside)
-    1. Checks Cookie for active session in komari.db 'sessions' table
-    2. Checks Authorization: Bearer <token>
-    3. Checks X-Admin-Token
-    4. Checks ?admin_token=<token>
-    5. Allows setup wizard if no users exist in komari.db yet
+    1. Checks Authorization: Bearer <token>
+    2. Checks X-Admin-Token
+    3. Checks ?admin_token=<token>
+    4. Checks Cookie for active session in komari.db 'sessions' table (with CSRF verification on writes)
     """
     headers = request_handler.headers
 
@@ -113,56 +145,30 @@ def check_admin_auth(request_handler):
         if candidates:
             now_ts = time.time()
             try:
-                conn_k = sqlite3.connect(KOMARI_DB)
-                ck = conn_k.cursor()
-                for cand in candidates:
-                    ck.execute("SELECT expires FROM sessions WHERE session = ? LIMIT 1", (cand,))
-                    srow = ck.fetchone()
-                    if srow is not None:
+                with _db_conn(KOMARI_DB) as conn_k:
+                    ck = conn_k.cursor()
+                    placeholders = ",".join("?" * len(candidates))
+                    ck.execute(f"SELECT expires FROM sessions WHERE session IN ({placeholders})", candidates)
+                    for srow in ck.fetchall():
                         exp_ts = parse_iso_or_ts(srow[0]) if srow[0] else 0
                         if not srow[0] or exp_ts > now_ts:
-                            conn_k.close()
-                            return True
-                conn_k.close()
+                            return _verify_cookie_csrf(request_handler)
             except Exception:
                 pass
-
-    if os.path.exists(KOMARI_DB):
-        try:
-            conn_k = sqlite3.connect(KOMARI_DB)
-            ck = conn_k.cursor()
-            ck.execute("SELECT count(*) FROM users")
-            user_count = ck.fetchone()[0]
-            conn_k.close()
-            if user_count == 0:
-                return True
-        except Exception:
-            return False
 
     return False
 
 def record_subscription_access(token, client_ip, user_agent, sub_format, sub_name):
     try:
-        conn = sqlite3.connect(NODES_DB)
-        c = conn.cursor()
-        c.execute("""
-            CREATE TABLE IF NOT EXISTS subscription_access_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                token TEXT NOT NULL,
-                sub_name TEXT DEFAULT '',
-                client_ip TEXT NOT NULL,
-                user_agent TEXT DEFAULT '',
-                format TEXT DEFAULT '',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        c.execute("""
-            INSERT INTO subscription_access_logs (token, sub_name, client_ip, user_agent, format, created_at)
-            VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))
-        """, (token, sub_name or 'default', client_ip, (user_agent or '')[:200], sub_format or 'auto'))
-        c.execute("DELETE FROM subscription_access_logs WHERE id NOT IN (SELECT id FROM subscription_access_logs ORDER BY id DESC LIMIT 500)")
-        conn.commit()
-        conn.close()
+        with _db_conn(NODES_DB) as conn:
+            c = conn.cursor()
+            c.execute("""
+                INSERT INTO subscription_access_logs (token, sub_name, client_ip, user_agent, format, created_at)
+                VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))
+            """, (token, sub_name or 'default', client_ip, (user_agent or '')[:200], sub_format or 'auto'))
+            if c.lastrowid and (c.lastrowid % 20 == 0):
+                c.execute("DELETE FROM subscription_access_logs WHERE id NOT IN (SELECT id FROM subscription_access_logs ORDER BY id DESC LIMIT 500)")
+            conn.commit()
     except Exception:
         pass
 
@@ -402,17 +408,19 @@ def init_db():
             has_realm INTEGER DEFAULT 0,
             custom_ip TEXT DEFAULT '',
             is_landing INTEGER DEFAULT 0,
+            custom_ipv6 TEXT DEFAULT '',
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
-    try:
-        c.execute("ALTER TABLE server_realm_configs ADD COLUMN custom_ip TEXT DEFAULT ''")
-    except Exception:
-        pass
-    try:
-        c.execute("ALTER TABLE server_realm_configs ADD COLUMN is_landing INTEGER DEFAULT 0")
-    except Exception:
-        pass
+    for col_sql in (
+        "ALTER TABLE server_realm_configs ADD COLUMN custom_ip TEXT DEFAULT ''",
+        "ALTER TABLE server_realm_configs ADD COLUMN is_landing INTEGER DEFAULT 0",
+        "ALTER TABLE server_realm_configs ADD COLUMN custom_ipv6 TEXT DEFAULT ''",
+    ):
+        try:
+            c.execute(col_sql)
+        except Exception:
+            pass
     c.execute('''
         CREATE TABLE IF NOT EXISTS server_traffic_baselines (
             uuid TEXT PRIMARY KEY,
@@ -792,6 +800,16 @@ def fix_all_dangling_rules(default_fallback="PROXY"):
     return {"fixed": fixed_count}
 
 
+def _is_valid_public_ip(ip_str):
+    try:
+        ip_obj = ipaddress.ip_address(str(ip_str or "").strip())
+    except ValueError:
+        return False
+    if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_unspecified or ip_obj.is_link_local or ip_obj.is_multicast:
+        return False
+    return True
+
+
 def block_ip_permanently(ip_str):
     """
     Blocks an abandoned/deleted server IP or rogue attacker at the kernel firewall level (iptables).
@@ -801,8 +819,7 @@ def block_ip_permanently(ip_str):
     if not ip_str:
         return
     ip = ip_str.strip()
-    # Skip private, loopback, or self IPs
-    if ip in ["127.0.0.1", "::1", "localhost"] or ip.startswith("10.") or ip.startswith("192.168.") or ip.startswith("172."):
+    if not _is_valid_public_ip(ip):
         return
 
     # 1. Save to persistent file
@@ -924,7 +941,7 @@ def record_token_failure(client_ip):
     it is automatically identified as an uninstalled abandoned agent or brute-force attack
     and instantly blocked at the kernel iptables level.
     """
-    if not client_ip or client_ip in ["127.0.0.1", "::1"]:
+    if not _is_valid_public_ip(client_ip):
         return
     now = time.time()
     with _fail_tracker_lock:

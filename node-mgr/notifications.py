@@ -29,7 +29,7 @@ from config import (
     BASE_DIR, DATA_DIR, KOMARI_DB, NODES_DB,
     format_bytes, mark_node_failover_status, parse_iso_or_ts,
 )
-from server_ops import get_servers_with_stats, ping_node_handshake
+from server_ops import get_cached_servers_with_stats, ping_node_handshake
 from themes import send_file_to_telegram
 
 def dispatch_notification(title, message, level="info", rule_key=""):
@@ -178,9 +178,9 @@ def check_and_notify_events():
     now = int(time.time())
     now_dt = datetime.now()
 
-    # 1. Fetch live servers stats
+    # 1. Fetch live servers stats (reuse short TTL cache)
     try:
-        stats = get_servers_with_stats()
+        stats = get_cached_servers_with_stats()
         servers = stats.get("servers", [])
     except Exception as e:
         conn_n.close()
