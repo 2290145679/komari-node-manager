@@ -450,8 +450,32 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("renderTrafficChart", html)
         self.assertIn("renderProbeFilterBar", html)
         self.assertIn("renderNodeFilterBar", html)
+        self.assertIn("flagEmojiToIsoCode", html)
+        self.assertIn("REGION_CATALOG", html)
         self.assertNotIn("qrcode@1.5.3", html)
         self.assertNotIn("user-scalable=no", html)
+
+        # Verify flag emoji recognition against actual JS snippet when node is available
+        import shutil as _shutil, subprocess as _sub
+        if _shutil.which("node"):
+            start = html.index("const REGION_CATALOG = [")
+            end = html.index("function applySniPreset", start)
+            meta_start = html.index("function getRegionMeta", start)
+            meta_end = html.index("function updateCreateNodeDefaultName", meta_start)
+            js_snippet = (
+                "const state = { servers: [] };\n"
+                + html[start:end] + "\n"
+                + html[meta_start:meta_end] + "\n"
+                + "const assert = require('assert');\n"
+                + "assert.deepStrictEqual(getRegionMeta({ name: '甲骨文1', region: '🇸🇬' }).flag, '🇸🇬');\n"
+                + "assert.deepStrictEqual(getRegionMeta({ name: '甲骨文1', region: '🇸🇬' }).name, '新加坡');\n"
+                + "assert.deepStrictEqual(getRegionMeta({ name: 'Akike-番茄特供', region: '🇭🇰' }).flag, '🇭🇰');\n"
+                + "assert.deepStrictEqual(getRegionMeta({ name: 'Akike-番茄特供', region: '🇭🇰' }).name, '香港');\n"
+                + "assert.strictEqual(getRegionFlag('🇸🇬 新加坡 04'), '🇸🇬');\n"
+                + "assert.strictEqual(getRegionFlag({ name: 'Tokyo-1', region: 'JP' }), '🇯🇵');\n"
+            )
+            res = _sub.run(["node", "-e", js_snippet], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, f"JS region recognition test failed: {res.stderr}")
 
     def test_modular_architecture_and_clean_db_init(self):
         for mod_name in ["config", "themes", "sub_builder", "db_ops", "agent_script", "traffic", "server_ops", "notifications"]:
