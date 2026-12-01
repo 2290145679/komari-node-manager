@@ -1241,6 +1241,24 @@ rules:
             if not user_info:
                 self._send_json({"ok": False, "error": "无效的订阅凭证 (用户不存在)"}, 404)
                 return
+            if not check_admin_auth(self) and int(user_info.get("max_devices") or 0) > 0:
+                device_key = extract_portal_device_key(self, query=query)
+                dev_res = check_and_register_portal_device(
+                    user_info["id"], device_key, client_ip=self.get_client_ip() or ""
+                )
+                if not dev_res.get("allowed"):
+                    self._send_json({
+                        "ok": False,
+                        "error": dev_res.get("error") or "已超出同时登录设备上限",
+                        "max_devices": dev_res.get("max_devices", 0),
+                        "online_devices": dev_res.get("online_count", 0),
+                    }, 403)
+                    return
+                user_info["online_portal_devices"] = dev_res.get("online_count", user_info.get("online_portal_devices", 0))
+                user_info["online_devices"] = max(
+                    int(user_info.get("online_proxy_devices") or 0),
+                    int(user_info["online_portal_devices"] or 0),
+                )
             self._send_json({"ok": True, "user": user_info, "nodes": user_nodes})
             return
 
@@ -1252,9 +1270,10 @@ rules:
             sub_cols = [r[1] for r in c.fetchall()]
             has_creds = ('username' in sub_cols and 'password' in sub_cols)
             if has_creds:
-                c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password FROM subscriptions ORDER BY id ASC")
+                c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password, COALESCE(max_devices, 0) FROM subscriptions ORDER BY id ASC")
             else:
-                c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time FROM subscriptions ORDER BY id ASC")
+                c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, COALESCE(max_devices, 0) FROM subscriptions ORDER BY id ASC")
+            dev_stats_map = get_user_device_stats_map()
             users = []
             today_str = datetime.now().strftime("%Y-%m-%d")
             rules_cfg = get_subscription_rules()
@@ -1270,8 +1289,15 @@ rules:
                 limit_b = int(r[7] or 0) if len(r) > 7 and r[7] is not None else 0
                 used_b = int(r[8] or 0) if len(r) > 8 and r[8] is not None else 0
                 exp = str(r[9] or "").strip() if len(r) > 9 and r[9] is not None else ""
-                username = r[10] if len(r) > 10 and r[10] else uname
-                has_password = bool(len(r) > 11 and r[11])
+                if has_creds:
+                    username = r[10] if len(r) > 10 and r[10] else uname
+                    has_password = bool(len(r) > 11 and r[11])
+                    max_devices = max(0, int(r[12] or 0)) if len(r) > 12 and r[12] is not None else 0
+                else:
+                    username = uname
+                    has_password = False
+                    max_devices = max(0, int(r[10] or 0)) if len(r) > 10 and r[10] is not None else 0
+                u_dev = dev_stats_map.get(uid, {})
 
                 rem_b = max(0, limit_b - used_b) if limit_b > 0 else 0
                 pct = round((used_b / limit_b) * 100, 1) if limit_b > 0 else 0
@@ -1314,6 +1340,11 @@ rules:
                     "remark": rmk,
                     "created_at": cat,
                     "user_uuid": u_uuid,
+                    "max_devices": max_devices,
+                    "online_devices": int(u_dev.get("online_count", 0)),
+                    "online_proxy_devices": int(u_dev.get("proxy_count", 0)),
+                    "online_portal_devices": int(u_dev.get("portal_count", 0)),
+                    "active_devices": u_dev.get("devices", []),
                     "traffic_limit_bytes": limit_b,
                     "traffic_limit_gb": round(limit_b / (1024**3), 2) if limit_b > 0 else 0,
                     "traffic_limit_formatted": format_bytes(limit_b) if limit_b > 0 else "无限制",
@@ -1626,7 +1657,31 @@ rules:
             if (traffic_data and isinstance(traffic_data, dict)) or (server_traffic_delta and server_traffic_delta > 0):
                 invalidate_stats_cache()
 
-            self._send_json({"ok": True})
+            active_clients = body.get("active_clients") or {}
+            kick_devices, exceeded_events = sync_and_enforce_proxy_devices(server_uuid, active_clients)
+            if exceeded_events:
+                def _notify_device_exceeded(events):
+                    now_t = time.time()
+                    for ev in events:
+                        sid_key = f"dev_limit_{ev.get('sub_id')}"
+                        last_t = getattr(notifications, "_last_dev_alert_ts", {}).get(sid_key, 0)
+                        if now_t - last_t < 300:
+                            continue
+                        if not hasattr(notifications, "_last_dev_alert_ts"):
+                            notifications._last_dev_alert_ts = {}
+                        notifications._last_dev_alert_ts[sid_key] = now_t
+                        try:
+                            dispatch_notification(
+                                "订阅并发设备超限拦截",
+                                f"用户【{ev.get('sub_name')}】同时连接设备已超上限（限 {ev.get('max_devices')} 台），已自动踢断异常连接来源 IP: {ev.get('excess_ip')}",
+                                level="warning",
+                                rule_key="device_limit",
+                            )
+                        except Exception:
+                            pass
+                threading.Thread(target=_notify_device_exceeded, args=(exceeded_events,), daemon=True).start()
+
+            self._send_json({"ok": True, "kick_devices": kick_devices})
             return
 
         # Public User Portal Login Endpoint
@@ -1646,6 +1701,7 @@ rules:
                 self._send_json({"ok": False, "error": "请输入用户名和密码"}, 400)
                 return
 
+            matched_sub_id = None
             row = None
             with _db_conn(NODES_DB) as conn:
                 c = conn.cursor()
@@ -1660,6 +1716,7 @@ rules:
                     if cand:
                         matched_pwd, needs_rehash = verify_user_password(password, cand[2])
                         if matched_pwd:
+                            matched_sub_id = cand[0]
                             row = (cand[1],)
                             if needs_rehash:
                                 c.execute("UPDATE subscriptions SET password = ? WHERE id = ?", (hash_user_password(password), cand[0]))
@@ -1676,6 +1733,17 @@ rules:
             with _user_login_lock:
                 _user_login_fails.pop(client_ip, None)
 
+            device_key = extract_portal_device_key(self, body=body, query=query)
+            dev_res = check_and_register_portal_device(matched_sub_id, device_key, client_ip=client_ip)
+            if not dev_res.get("allowed"):
+                self._send_json({
+                    "ok": False,
+                    "error": dev_res.get("error") or "已达最大同时登录设备上限",
+                    "max_devices": dev_res.get("max_devices", 0),
+                    "online_devices": dev_res.get("online_count", 0),
+                }, 403)
+                return
+
             token = row[0]
             user_info, user_nodes = get_user_portal_payload(token, domain=self.get_req_domain(), proto=self.get_req_proto())
             if not user_info:
@@ -1688,6 +1756,14 @@ rules:
                 "user": user_info,
                 "nodes": user_nodes
             })
+            return
+
+        # Public User Portal Logout Endpoint (frees device slot immediately)
+        if path in ["/api/user/logout", "/api/node-mgr/user/logout"]:
+            token = str(body.get("token") or query.get("token", [""])[0] or "").strip()
+            device_key = extract_portal_device_key(self, body=body, query=query)
+            released = release_portal_device(token, device_key)
+            self._send_json({"ok": True, "released": released})
             return
 
         # Save subscription rules
@@ -1994,6 +2070,10 @@ rules:
             traffic_limit_gb = float(body.get("traffic_limit_gb") or 0)
             limit_bytes = int(traffic_limit_gb * (1024**3)) if traffic_limit_gb > 0 else 0
             expire_time = str(body.get("expire_time") or "").strip()
+            try:
+                max_devices = max(0, min(9999, int(body.get("max_devices") or 0)))
+            except (TypeError, ValueError):
+                max_devices = 0
             new_tok = secrets.token_hex(16)
             new_uuid = str(uuid.uuid4())
             conn = sqlite3.connect(NODES_DB)
@@ -2010,11 +2090,11 @@ rules:
                     return
 
             if 'username' in cols and 'password' in cols:
-                c.execute("INSERT INTO subscriptions (token, name, username, password, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time) VALUES (?, ?, ?, ?, 1, ?, ?, ?, 0, ?)",
-                          (new_tok, name, username, hash_user_password(password), remark, new_uuid, limit_bytes, expire_time))
+                c.execute("INSERT INTO subscriptions (token, name, username, password, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, max_devices) VALUES (?, ?, ?, ?, 1, ?, ?, ?, 0, ?, ?)",
+                          (new_tok, name, username, hash_user_password(password), remark, new_uuid, limit_bytes, expire_time, max_devices))
             else:
-                c.execute("INSERT INTO subscriptions (token, name, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time) VALUES (?, ?, 1, ?, ?, ?, 0, ?)",
-                          (new_tok, name, remark, new_uuid, limit_bytes, expire_time))
+                c.execute("INSERT INTO subscriptions (token, name, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, max_devices) VALUES (?, ?, 1, ?, ?, ?, 0, ?, ?)",
+                          (new_tok, name, remark, new_uuid, limit_bytes, expire_time, max_devices))
             new_id = c.lastrowid
             conn.commit()
             conn.close()
@@ -2036,6 +2116,8 @@ rules:
                     "enabled": True,
                     "remark": remark,
                     "user_uuid": new_uuid,
+                    "max_devices": max_devices,
+                    "online_devices": 0,
                     "traffic_limit_bytes": limit_bytes,
                     "traffic_limit_gb": traffic_limit_gb,
                     "traffic_used_bytes": 0,
@@ -2070,6 +2152,11 @@ rules:
             limit_bytes = int(traffic_limit_gb * (1024**3)) if traffic_limit_gb > 0 else 0
             expire_time = str(body.get("expire_time") or "").strip()
             traffic_used_gb = body.get("traffic_used_gb")
+            has_max_devices = ("max_devices" in body and body.get("max_devices") is not None)
+            try:
+                max_devices = max(0, min(9999, int(body.get("max_devices") or 0))) if has_max_devices else None
+            except (TypeError, ValueError):
+                max_devices = 0
 
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
@@ -2111,6 +2198,21 @@ rules:
                 else:
                     c.execute("UPDATE subscriptions SET name=?, remark=?, traffic_limit_bytes=?, expire_time=? WHERE id=?",
                               (name, remark, limit_bytes, expire_time, uid))
+            if max_devices is not None:
+                c.execute("UPDATE subscriptions SET max_devices = ? WHERE id = ?", (max_devices, uid))
+                if max_devices > 0:
+                    c.execute(
+                        """
+                        SELECT id FROM user_device_sessions
+                        WHERE sub_id = ? AND device_type = 'portal'
+                        ORDER BY created_at ASC, id ASC
+                        """,
+                        (uid,),
+                    )
+                    p_ids = [r[0] for r in c.fetchall()]
+                    if len(p_ids) > max_devices:
+                        trim_ids = p_ids[max_devices:]
+                        c.executemany("DELETE FROM user_device_sessions WHERE id = ?", [(x,) for x in trim_ids])
             conn.commit()
             conn.close()
             get_active_user_uuids(force_refresh=True)
@@ -2185,8 +2287,19 @@ rules:
             self._send_json({"ok": True})
             return
 
+        if path in ["/api/sub/users/kick-devices", "/api/node-mgr/sub/users/kick-devices"]:
+            uid = body.get("id")
+            if not uid:
+                self._send_json({"ok": False, "error": "缺少用户 ID"}, 400)
+                return
+            removed = clear_user_devices(uid)
+            self._send_json({"ok": True, "cleared": removed, "msg": "已清空该用户在线设备记录，并将在 2 秒内踢断现存代理连接"})
+            return
+
         if path in ["/api/sub/users/delete", "/api/node-mgr/sub/users/delete"]:
             uid = body.get("id")
+            if uid:
+                clear_user_devices(uid)
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
             c.execute("DELETE FROM subscriptions WHERE id = ?", (uid,))

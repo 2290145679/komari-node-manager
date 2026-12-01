@@ -653,6 +653,212 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         conn.close()
         self.assertEqual(resp_413.status, 413)
 
+    def test_device_limit_enforcement_portal_and_proxy_kick(self):
+        # 1. Create a user with max_devices = 1
+        st_c, _, raw_c = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={
+                "username": "devlimit1",
+                "name": "DevLimitUser",
+                "password": "StrongUserPass!99",
+                "max_devices": 1,
+            },
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_c, 200)
+        u_obj = json.loads(raw_c.decode("utf-8"))["user"]
+        uid = u_obj["id"]
+        tok = u_obj["token"]
+        self.assertEqual(u_obj["max_devices"], 1)
+
+        # 2. Portal login limit: Device A allowed (200), Device B blocked (403)
+        st_a, _, raw_a = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "devlimit1", "password": "StrongUserPass!99", "device_id": "dev-phone-a"},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Device-Id": "dev-phone-a"},
+        )
+        self.assertEqual(st_a, 200)
+        self.assertEqual(json.loads(raw_a.decode("utf-8"))["user"]["max_devices"], 1)
+
+        st_b, _, raw_b = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "devlimit1", "password": "StrongUserPass!99", "device_id": "dev-laptop-b"},
+            headers={"X-Forwarded-For": "198.51.100.20", "X-Device-Id": "dev-laptop-b"},
+        )
+        self.assertEqual(st_b, 403)
+        self.assertIn("设备", json.loads(raw_b.decode("utf-8"))["error"])
+
+        # Direct token lookup from Device B is also blocked (403) when non-admin
+        st_info_b, _, _ = self._request(
+            "GET",
+            f"/api/node-mgr/user/info?token={tok}",
+            headers={"X-Forwarded-For": "198.51.100.20", "X-Device-Id": "dev-laptop-b"},
+        )
+        self.assertEqual(st_info_b, 403)
+
+        # Same Device A refreshing info stays allowed (200)
+        st_info_a, _, _ = self._request(
+            "GET",
+            f"/api/node-mgr/user/info?token={tok}",
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Device-Id": "dev-phone-a"},
+        )
+        self.assertEqual(st_info_a, 200)
+
+        # Device A logs out -> slot released -> Device B can now log in (200)
+        st_out, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/logout",
+            body={"token": tok, "device_id": "dev-phone-a"},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Device-Id": "dev-phone-a"},
+        )
+        self.assertEqual(st_out, 200)
+
+        st_b2, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "devlimit1", "password": "StrongUserPass!99", "device_id": "dev-laptop-b"},
+            headers={"X-Forwarded-For": "198.51.100.20", "X-Device-Id": "dev-laptop-b"},
+        )
+        self.assertEqual(st_b2, 200)
+
+        # Admin kick-devices frees portal slot -> Device C can log in
+        st_kick_adm, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/kick-devices",
+            body={"id": uid},
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_kick_adm, 200)
+        st_c_log, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "devlimit1", "password": "StrongUserPass!99", "device_id": "dev-tablet-c"},
+            headers={"X-Forwarded-For": "203.0.113.77", "X-Device-Id": "dev-tablet-c"},
+        )
+        self.assertEqual(st_c_log, 200)
+
+        # 3. Proxy concurrent device limit & real agent Clash API connection kill
+        # First clear devices so we start clean with IPv6 /64 prefix grouping check
+        self._request(
+            "POST",
+            "/api/node-mgr/sub/users/kick-devices",
+            body={"id": uid},
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        # Clear pending manual kick flag for test isolation before normal enforcement check
+        self.srv_mod.db_ops._pending_kick_subs.pop(uid, None)
+
+        # Same IPv6 /64 addresses count as 1 device -> allowed, zero kicks
+        st_v6_ok, _, raw_v6_ok = self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={"active_clients": {str(uid): ["2001:db8:aa:bb::11", "2001:db8:aa:bb::22"]}},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+        self.assertEqual(st_v6_ok, 200)
+        self.assertEqual(json.loads(raw_v6_ok.decode("utf-8"))["kick_devices"], {})
+
+        # Adding a different /64 subnet triggers kick on excess /64 only
+        st_v6_over, _, raw_v6_over = self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={"active_clients": {str(uid): ["2001:db8:aa:bb::11", "2001:db8:aa:cc::99"]}},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+        self.assertEqual(st_v6_over, 200)
+        self.assertEqual(json.loads(raw_v6_over.decode("utf-8"))["kick_devices"], {str(uid): ["2001:db8:aa:cc::99"]})
+
+        # Reset and test actual generated agent Python snippet kicking Clash API connections
+        self._request(
+            "POST",
+            "/api/node-mgr/sub/users/kick-devices",
+            body={"id": uid},
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.srv_mod.db_ops._pending_kick_subs.pop(uid, None)
+
+        # Seed Device 1 IP first so Device 1 owns the 1 allowed slot
+        self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={"active_clients": {str(uid): ["203.0.113.10"]}},
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+
+        deleted_cids = []
+
+        class _MockClashHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                payload = json.dumps({
+                    "downloadTotal": 100,
+                    "uploadTotal": 50,
+                    "connections": [
+                        {
+                            "id": "conn-allow-1",
+                            "upload": 20,
+                            "download": 40,
+                            "chains": [f"out-sub-{uid}"],
+                            "metadata": {"sourceIP": "203.0.113.10", "sourcePort": "50001"},
+                        },
+                        {
+                            "id": "conn-excess-2",
+                            "upload": 10,
+                            "download": 20,
+                            "chains": [f"out-sub-{uid}"],
+                            "metadata": {"sourceIP": "198.51.100.88", "sourcePort": "50002"},
+                        },
+                    ],
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def do_DELETE(self):
+                deleted_cids.append(self.path.split("/")[-1])
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        clash_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockClashHandler)
+        clash_port = clash_srv.server_address[1]
+        clash_t = threading.Thread(target=clash_srv.serve_forever, daemon=True)
+        clash_t.start()
+        try:
+            sync_script = self.srv_mod.build_node_sync_script(f"http://127.0.0.1:{self.port}", "agent-tok-1")
+            import re as _re, subprocess as _sub, tempfile as _tf
+            m = _re.search(r"python3 -c '\n([\s\S]*?)\n' \"\$MASTER_URL\" \"\$TOKEN\"", sync_script)
+            self.assertIsNotNone(m, "Could not extract agent python collector snippet")
+            tmp_state = os.path.join(self.tmpdir, "agent_sb_state.json")
+            py_code = m.group(1).replace("http://127.0.0.1:9090", f"http://127.0.0.1:{clash_port}").replace("/tmp/sb_traffic_state.json", tmp_state)
+            proc = _sub.run(
+                [sys.executable, "-c", py_code, f"http://127.0.0.1:{self.port}", "agent-tok-1"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, f"Agent collector snippet failed: {proc.stderr}")
+            self.assertEqual(deleted_cids, ["conn-excess-2"])
+        finally:
+            clash_srv.shutdown()
+            clash_srv.server_close()
+
+        # Verify /api/node-mgr/sub/users reports online device counts accurately
+        st_u, _, raw_u = self._request(
+            "GET",
+            "/api/node-mgr/sub/users",
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_u, 200)
+        matched_u = [x for x in json.loads(raw_u.decode("utf-8"))["users"] if x["id"] == uid][0]
+        self.assertEqual(matched_u["max_devices"], 1)
+        self.assertEqual(matched_u["online_proxy_devices"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

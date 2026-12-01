@@ -240,9 +240,15 @@
             </div>
           </div>
 
-          <div class="pt-3 border-t border-slate-100 dark:border-zinc-800">
-            <div class="text-[10px] text-slate-400">专属 UUID 授权标识</div>
-            <div id="userUuidDisplay" class="font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate mt-0.5 select-all">--</div>
+          <div class="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
+            <div class="flex items-center justify-between text-[10px]">
+              <span class="text-slate-400">同时在线设备限制</span>
+              <span id="deviceLimitDisplay" class="font-bold text-purple-600 dark:text-purple-400">无限制</span>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">专属 UUID 授权标识</div>
+              <div id="userUuidDisplay" class="font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate mt-0.5 select-all">--</div>
+            </div>
           </div>
         </div>
 
@@ -437,6 +443,15 @@
       return str;
     }
 
+    function getPortalDeviceId() {
+      let did = localStorage.getItem('komari_device_id');
+      if (!did || !/^[a-zA-Z0-9_.\-:]{4,64}$/.test(did)) {
+        did = 'web_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        localStorage.setItem('komari_device_id', did);
+      }
+      return did;
+    }
+
     async function loadUserData(token) {
       token = extractToken(token);
       if (!token) {
@@ -445,7 +460,9 @@
       }
 
       try {
-        const res = await fetch(`/api/node-mgr/user/info?token=${encodeURIComponent(token)}`).then(r => r.json());
+        const res = await fetch(`/api/node-mgr/user/info?token=${encodeURIComponent(token)}`, {
+          headers: { 'X-Device-Id': getPortalDeviceId() }
+        }).then(r => r.json());
         if (!res || !res.ok || !res.user) {
           showToast(res && res.error ? res.error : '无效的订阅凭据，请重新输入', 'error');
           showLoginView();
@@ -477,6 +494,12 @@
       document.getElementById('userNameDisplay').textContent = user.name || '专属用户';
       document.getElementById('userRemarkDisplay').textContent = user.remark ? `备注: ${user.remark}` : `创建时间: ${user.created_at || '近期'}`;
       document.getElementById('userUuidDisplay').textContent = user.user_uuid || '统一授权密码';
+      const devLimitEl = document.getElementById('deviceLimitDisplay');
+      if (devLimitEl) {
+        const maxDev = Number(user.max_devices || 0);
+        const onDev = Number(user.online_devices || 0);
+        devLimitEl.textContent = maxDev > 0 ? `${onDev} / ${maxDev} 台` : `不限制 (当前 ${onDev} 台)`;
+      }
 
       // Status indicator
       const badge = document.getElementById('userStatusBadge');
@@ -690,8 +713,8 @@
         // 1. Try user login first
         const res = await fetch('/api/node-mgr/user/login', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
+          headers: { 'Content-Type': 'application/json', 'X-Device-Id': getPortalDeviceId() },
+          body: JSON.stringify({ username, password, device_id: getPortalDeviceId() })
         }).then(r => r.json()).catch(() => null);
 
         if (res && res.ok && res.user) {
@@ -723,7 +746,17 @@
       }
     }
 
-    function logout() {
+    async function logout() {
+      const token = localStorage.getItem('komari_sub_token') || (currentUserData && currentUserData.user && currentUserData.user.token) || '';
+      if (token) {
+        try {
+          await fetch('/api/node-mgr/user/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Device-Id': getPortalDeviceId() },
+            body: JSON.stringify({ token, device_id: getPortalDeviceId() })
+          });
+        } catch(e) {}
+      }
       localStorage.removeItem('komari_sub_token');
       currentUserData = null;
       if (document.getElementById('usernameInput')) document.getElementById('usernameInput').value = '';
