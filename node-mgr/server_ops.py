@@ -506,32 +506,35 @@ def parse_proxy_link(link):
         "enabled": 1
     }
     try:
+        def _clean_ctrl(val):
+            return re.sub(r"[\r\n\x00-\x1f\x7f]", "", str(val or "")).strip()
+
         if link.startswith("vmess://"):
             b64_str = link[8:]
             b64_str += '=' * (-len(b64_str) % 4)
             data = json.loads(base64.b64decode(b64_str).decode('utf-8', errors='ignore'))
-            node["name"] = data.get("ps") or "VMess 节点"
-            node["server_ip"] = data.get("add") or ""
+            node["name"] = _clean_ctrl(data.get("ps")) or "VMess 节点"
+            node["server_ip"] = _clean_ctrl(data.get("add"))
             node["port"] = int(data.get("port") or 443)
-            node["uuid_or_passwd"] = data.get("id") or ""
+            node["uuid_or_passwd"] = _clean_ctrl(data.get("id"))
             node["protocol"] = "vmess_ws" if data.get("net") == "ws" else "vmess"
-            node["ws_path"] = data.get("path") or ""
-            node["sni"] = data.get("sni") or data.get("host") or ""
+            node["ws_path"] = _clean_ctrl(data.get("path"))
+            node["sni"] = _clean_ctrl(data.get("sni") or data.get("host"))
             return node
 
         parsed = urlparse(link)
         scheme = parsed.scheme.lower()
-        node["name"] = urllib.parse.unquote(parsed.fragment) if parsed.fragment else f"{scheme.upper()} 节点"
-        node["server_ip"] = parsed.hostname or ""
+        node["name"] = _clean_ctrl(urllib.parse.unquote(parsed.fragment)) if parsed.fragment else f"{scheme.upper()} 节点"
+        node["server_ip"] = _clean_ctrl(parsed.hostname)
         node["port"] = parsed.port or 443
-        node["uuid_or_passwd"] = urllib.parse.unquote(parsed.username or "")
+        node["uuid_or_passwd"] = _clean_ctrl(urllib.parse.unquote(parsed.username or ""))
         
         qs = parse_qs(parsed.query)
-        node["sni"] = qs.get("sni", [""])[0] or qs.get("peer", [""])[0] or ""
-        node["flow"] = qs.get("flow", [""])[0]
-        node["public_key"] = qs.get("pbk", [""])[0]
-        node["short_id"] = qs.get("sid", [""])[0]
-        node["ws_path"] = qs.get("path", [""])[0]
+        node["sni"] = _clean_ctrl(qs.get("sni", [""])[0] or qs.get("peer", [""])[0])
+        node["flow"] = _clean_ctrl(qs.get("flow", [""])[0])
+        node["public_key"] = _clean_ctrl(qs.get("pbk", [""])[0])
+        node["short_id"] = _clean_ctrl(qs.get("sid", [""])[0])
+        node["ws_path"] = _clean_ctrl(qs.get("path", [""])[0])
 
         if scheme in ["vless"]:
             security = qs.get("security", [""])[0]
@@ -635,108 +638,95 @@ def get_cached_servers_with_stats():
         _stats_cache["data"] = data
         return data
 
+_housekeeping_lock = threading.Lock()
+_last_housekeeping_ts = 0.0
+
+
 def get_servers_with_stats():
+    global _last_housekeeping_ts
     servers = []
     if not os.path.exists(KOMARI_DB):
         return {"ok": True, "servers": [], "singbox_online_count": 0, "total_servers": 0, "total_traffic": 0, "total_raw_traffic": 0}
 
-    conn_k = sqlite3.connect(KOMARI_DB)
-    conn_k.row_factory = sqlite3.Row
-    c_k = conn_k.cursor()
-    c_k.execute('SELECT * FROM clients ORDER BY weight DESC, name ASC')
-    clients = [dict(r) for r in c_k.fetchall()]
-    conn_k.close()
+    with _db_conn(KOMARI_DB) as conn_k:
+        conn_k.row_factory = sqlite3.Row
+        c_k = conn_k.cursor()
+        c_k.execute('SELECT * FROM clients ORDER BY weight DESC, name ASC')
+        clients = [dict(r) for r in c_k.fetchall()]
 
-    # Auto-sync ping tasks with all_clients=1 & auto-heal missing server IPs
-    try:
-        sync_ping_tasks_all_clients()
-        auto_repair_node_ips()
-    except Exception as e:
-        pass
+    # Throttle periodic ping sync, IP repair, and orphan cleanup to once per 60s
+    now_hk = time.time()
+    run_hk = False
+    with _housekeeping_lock:
+        if now_hk - _last_housekeeping_ts >= 60.0:
+            _last_housekeeping_ts = now_hk
+            run_hk = True
 
-    # Auto-cleanup orphan nodes whose server was deleted from Komari (including relay/landing machines)
-    try:
-        valid_uuids = set(r["uuid"] for r in clients)
-        conn_clean = sqlite3.connect(NODES_DB)
-        c_clean = conn_clean.cursor()
-        c_clean.execute("SELECT id, server_uuid, name, is_relay, relay_server_uuid FROM nodes WHERE is_external = 0 AND server_uuid != 'external'")
-        all_self_nodes = c_clean.fetchall()
-        orphan_nodes = []
-        for r in all_self_nodes:
-            nid, suuid, nname, is_r, r_suuid = r[0], r[1], r[2], r[3], r[4]
-            # 1. Main host (landing/server) no longer exists in Komari
-            if suuid not in valid_uuids:
-                orphan_nodes.append((nid, suuid, nname))
-            # 2. Relay node whose relay machine no longer exists in Komari
-            elif is_r and r_suuid and r_suuid not in valid_uuids:
-                orphan_nodes.append((nid, r_suuid, nname))
+    if run_hk:
+        try:
+            sync_ping_tasks_all_clients()
+            auto_repair_node_ips()
+        except Exception:
+            pass
 
-        if orphan_nodes:
-            orphan_ids = [r[0] for r in orphan_nodes]
-            c_clean.execute(f"DELETE FROM nodes WHERE id IN ({','.join('?' * len(orphan_ids))})", orphan_ids)
-            conn_clean.commit()
-            for oid, osuuid, oname in orphan_nodes:
-                redirect_rules_for_node(oname, "PROXY")
-        conn_clean.close()
-    except Exception as e:
-        pass
+        # Auto-cleanup orphan nodes whose server was deleted from Komari (including relay/landing machines)
+        try:
+            valid_uuids = set(r["uuid"] for r in clients)
+            with _db_conn(NODES_DB) as conn_clean:
+                c_clean = conn_clean.cursor()
+                c_clean.execute("SELECT id, server_uuid, name, is_relay, relay_server_uuid FROM nodes WHERE is_external = 0 AND server_uuid != 'external'")
+                all_self_nodes = c_clean.fetchall()
+                orphan_nodes = []
+                for r in all_self_nodes:
+                    nid, suuid, nname, is_r, r_suuid = r[0], r[1], r[2], r[3], r[4]
+                    if suuid not in valid_uuids:
+                        orphan_nodes.append((nid, suuid, nname))
+                    elif is_r and r_suuid and r_suuid not in valid_uuids:
+                        orphan_nodes.append((nid, r_suuid, nname))
 
-    conn_n = sqlite3.connect(NODES_DB)
-    c_n = conn_n.cursor()
-    c_n.execute("SELECT token, last_seen FROM agent_heartbeats")
-    heartbeats = dict(c_n.fetchall())
-    c_n.execute("CREATE TABLE IF NOT EXISTS realm_heartbeats (token TEXT PRIMARY KEY, last_seen INTEGER)")
-    c_n.execute("SELECT token, last_seen FROM realm_heartbeats")
-    realm_heartbeats = dict(c_n.fetchall())
-    c_n.execute("CREATE TABLE IF NOT EXISTS server_realm_configs (uuid TEXT PRIMARY KEY, has_realm INTEGER DEFAULT 0, custom_ip TEXT DEFAULT '', is_landing INTEGER DEFAULT 0, custom_ipv6 TEXT DEFAULT '', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-    try:
-        c_n.execute("ALTER TABLE server_realm_configs ADD COLUMN custom_ip TEXT DEFAULT ''")
-    except Exception:
-        pass
-    try:
-        c_n.execute("ALTER TABLE server_realm_configs ADD COLUMN is_landing INTEGER DEFAULT 0")
-    except Exception:
-        pass
-    try:
-        c_n.execute("ALTER TABLE server_realm_configs ADD COLUMN custom_ipv6 TEXT DEFAULT ''")
-    except Exception:
-        pass
-    c_n.execute("SELECT uuid, has_realm, custom_ip, is_landing, custom_ipv6 FROM server_realm_configs")
-    realm_configs = {r[0]: (r[1], r[2] if len(r) > 2 else '', r[3] if len(r) > 3 else 0, r[4] if len(r) > 4 else '') for r in c_n.fetchall()}
-    c_n.execute("SELECT DISTINCT relay_server_uuid FROM nodes WHERE is_relay = 1")
-    active_relay_uuids = set(r[0] for r in c_n.fetchall() if r[0])
-    c_n.execute("SELECT uuid, baseline_up, baseline_down FROM server_traffic_baselines")
-    baselines = {r[0]: (r[1], r[2]) for r in c_n.fetchall()}
+                if orphan_nodes:
+                    orphan_ids = [r[0] for r in orphan_nodes]
+                    c_clean.execute(f"DELETE FROM nodes WHERE id IN ({','.join('?' * len(orphan_ids))})", orphan_ids)
+                    conn_clean.commit()
+                    for oid, osuuid, oname in orphan_nodes:
+                        redirect_rules_for_node(oname, "PROXY")
+        except Exception:
+            pass
 
-    c_n.execute("CREATE TABLE IF NOT EXISTS server_node_traffic (server_uuid TEXT PRIMARY KEY, traffic_used_bytes INTEGER DEFAULT 0, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-    c_n.execute("SELECT server_uuid, traffic_used_bytes FROM server_node_traffic")
-    server_node_traffic_map = dict(c_n.fetchall())
+    with _db_conn(NODES_DB) as conn_n:
+        c_n = conn_n.cursor()
+        c_n.execute("SELECT token, last_seen FROM agent_heartbeats")
+        heartbeats = dict(c_n.fetchall())
+        c_n.execute("SELECT token, last_seen FROM realm_heartbeats")
+        realm_heartbeats = dict(c_n.fetchall())
+        c_n.execute("SELECT uuid, has_realm, custom_ip, is_landing, custom_ipv6 FROM server_realm_configs")
+        realm_configs = {r[0]: (r[1], r[2] if len(r) > 2 else '', r[3] if len(r) > 3 else 0, r[4] if len(r) > 4 else '') for r in c_n.fetchall()}
+        c_n.execute("SELECT DISTINCT relay_server_uuid FROM nodes WHERE is_relay = 1")
+        active_relay_uuids = set(r[0] for r in c_n.fetchall() if r[0])
+        c_n.execute("SELECT uuid, baseline_up, baseline_down FROM server_traffic_baselines")
+        baselines = {r[0]: (r[1], r[2]) for r in c_n.fetchall()}
+        c_n.execute("SELECT server_uuid, traffic_used_bytes FROM server_node_traffic")
+        server_node_traffic_map = dict(c_n.fetchall())
 
-    c_n.execute("PRAGMA table_info(nodes)")
-    n_cols = [r[1] for r in c_n.fetchall()]
-    if 'traffic_used_bytes' not in n_cols:
-        c_n.execute("ALTER TABLE nodes ADD COLUMN traffic_used_bytes INTEGER DEFAULT 0")
+        c_n.execute("SELECT id, server_uuid, name, server_ip, port, enabled, protocol, sni, COALESCE(traffic_used_bytes, 0) FROM nodes WHERE is_external = 0 AND server_uuid != 'external'")
+        nodes_by_server = {}
+        for r in c_n.fetchall():
+            nodes_by_server.setdefault(r[1], []).append(r)
 
-    c_n.execute("SELECT id, server_uuid, name, server_ip, port, enabled, protocol, sni, COALESCE(traffic_used_bytes, 0) FROM nodes WHERE is_external = 0 AND server_uuid != 'external'")
-    nodes_by_server = {}
-    for r in c_n.fetchall():
-        nodes_by_server.setdefault(r[1], []).append(r)
-
-    c_n.execute("SELECT id, name, username, traffic_limit_bytes, traffic_used_bytes, enabled, remark, expire_time FROM subscriptions ORDER BY traffic_used_bytes DESC")
-    users_traffic = [
-        {
-            "id": r[0],
-            "name": r[1] or "用户",
-            "username": r[2] or r[1] or "user",
-            "traffic_limit_bytes": int(r[3] or 0),
-            "traffic_used_bytes": int(r[4] or 0),
-            "enabled": bool(r[5]),
-            "remark": r[6] or "",
-            "expire_time": r[7] or ""
-        }
-        for r in c_n.fetchall()
-    ]
-    conn_n.close()
+        c_n.execute("SELECT id, name, username, traffic_limit_bytes, traffic_used_bytes, enabled, remark, expire_time FROM subscriptions ORDER BY traffic_used_bytes DESC")
+        users_traffic = [
+            {
+                "id": r[0],
+                "name": r[1] or "用户",
+                "username": r[2] or r[1] or "user",
+                "traffic_limit_bytes": int(r[3] or 0),
+                "traffic_used_bytes": int(r[4] or 0),
+                "enabled": bool(r[5]),
+                "remark": r[6] or "",
+                "expire_time": r[7] or ""
+            }
+            for r in c_n.fetchall()
+        ]
 
     # Query real-time instantaneous metrics from Komari internal recent API (live second-by-second)
     recent_metrics = {}
@@ -756,25 +746,26 @@ def get_servers_with_stats():
     except Exception:
         pass
 
-    # Historical metrics fallback (from SQLite metric_rollups)
+    # Historical metrics fallback (only scan metrics.db when at least one server lacks a baseline)
+    missing_baseline_uuids = [r["uuid"] for r in clients if r["uuid"] not in baselines]
     first_seen_by_uuid = {}
-    if os.path.exists(METRICS_DB):
+    if missing_baseline_uuids and os.path.exists(METRICS_DB):
         try:
-            conn_m = sqlite3.connect(METRICS_DB)
-            c_m = conn_m.cursor()
-            # First recorded value by Komari (to establish initial baseline if needed)
-            c_m.execute("""
-                SELECT s.entity_id, s.metric_name, min(r.first_val)
-                FROM metric_series s
-                JOIN metric_rollups r ON s.id = r.series_id
-                WHERE s.metric_name IN ('net.total.up', 'net.total.down')
-                GROUP BY s.entity_id, s.metric_name
-            """)
-            for eid, mname, val in c_m.fetchall():
-                if eid not in first_seen_by_uuid:
-                    first_seen_by_uuid[eid] = {}
-                first_seen_by_uuid[eid][mname] = val
-            conn_m.close()
+            with _db_conn(METRICS_DB) as conn_m:
+                c_m = conn_m.cursor()
+                placeholders = ",".join("?" * len(missing_baseline_uuids))
+                c_m.execute(f"""
+                    SELECT s.entity_id, s.metric_name, min(r.first_val)
+                    FROM metric_series s
+                    JOIN metric_rollups r ON s.id = r.series_id
+                    WHERE s.entity_id IN ({placeholders})
+                      AND s.metric_name IN ('net.total.up', 'net.total.down')
+                    GROUP BY s.entity_id, s.metric_name
+                """, missing_baseline_uuids)
+                for eid, mname, val in c_m.fetchall():
+                    if eid not in first_seen_by_uuid:
+                        first_seen_by_uuid[eid] = {}
+                    first_seen_by_uuid[eid][mname] = val
         except Exception:
             pass
 

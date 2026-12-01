@@ -283,7 +283,7 @@ fi
 
 if [ -n "$CUSTOM_IP" ] || [ -n "$CUSTOM_IPV6" ]; then
   echo "[Info] 本机公网入站 IPv4: ${CUSTOM_IP:-未分配}, IPv6: ${CUSTOM_IPV6:-未分配}"
-  curl -s -k -m 6 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/set-server-ip?ip=$CUSTOM_IP&ipv6=$CUSTOM_IPV6" >/dev/null 2>&1 || true
+  curl -s -m 6 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/set-server-ip?ip=$CUSTOM_IP&ipv6=$CUSTOM_IPV6" >/dev/null 2>&1 || true
 fi
 
 echo "======================================================"
@@ -382,9 +382,9 @@ if [ ! -f /usr/local/bin/sing-box ] || ! /usr/local/bin/sing-box version >/dev/n
   for dl_url in "https://ghfast.top/${TAR_URL}" "${TAR_URL}" "${MASTER_URL}/api/node-mgr/dl/sing-box-1.14.4-linux-${SING_ARCH}${MUSL_SUFFIX}.tar.gz"; do
     echo "[Info] Trying Sing-box download from: ${dl_url}"
     if command -v curl >/dev/null 2>&1; then
-      curl -fsSL -k -m 25 "$dl_url" -o /tmp/sing-box.tar.gz 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
+      curl -fsSL -m 25 "$dl_url" -o /tmp/sing-box.tar.gz 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
     elif command -v wget >/dev/null 2>&1; then
-      wget -qO /tmp/sing-box.tar.gz --no-check-certificate -T 25 "$dl_url" 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
+      wget -qO /tmp/sing-box.tar.gz -T 25 "$dl_url" 2>/dev/null && [ -s /tmp/sing-box.tar.gz ] && break
     fi
   done
 
@@ -450,9 +450,9 @@ if [ "$INSTALL_PROBE" -eq 1 ]; then
   echo "[4/5] Installing Komari Monitor Agent..."
 DOWNLOADER=""
 if command -v curl >/dev/null 2>&1; then
-  DOWNLOADER="curl -fsSL -k -m 20"
+  DOWNLOADER="curl -fsSL -m 20"
 elif command -v wget >/dev/null 2>&1; then
-  DOWNLOADER="wget -qO- --no-check-certificate -T 20"
+  DOWNLOADER="wget -qO- -T 20"
 fi
 PROBE_ARGS=("-e" "$MASTER_URL" "-t" "$TOKEN")
 if [ -n "$CUSTOM_IP" ]; then
@@ -813,8 +813,7 @@ if deltas or node_deltas or tot_d > 0:
                 "User-Agent": "komari-node-sync/1.0",
             }
         )
-        ctx = ssl._create_unverified_context()
-        urllib.request.urlopen(post_req, timeout=5, context=ctx)
+        urllib.request.urlopen(post_req, timeout=5)
     except Exception: pass
 ' "$MASTER_URL" "$TOKEN" >/dev/null 2>&1 || true
     fi
@@ -836,9 +835,9 @@ if deltas or node_deltas or tot_d > 0:
 
     CFG_ETAG=$(cat /etc/sing-box/config.etag 2>/dev/null || true)
     if [ -n "$CFG_ETAG" ] && [ -f "$CONFIG_FILE" ]; then
-      HTTP_CODE=$(curl -k -s -m 10 -D /tmp/node_cfg.hdr -H "X-Agent-Token: $TOKEN" -H "If-None-Match: $CFG_ETAG" -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || echo "000")
+      HTTP_CODE=$(curl -s -m 10 -D /tmp/node_cfg.hdr -H "X-Agent-Token: $TOKEN" -H "If-None-Match: $CFG_ETAG" -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || echo "000")
     else
-      HTTP_CODE=$(curl -k -s -m 10 -D /tmp/node_cfg.hdr -H "X-Agent-Token: $TOKEN" -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || echo "000")
+      HTTP_CODE=$(curl -s -m 10 -D /tmp/node_cfg.hdr -H "X-Agent-Token: $TOKEN" -o /tmp/node_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || echo "000")
     fi
     if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
       UNAUTH_FAIL_COUNT=$((UNAUTH_FAIL_COUNT + 1))
@@ -911,9 +910,9 @@ if deltas or node_deltas or tot_d > 0:
     # Sync Realm port forward rules
     REALM_ETAG=$(cat /etc/realm/config.etag 2>/dev/null || true)
     if [ -n "$REALM_ETAG" ] && [ -f /etc/realm/config.toml ]; then
-      REALM_HTTP=$(curl -k -s -m 10 -D /tmp/realm_cfg.hdr -H "X-Agent-Token: $TOKEN" -H "If-None-Match: $REALM_ETAG" -o /tmp/realm_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || echo "000")
+      REALM_HTTP=$(curl -s -m 10 -D /tmp/realm_cfg.hdr -H "X-Agent-Token: $TOKEN" -H "If-None-Match: $REALM_ETAG" -o /tmp/realm_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || echo "000")
     else
-      REALM_HTTP=$(curl -k -s -m 10 -D /tmp/realm_cfg.hdr -H "X-Agent-Token: $TOKEN" -o /tmp/realm_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || echo "000")
+      REALM_HTTP=$(curl -s -m 10 -D /tmp/realm_cfg.hdr -H "X-Agent-Token: $TOKEN" -o /tmp/realm_cfg.tmp -w "%{http_code}" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || echo "000")
     fi
     REALM_RES=""
     if [ "$REALM_HTTP" = "200" ]; then
@@ -936,16 +935,16 @@ if deltas or node_deltas or tot_d > 0:
         mkdir -p /etc/realm /usr/local/bin
         rm -f /usr/local/bin/realm
         # 1. Download pre-compiled binary from Master VPS mirror first
-        curl -fsSL -k -m 15 "$MASTER_URL/api/node-mgr/dl/$REALM_BIN" -o /usr/local/bin/realm 2>/dev/null || \
-        wget -qO /usr/local/bin/realm --no-check-certificate -T 15 "$MASTER_URL/api/node-mgr/dl/$REALM_BIN" 2>/dev/null || true
+        curl -fsSL -m 15 "$MASTER_URL/api/node-mgr/dl/$REALM_BIN" -o /usr/local/bin/realm 2>/dev/null || \
+        wget -qO /usr/local/bin/realm -T 15 "$MASTER_URL/api/node-mgr/dl/$REALM_BIN" 2>/dev/null || true
 
         # 2. Fallback to GitHub release if mirror download is missing/too small/invalid
         if [ ! -s /usr/local/bin/realm ] || [ $(wc -c < /usr/local/bin/realm 2>/dev/null || echo 0) -lt 100000 ] || ! (chmod 755 /usr/local/bin/realm && /usr/local/bin/realm --version >/dev/null 2>&1); then
           rm -f /usr/local/bin/realm
-          curl -fsSL -k -m 20 "https://ghfast.top/https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" -o /tmp/realm.tar.gz 2>/dev/null || \
-          curl -fsSL -k -m 20 "https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" -o /tmp/realm.tar.gz 2>/dev/null || \
-          wget -qO /tmp/realm.tar.gz --no-check-certificate -T 20 "https://ghfast.top/https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" 2>/dev/null || \
-          wget -qO /tmp/realm.tar.gz --no-check-certificate -T 20 "https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" 2>/dev/null || true
+          curl -fsSL -m 20 "https://ghfast.top/https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" -o /tmp/realm.tar.gz 2>/dev/null || \
+          curl -fsSL -m 20 "https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" -o /tmp/realm.tar.gz 2>/dev/null || \
+          wget -qO /tmp/realm.tar.gz -T 20 "https://ghfast.top/https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" 2>/dev/null || \
+          wget -qO /tmp/realm.tar.gz -T 20 "https://github.com/zhboner/realm/releases/download/v2.9.6/realm-${REALM_ARCH}.tar.gz" 2>/dev/null || true
           if [ -s /tmp/realm.tar.gz ]; then
             tar -xzf /tmp/realm.tar.gz -C /usr/local/bin/ realm 2>/dev/null || true
             rm -f /tmp/realm.tar.gz
@@ -1050,14 +1049,14 @@ REOF
         SYNC_IPV6=$(curl -s6 -m 4 https://api64.ipify.org 2>/dev/null || curl -s6 -m 4 https://ifconfig.me 2>/dev/null || curl -s6 -m 4 https://icanhazip.com 2>/dev/null || curl -s6 -m 4 https://ipv6.icanhazip.com 2>/dev/null || wget -6 -qO- https://api64.ipify.org 2>/dev/null || true)
       fi
       if [[ "$SYNC_IPV6" =~ : ]] && ! [[ "$SYNC_IPV6" =~ ^(fd|fe80) ]]; then
-        curl -s -k -m 6 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/set-server-ip?ipv6=$SYNC_IPV6" >/dev/null 2>&1 || true
+        curl -s -m 6 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/set-server-ip?ipv6=$SYNC_IPV6" >/dev/null 2>&1 || true
       fi
     fi
   fi
 
   # 3. Auto-update Sync Script Check (every 60s, i.e., TICK % 12 == 0)
   if [ $((TICK % 12)) -eq 0 ]; then
-    NEW_SYNC=$(curl -k -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/sync-script" 2>/dev/null || true)
+    NEW_SYNC=$(curl -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/sync-script" 2>/dev/null || true)
     if [ -n "$NEW_SYNC" ] && echo "$NEW_SYNC" | grep -q 'komari-pro-node-sync'; then
       SYNC_MD5=$(echo "$NEW_SYNC" | md5sum | awk '{print $1}')
       CUR_MD5=$(md5sum /usr/local/bin/komari-pro-node-sync.sh 2>/dev/null | awk '{print $1}')
@@ -1081,7 +1080,7 @@ chmod +x /usr/local/bin/komari-pro-node-sync.sh
 
 # Fetch and apply initial config immediately
 echo "Fetching initial proxy configuration..."
-INIT_CFG=$(curl -k -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || true)
+INIT_CFG=$(curl -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/config" 2>/dev/null || true)
 if [ -n "$INIT_CFG" ] && echo "$INIT_CFG" | grep -q '"inbounds"'; then
   echo "$INIT_CFG" > /etc/sing-box/config.json
   echo "$INIT_CFG" | md5sum | awk '{print $1}' > /etc/sing-box/config.md5
@@ -1171,9 +1170,9 @@ EOF
     for r_dl in "https://ghfast.top/${REALM_URL}" "${REALM_URL}" "${MASTER_URL}/api/node-mgr/dl/realm-${REALM_ARCH}"; do
       echo "[Info] Trying Realm download from: ${r_dl}"
       if command -v curl >/dev/null 2>&1; then
-        curl -fsSL -k -m 25 "$r_dl" -o /tmp/realm.tar.gz 2>/dev/null && [ -s /tmp/realm.tar.gz ] && break
+        curl -fsSL -m 25 "$r_dl" -o /tmp/realm.tar.gz 2>/dev/null && [ -s /tmp/realm.tar.gz ] && break
       elif command -v wget >/dev/null 2>&1; then
-        wget -qO /tmp/realm.tar.gz --no-check-certificate -T 25 "$r_dl" 2>/dev/null && [ -s /tmp/realm.tar.gz ] && break
+        wget -qO /tmp/realm.tar.gz -T 25 "$r_dl" 2>/dev/null && [ -s /tmp/realm.tar.gz ] && break
       fi
     done
     if [ -s /tmp/realm.tar.gz ]; then
@@ -1185,7 +1184,7 @@ EOF
 
     # Fetch and apply initial Realm rules immediately
     echo "Fetching initial Realm forwarding configuration..."
-    INIT_REALM=$(curl -k -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || true)
+    INIT_REALM=$(curl -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/realm-config" 2>/dev/null || true)
     if [ -n "$INIT_REALM" ] && echo "$INIT_REALM" | grep -q '\[network\]'; then
       echo "$INIT_REALM" > /etc/realm/config.toml
       echo "$INIT_REALM" | md5sum | awk '{print $1}' > /etc/realm/config.md5

@@ -168,6 +168,10 @@ def _format_clash_proxies(target_nodes, ip_prefer=None):
             port = n.get("port")
         u = sanitize_node_field(n.get("uuid_or_passwd"))
         sni = sanitize_node_field(n.get("sni") or "addons.mozilla.org")
+        flow = sanitize_node_field(n.get("flow") or "xtls-rprx-vision")
+        pub_key = sanitize_node_field(n.get("public_key") or "")
+        short_id = sanitize_node_field(n.get("short_id") or "")
+        ws_path = sanitize_node_field(n.get("ws_path") or "/vmess")
 
         if not ip or not port:
             continue
@@ -180,7 +184,7 @@ def _format_clash_proxies(target_nodes, ip_prefer=None):
             idx += 1
         names.append(name)
 
-        if proto == "vless_reality" or (proto == "vless" and n.get("public_key")):
+        if proto == "vless_reality" or (proto == "vless" and pub_key):
             proxies.append(f"""  - name: "{name}"
     type: vless
     server: "{ip}"
@@ -189,11 +193,11 @@ def _format_clash_proxies(target_nodes, ip_prefer=None):
     network: tcp
     tls: true
     udp: true
-    flow: "{n.get('flow') or 'xtls-rprx-vision'}"
+    flow: "{flow}"
     servername: "{sni}"
     reality-opts:
-      public-key: "{n.get('public_key')}"
-      short-id: "{n.get('short_id') or ''}"
+      public-key: "{pub_key}"
+      short-id: "{short_id}"
     client-fingerprint: chrome{ip_ver_line}""")
         elif proto == "hysteria2":
             proxies.append(f"""  - name: "{name}"
@@ -235,7 +239,7 @@ def _format_clash_proxies(target_nodes, ip_prefer=None):
     cipher: auto
     network: ws
     ws-opts:
-      path: {n.get('ws_path') or '/vmess'}{ip_ver_line}""")
+      path: "{ws_path}"{ip_ver_line}""")
     return proxies, names
 
 _MYCLASH_ICON_BASE = "https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/"
@@ -737,8 +741,9 @@ def build_clash_meta_yaml_myclash(nodes, rules_cfg, sub_title, is_lite=False):
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     edition_label = "MyClash 精简版 (Lite)" if is_lite else "MyClash 全量版"
 
+    safe_title = sanitize_node_field(sub_title or "Komari Pro 优质节点")
     return f"""# ========================================================
-# 🚀 订阅名称: {sub_title}
+# 🚀 订阅名称: {safe_title}
 # 🧩 规则方案: {edition_label} (基于 AIsouler/MyClash)
 # ⏰ 更新时间: {now_str}
 # ========================================================
@@ -807,6 +812,7 @@ def build_clash_meta_yaml(nodes, rules_cfg=None, sub_title=None):
         rules_cfg = db_ops.get_subscription_rules()
     if not sub_title:
         sub_title = rules_cfg.get("sub_title") or "Komari Pro 优质节点"
+    sub_title = sanitize_node_field(sub_title)
 
     rule_profile = rules_cfg.get("rule_profile") or "classic"
     if rule_profile in ("myclash_full", "myclash_lite"):
@@ -1082,8 +1088,9 @@ dns:
       - https://dns.google/dns-query
 """
 
+    safe_title = sanitize_node_field(sub_title or "Komari Pro 优质节点")
     return f"""# ========================================================
-# 🚀 订阅名称: {sub_title}
+# 🚀 订阅名称: {safe_title}
 # ⏰ 更新时间: {now_str}
 # ========================================================
 

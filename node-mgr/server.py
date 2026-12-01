@@ -76,12 +76,14 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         return "https"
 
     def get_client_ip(self):
-        xff = self.headers.get("X-Forwarded-For")
-        if xff:
-            return xff.split(",")[0].strip()
-        xri = self.headers.get("X-Real-IP")
+        # Prefer X-Real-IP overwritten by Nginx ($remote_addr after trusted realip resolution);
+        # never trust client-controllable leftmost X-Forwarded-For entries.
+        xri = (self.headers.get("X-Real-IP") or "").strip()
         if xri:
-            return xri.strip()
+            return xri
+        xff = (self.headers.get("X-Forwarded-For") or "").strip()
+        if xff:
+            return xff.split(",")[-1].strip()
         if self.client_address and len(self.client_address) > 0:
             return str(self.client_address[0])
         return ""
@@ -2578,6 +2580,9 @@ rules:
             new_pwd = str(body.get("password") or "").strip()
             if not new_pwd:
                 self._send_json({"ok": False, "error": "密码不能为空"}, 400)
+                return
+            if len(new_pwd) < 8:
+                self._send_json({"ok": False, "error": "管理员密码长度不能少于 8 位"}, 400)
                 return
             import hashlib, base64
             # SHA256 base64 hash
