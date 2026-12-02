@@ -1941,15 +1941,37 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertTrue(len(td_cookie) >= 20)
 
             # 4. Re-login from a different IP (e.g. mobile/new ISP) with same trusted device cookie -> skips 2FA!
-            st_bypass, h_bypass, b_bypass = self._request(
-                "POST",
-                "/api/node-mgr/admin/login",
-                body={"username": admin_user, "password": admin_pwd},
-                headers={
-                    "X-Real-IP": "198.51.100.77",
-                    "Cookie": f"komari_trusted_device={td_cookie}",
-                },
-            )
+            # Test Komari Go Core returning HTTP 401 {"message":"2FA code is required"} even with non-SHA256 hash
+            import io
+            import urllib.error
+            conn_h = sqlite3.connect(self.srv_mod.KOMARI_DB)
+            conn_h.execute("UPDATE users SET passwd = 'non-sha256-komari-native-hash' WHERE uuid = ?", (admin_uuid,))
+            conn_h.commit()
+            conn_h.close()
+
+            def _raise_2fa_req(*a, **kw):
+                raise urllib.error.HTTPError(
+                    "http://127.0.0.1:25774/api/login",
+                    401,
+                    "Unauthorized",
+                    {},
+                    io.BytesIO(b'{"status":"error","message":"2FA code is required"}'),
+                )
+
+            with mock.patch.object(self.srv_mod.urllib.request, "urlopen", side_effect=_raise_2fa_req):
+                st_bypass, h_bypass, b_bypass = self._request(
+                    "POST",
+                    "/api/node-mgr/admin/login",
+                    body={"username": admin_user, "password": admin_pwd},
+                    headers={
+                        "X-Real-IP": "198.51.100.77",
+                        "Cookie": f"komari_trusted_device={td_cookie}",
+                    },
+                )
+            conn_h = sqlite3.connect(self.srv_mod.KOMARI_DB)
+            conn_h.execute("UPDATE users SET passwd = ? WHERE uuid = ?", (pwd_hash, admin_uuid))
+            conn_h.commit()
+            conn_h.close()
             self.assertEqual(st_bypass, 200)
             d_bypass = json.loads(b_bypass.decode("utf-8"))
             self.assertTrue(d_bypass["trusted_bypass_2fa"])
