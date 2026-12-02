@@ -1511,23 +1511,50 @@
               <input type="text" id="editServerSshUser" value="root" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
             </div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-start">
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">认证方式</label>
-              <select id="editServerSshAuthType" onchange="onSshAuthTypeChange('edit')" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none text-xs">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">认证方式</label>
+              <select id="editServerSshAuthType" onchange="onSshAuthTypeChange('edit')" class="hidden">
                 <option value="password">密码认证</option>
                 <option value="key">SSH 私钥认证</option>
               </select>
+              <div class="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700/80">
+                <button type="button" id="editSshTabPwd" onclick="setSshAuthMode('edit', 'password')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-100 shadow-xs">
+                  🔑 密码登录
+                </button>
+                <button type="button" id="editSshTabKey" onclick="setSshAuthMode('edit', 'key')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-500 dark:text-slate-400 hover:text-slate-700">
+                  🗝️ 私钥 (导入/粘贴)
+                </button>
+              </div>
             </div>
-            <div class="sm:col-span-2">
-              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">SSH 密码 / 私钥</label>
+            <div>
               <div id="editServerSshPwdWrap" class="relative">
-                <input type="password" id="editServerSshSecret" autocomplete="new-password" placeholder="输入 SSH 登录密码" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
+                <input type="password" id="editServerSshSecret" oninput="onSshSecretMaybeKeyPaste('edit')" autocomplete="new-password" placeholder="输入 SSH 登录密码（支持直接粘贴私钥自动识别）" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-xs">
                 <button type="button" onclick="toggleSshSecretVis('editServerSshSecret')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="显示/隐藏输入">
                   <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
-              <textarea id="editServerSshKey" rows="3" placeholder="粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容" class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-[11px]"></textarea>
+              <div id="editServerSshKeyWrap" class="hidden space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <input type="file" id="editServerSshKeyFile" accept=".pem,.key,.ppk,.txt,.id_rsa,.id_ed25519,*" class="hidden" onchange="importSshKeyFile('edit', this)">
+                    <button type="button" onclick="document.getElementById('editServerSshKeyFile').click()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 transition btn-tap flex items-center gap-1 shrink-0">
+                      <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+                      <span>导入密钥文件</span>
+                    </button>
+                    <span id="editServerSshKeyFileName" class="text-[10px] text-slate-400 truncate">支持粘贴或拖拽 .pem / .key 文件</span>
+                  </div>
+                  <button type="button" onclick="clearSshKeyInput('edit')" class="text-[10px] text-slate-400 hover:text-rose-500 font-semibold shrink-0">清空</button>
+                </div>
+                <textarea id="editServerSshKey" rows="4" ondragover="onSshKeyDragOver(event)" ondrop="onSshKeyDrop('edit', event)" placeholder="粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 或 -----BEGIN RSA PRIVATE KEY----- 私钥内容，或将密钥文件拖放到此处" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:border-emerald-500 font-mono text-[11px] leading-relaxed"></textarea>
+                <div class="relative">
+                  <input type="password" id="editServerSshKeyPass" autocomplete="new-password" placeholder="私钥保护口令 Passphrase（无口令/未加密私钥留空）" class="w-full pl-3 pr-9 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none font-mono text-[11px]">
+                  <button type="button" onclick="toggleSshSecretVis('editServerSshKeyPass')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="显示/隐藏口令">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <p class="text-[10px] text-slate-400 leading-normal">支持 OpenSSH / RSA / EC / PKCS#8 格式（.pem、.key、id_rsa、id_ed25519）；若为 PuTTY .ppk 请先导出 OpenSSH 格式。</p>
+              </div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2 pt-0.5">
@@ -2040,23 +2067,50 @@
               <input type="text" id="addServerSshUser" value="root" oninput="onAddSshInputDirty()" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
             </div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">认证方式</label>
-              <select id="addServerSshAuthType" onchange="onSshAuthTypeChange('add'); onAddSshInputDirty();" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs focus:outline-none">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">认证方式 (加密保存)</label>
+              <select id="addServerSshAuthType" onchange="onSshAuthTypeChange('add'); onAddSshInputDirty();" class="hidden">
                 <option value="password">密码</option>
                 <option value="key">SSH 私钥</option>
               </select>
+              <div class="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700/80">
+                <button type="button" id="addSshTabPwd" onclick="setSshAuthMode('add', 'password'); onAddSshInputDirty();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-100 shadow-xs">
+                  🔑 密码登录
+                </button>
+                <button type="button" id="addSshTabKey" onclick="setSshAuthMode('add', 'key'); onAddSshInputDirty();" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-500 dark:text-slate-400 hover:text-slate-700">
+                  🗝️ 私钥 (导入/粘贴)
+                </button>
+              </div>
             </div>
-            <div class="sm:col-span-2">
-              <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">密码 / 私钥 (加密保存)</label>
+            <div>
               <div id="addServerSshPwdWrap" class="relative">
-                <input type="password" id="addServerSshSecret" oninput="onAddSshInputDirty()" autocomplete="new-password" placeholder="输入服务器 SSH 登录密码" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
+                <input type="password" id="addServerSshSecret" oninput="onAddSshInputDirty(); onSshSecretMaybeKeyPaste('add');" autocomplete="new-password" placeholder="输入服务器 SSH 登录密码（支持直接粘贴私钥自动识别）" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono focus:outline-none">
                 <button type="button" onclick="toggleSshSecretVis('addServerSshSecret')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="显示/隐藏输入">
                   <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
-              <textarea id="addServerSshKey" rows="3" oninput="onAddSshInputDirty()" placeholder="粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容" class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-mono focus:outline-none"></textarea>
+              <div id="addServerSshKeyWrap" class="hidden space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <input type="file" id="addServerSshKeyFile" accept=".pem,.key,.ppk,.txt,.id_rsa,.id_ed25519,*" class="hidden" onchange="importSshKeyFile('add', this)">
+                    <button type="button" onclick="document.getElementById('addServerSshKeyFile').click()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 transition btn-tap flex items-center gap-1 shrink-0">
+                      <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+                      <span>导入密钥文件</span>
+                    </button>
+                    <span id="addServerSshKeyFileName" class="text-[10px] text-slate-400 truncate">支持粘贴或拖拽 .pem / .key 文件</span>
+                  </div>
+                  <button type="button" onclick="clearSshKeyInput('add')" class="text-[10px] text-slate-400 hover:text-rose-500 font-semibold shrink-0">清空</button>
+                </div>
+                <textarea id="addServerSshKey" rows="4" oninput="onAddSshInputDirty()" ondragover="onSshKeyDragOver(event)" ondrop="onSshKeyDrop('add', event)" placeholder="粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 或 -----BEGIN RSA PRIVATE KEY----- 私钥内容，或将密钥文件拖放到此处" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-mono leading-relaxed focus:outline-none focus:border-emerald-500"></textarea>
+                <div class="relative">
+                  <input type="password" id="addServerSshKeyPass" oninput="onAddSshInputDirty()" autocomplete="new-password" placeholder="私钥保护口令 Passphrase（无口令/未加密私钥留空）" class="w-full pl-3 pr-9 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-mono focus:outline-none">
+                  <button type="button" onclick="toggleSshSecretVis('addServerSshKeyPass')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="显示/隐藏口令">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <p class="text-[10px] text-slate-400 leading-normal">支持 OpenSSH / RSA / EC / PKCS#8 格式（.pem、.key、id_rsa、id_ed25519）；若为 PuTTY .ppk 请先导出 OpenSSH 格式。</p>
+              </div>
             </div>
           </div>
 
@@ -3338,6 +3392,9 @@
       if (document.getElementById('addServerSshAuthType')) document.getElementById('addServerSshAuthType').value = 'password';
       if (document.getElementById('addServerSshSecret')) document.getElementById('addServerSshSecret').value = '';
       if (document.getElementById('addServerSshKey')) document.getElementById('addServerSshKey').value = '';
+      if (document.getElementById('addServerSshKeyPass')) document.getElementById('addServerSshKeyPass').value = '';
+      if (document.getElementById('addServerSshKeyFile')) document.getElementById('addServerSshKeyFile').value = '';
+      if (document.getElementById('addServerSshKeyFileName')) document.getElementById('addServerSshKeyFileName').textContent = '支持粘贴或拖拽 .pem / .key 文件';
       onSshAuthTypeChange('add');
       setSshStatusBox('addServerSshStatus', null, '');
       updateAddDeployButtonState();
@@ -6380,6 +6437,9 @@
       const sshTypeEl = document.getElementById('editServerSshAuthType');
       const sshSecEl = document.getElementById('editServerSshSecret');
       const sshKeyEl = document.getElementById('editServerSshKey');
+      const sshPassEl = document.getElementById('editServerSshKeyPass');
+      const sshFileEl = document.getElementById('editServerSshKeyFile');
+      const sshFileNameEl = document.getElementById('editServerSshKeyFileName');
       if (sshHostEl) sshHostEl.value = s.ssh_host || s.custom_ip || s.ipv4 || s.ipv6 || '';
       if (sshPortEl) sshPortEl.value = s.ssh_port || 22;
       if (sshUserEl) sshUserEl.value = s.ssh_username || 'root';
@@ -6387,12 +6447,21 @@
       if (sshSecEl) {
         sshSecEl.value = '';
         sshSecEl.type = 'password';
-        sshSecEl.placeholder = s.ssh_has_secret ? '•••••••• (已加密保存，留空则保持不变)' : '输入 SSH 登录密码';
+        sshSecEl.placeholder = s.ssh_has_secret ? '•••••••• (已加密保存，留空则保持不变)' : '输入 SSH 登录密码（支持直接粘贴私钥自动识别）';
       }
       if (sshKeyEl) {
         sshKeyEl.value = '';
-        sshKeyEl.placeholder = s.ssh_has_secret ? '(私钥已加密保存，留空则保持不变，粘贴新私钥可覆盖)' : '粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容';
+        sshKeyEl.placeholder = s.ssh_has_secret && s.ssh_auth_type === 'key'
+          ? '(私钥已加密保存，留空则保持不变；导入或粘贴新私钥可覆盖)'
+          : '粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 或 -----BEGIN RSA PRIVATE KEY----- 私钥内容，或将密钥文件拖放到此处';
       }
+      if (sshPassEl) {
+        sshPassEl.value = '';
+        sshPassEl.type = 'password';
+        sshPassEl.placeholder = s.ssh_has_passphrase ? '•••••••• (口令已保存，留空保持不变)' : '私钥保护口令 Passphrase（无口令/未加密私钥留空）';
+      }
+      if (sshFileEl) sshFileEl.value = '';
+      if (sshFileNameEl) sshFileNameEl.textContent = (s.ssh_has_secret && s.ssh_auth_type === 'key') ? '✅ 已有加密私钥，可导入/粘贴覆盖' : '支持粘贴或拖拽 .pem / .key 文件';
       onSshAuthTypeChange('edit');
       setSshStatusBox('editServerSshStatus', null, '');
       updateEditSshBadge(s);
@@ -6552,14 +6621,117 @@
     // ==============================================================
     // SSH CREDENTIALS, CONNECTION TEST, ONE-CLICK DEPLOY & WEB CONSOLE
     // ==============================================================
+    function setSshAuthMode(prefix, mode) {
+      const typeEl = document.getElementById(`${prefix}ServerSshAuthType`);
+      if (typeEl) typeEl.value = mode === 'key' ? 'key' : 'password';
+      onSshAuthTypeChange(prefix);
+    }
+
     function onSshAuthTypeChange(prefix) {
       const typeEl = document.getElementById(`${prefix}ServerSshAuthType`);
       const pwdWrap = document.getElementById(`${prefix}ServerSshPwdWrap`);
-      const keyEl = document.getElementById(`${prefix}ServerSshKey`);
-      if (!typeEl || !pwdWrap || !keyEl) return;
+      const keyWrap = document.getElementById(`${prefix}ServerSshKeyWrap`);
+      const tabPwd = document.getElementById(`${prefix}SshTabPwd`);
+      const tabKey = document.getElementById(`${prefix}SshTabKey`);
+      if (!typeEl || !pwdWrap || !keyWrap) return;
       const isKey = typeEl.value === 'key';
       pwdWrap.classList.toggle('hidden', isKey);
-      keyEl.classList.toggle('hidden', !isKey);
+      keyWrap.classList.toggle('hidden', !isKey);
+
+      const activeCls = 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-100 shadow-xs';
+      const idleCls = 'px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-500 dark:text-slate-400 hover:text-slate-700';
+      if (tabPwd) tabPwd.className = isKey ? idleCls : activeCls;
+      if (tabKey) tabKey.className = isKey ? activeCls : idleCls;
+    }
+
+    function _applyImportedKeyText(prefix, fileName, text) {
+      const clean = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
+      if (!clean) {
+        showToast('所选密钥文件内容为空', 'warn');
+        return;
+      }
+      if (/^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-|sk-(ssh|ecdsa)-)/i.test(clean)) {
+        showToast('检测到这是 SSH 公钥 (.pub)，请选择私钥文件（无 .pub 后缀）', 'warn');
+        return;
+      }
+      if (clean.startsWith('PuTTY-User-Key-File-')) {
+        showToast('暂不直接支持 PuTTY .ppk 格式，请在 PuTTYgen 导出 OpenSSH 格式后导入', 'warn');
+        return;
+      }
+      setSshAuthMode(prefix, 'key');
+      const keyEl = document.getElementById(`${prefix}ServerSshKey`);
+      const fnEl = document.getElementById(`${prefix}ServerSshKeyFileName`);
+      if (keyEl) keyEl.value = clean + '\n';
+      if (fnEl) fnEl.textContent = `已载入: ${fileName}`;
+      if (prefix === 'add') onAddSshInputDirty(false);
+      showToast(`已导入私钥文件 ${fileName}`, 'success');
+    }
+
+    function importSshKeyFile(prefix, inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      if (file.size > 128 * 1024) {
+        showToast('密钥文件过大，请确认选择的是正确的 SSH 私钥文件', 'error');
+        inputEl.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        _applyImportedKeyText(prefix, file.name, reader.result);
+        inputEl.value = '';
+      };
+      reader.onerror = () => {
+        showToast('读取密钥文件失败', 'error');
+        inputEl.value = '';
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function onSshKeyDragOver(ev) {
+      ev.preventDefault();
+      if (ev.currentTarget) ev.currentTarget.classList.add('border-emerald-500');
+    }
+
+    function onSshKeyDrop(prefix, ev) {
+      ev.preventDefault();
+      if (ev.currentTarget) ev.currentTarget.classList.remove('border-emerald-500');
+      const files = ev.dataTransfer && ev.dataTransfer.files;
+      if (!files || !files.length) return;
+      const file = files[0];
+      if (file.size > 128 * 1024) {
+        showToast('密钥文件过大，请确认选择的是正确的 SSH 私钥文件', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => _applyImportedKeyText(prefix, file.name, reader.result);
+      reader.onerror = () => showToast('读取拖拽密钥文件失败', 'error');
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function clearSshKeyInput(prefix) {
+      const keyEl = document.getElementById(`${prefix}ServerSshKey`);
+      const passEl = document.getElementById(`${prefix}ServerSshKeyPass`);
+      const fileEl = document.getElementById(`${prefix}ServerSshKeyFile`);
+      const fnEl = document.getElementById(`${prefix}ServerSshKeyFileName`);
+      if (keyEl) keyEl.value = '';
+      if (passEl) passEl.value = '';
+      if (fileEl) fileEl.value = '';
+      if (fnEl) fnEl.textContent = '支持粘贴或拖拽 .pem / .key 文件';
+      if (prefix === 'add') onAddSshInputDirty(false);
+    }
+
+    function onSshSecretMaybeKeyPaste(prefix) {
+      const secEl = document.getElementById(`${prefix}ServerSshSecret`);
+      const val = (secEl && secEl.value ? secEl.value : '').trim();
+      if (!val || !val.includes('-----BEGIN ') || !val.includes('PRIVATE KEY-----')) return;
+      setSshAuthMode(prefix, 'key');
+      const keyEl = document.getElementById(`${prefix}ServerSshKey`);
+      if (keyEl) keyEl.value = val + '\n';
+      if (secEl) secEl.value = '';
+      const fnEl = document.getElementById(`${prefix}ServerSshKeyFileName`);
+      if (fnEl) fnEl.textContent = '已自动识别为 SSH 私钥';
+      if (prefix === 'add') onAddSshInputDirty(false);
+      showToast('已自动识别为 SSH 私钥并切换至私钥模式', 'info');
     }
 
     function toggleSshSecretVis(inputId) {
@@ -6575,7 +6747,10 @@
       const secret = auth_type === 'key'
         ? (document.getElementById(`${prefix}ServerSshKey`)?.value || '').trim()
         : (document.getElementById(`${prefix}ServerSshSecret`)?.value || '');
-      return { host, port, username, auth_type, secret };
+      const passphrase = auth_type === 'key'
+        ? (document.getElementById(`${prefix}ServerSshKeyPass`)?.value || '')
+        : '';
+      return { host, port, username, auth_type, secret, passphrase };
     }
 
     function setSshStatusBox(elId, ok, text) {
@@ -6975,14 +7150,21 @@
         state.currentEditServerHasSecret = true;
         const secEl = document.getElementById('editServerSshSecret');
         const keyEl = document.getElementById('editServerSshKey');
+        const passEl = document.getElementById('editServerSshKeyPass');
+        const fnEl = document.getElementById('editServerSshKeyFileName');
         if (secEl) {
           secEl.value = '';
           secEl.placeholder = '•••••••• (已加密保存，留空则保持不变)';
         }
         if (keyEl) {
           keyEl.value = '';
-          keyEl.placeholder = '(私钥已加密保存，留空则保持不变，粘贴新私钥可覆盖)';
+          keyEl.placeholder = '(私钥已加密保存，留空则保持不变；导入或粘贴新私钥可覆盖)';
         }
+        if (passEl) {
+          passEl.value = '';
+          passEl.placeholder = (res.ssh && res.ssh.ssh_has_passphrase) ? '•••••••• (口令已保存，留空保持不变)' : '私钥保护口令 Passphrase（无口令/未加密私钥留空）';
+        }
+        if (fnEl && p.auth_type === 'key') fnEl.textContent = '✅ 已有加密私钥，可导入/粘贴覆盖';
         updateEditSshBadge(res.ssh);
         setSshStatusBox('editServerSshStatus', true, '🔒 SSH 凭据已加密保存，点击「打开控制台」即可登录终端');
         if (!silentSuccess) showToast('SSH 凭据已加密保存', 'success');
@@ -7006,8 +7188,12 @@
         state.currentEditServerHasSecret = false;
         const secEl = document.getElementById('editServerSshSecret');
         const keyEl = document.getElementById('editServerSshKey');
-        if (secEl) { secEl.value = ''; secEl.placeholder = '输入 SSH 登录密码'; }
-        if (keyEl) { keyEl.value = ''; keyEl.placeholder = '粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 私钥内容'; }
+        const passEl = document.getElementById('editServerSshKeyPass');
+        const fnEl = document.getElementById('editServerSshKeyFileName');
+        if (secEl) { secEl.value = ''; secEl.placeholder = '输入 SSH 登录密码（支持直接粘贴私钥自动识别）'; }
+        if (keyEl) { keyEl.value = ''; keyEl.placeholder = '粘贴 -----BEGIN OPENSSH PRIVATE KEY----- 或 -----BEGIN RSA PRIVATE KEY----- 私钥内容，或将密钥文件拖放到此处'; }
+        if (passEl) { passEl.value = ''; passEl.placeholder = '私钥保护口令 Passphrase（无口令/未加密私钥留空）'; }
+        if (fnEl) fnEl.textContent = '支持粘贴或拖拽 .pem / .key 文件';
         updateEditSshBadge({ ssh_configured: false, ssh_has_secret: false });
         setSshStatusBox('editServerSshStatus', null, '已清除该服务器的 SSH 凭据');
         showToast('SSH 凭据已清除', 'success');

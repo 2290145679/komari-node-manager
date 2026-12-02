@@ -2684,6 +2684,7 @@ rules:
                 auth_type=body.get("auth_type", "password"),
                 secret=body.get("secret", ""),
                 auto_repair=body.get("auto_repair") if "auto_repair" in body else None,
+                passphrase=body.get("passphrase") if "passphrase" in body else None,
             )
             if not ok:
                 self._send_json({"ok": False, "error": err or "保存 SSH 凭据失败"}, 400)
@@ -2737,6 +2738,7 @@ rules:
                 username=body.get("username", "root"),
                 auth_type=body.get("auth_type", "password"),
                 secret=body.get("secret"),
+                passphrase=body.get("passphrase"),
             )
             self._send_json(res, 200 if res.get("ok") else 400)
             return

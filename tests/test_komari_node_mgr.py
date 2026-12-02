@@ -1702,6 +1702,121 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             conn_k.commit()
             conn_k.close()
 
+    def test_ssh_key_normalization_passphrase_and_import_compat(self):
+        import ssh_ops as ssh_mod
+
+        suuid = "srv-key-compat-test-001"
+        conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+        conn_k.execute(
+            "INSERT OR REPLACE INTO sessions (session, expires) VALUES ('sess-key-compat', '2099-12-31T00:00:00Z')"
+        )
+        conn_k.execute(
+            "INSERT OR REPLACE INTO clients (uuid, token, name, ipv4, region) VALUES (?, 'tok-kc-001', 'KeyNode', '198.51.100.99', '🇯🇵')",
+            (suuid,),
+        )
+        conn_k.commit()
+        conn_k.close()
+        headers = {"Cookie": "session_token=sess-key-compat"}
+
+        try:
+            # 1. Public key accidentally pasted must be rejected with clear hint
+            st_pub, _, b_pub = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/save",
+                body={
+                    "server_uuid": suuid,
+                    "host": "198.51.100.99",
+                    "port": 22,
+                    "username": "root",
+                    "auth_type": "key",
+                    "secret": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockPubKey user@host",
+                },
+                headers=headers,
+            )
+            self.assertEqual(st_pub, 400)
+            self.assertIn("公钥", json.loads(b_pub.decode("utf-8"))["error"])
+
+            # 2. PuTTY .ppk must be rejected with clear conversion instruction
+            st_ppk, _, b_ppk = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/save",
+                body={
+                    "server_uuid": suuid,
+                    "host": "198.51.100.99",
+                    "port": 22,
+                    "username": "root",
+                    "auth_type": "key",
+                    "secret": "PuTTY-User-Key-File-2: ssh-rsa\nEncryption: none\n",
+                },
+                headers=headers,
+            )
+            self.assertEqual(st_ppk, 400)
+            self.assertIn(".ppk", json.loads(b_ppk.decode("utf-8"))["error"])
+
+            # 3. BOM + quotes + literal \n key with passphrase normalizes & saves cleanly
+            messy_key = '"\ufeff-----BEGIN RSA PRIVATE KEY-----\\nMIIBOgIBAAJBALeFakeBody==\\n-----END RSA PRIVATE KEY-----"'
+            kp_secret = "KeyPass#2026"
+            st_ok, _, b_ok = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/save",
+                body={
+                    "server_uuid": suuid,
+                    "host": "198.51.100.99",
+                    "port": 22,
+                    "username": "ubuntu",
+                    "auth_type": "key",
+                    "secret": messy_key,
+                    "passphrase": kp_secret,
+                },
+                headers=headers,
+            )
+            self.assertEqual(st_ok, 200)
+            d_ok = json.loads(b_ok.decode("utf-8"))
+            self.assertTrue(d_ok["ssh"]["ssh_has_passphrase"])
+            self.assertNotIn(kp_secret, b_ok.decode("utf-8"))
+
+            # Verify temp key file contains ONLY clean PEM/OpenSSH text, never JSON/passphrase
+            creds = ssh_mod.get_ssh_credentials_internal(suuid)
+            self.assertTrue(creds["has_passphrase"])
+            key_path = ssh_mod._write_temp_key_file(creds["secret"])
+            try:
+                with open(key_path, "r", encoding="utf-8") as kf:
+                    written = kf.read()
+                self.assertTrue(written.startswith("-----BEGIN RSA PRIVATE KEY-----\n"))
+                self.assertTrue(written.endswith("-----END RSA PRIVATE KEY-----\n"))
+                self.assertNotIn(kp_secret, written)
+            finally:
+                os.unlink(key_path)
+
+            # 4. _build_ssh_argv handles legacy ssh-rsa algorithms and BatchMode vs passphrase
+            argv_nopass = ssh_mod._build_ssh_argv("198.51.100.99", 22, "ubuntu", "key", key_path="/tmp/k", has_passphrase=False)
+            self.assertIn("BatchMode=yes", argv_nopass)
+            self.assertIn("PubkeyAcceptedAlgorithms=+ssh-rsa", argv_nopass)
+            self.assertIn("HostKeyAlgorithms=+ssh-rsa", argv_nopass)
+
+            argv_withpass = ssh_mod._build_ssh_argv("198.51.100.99", 22, "ubuntu", "key", key_path="/tmp/k", has_passphrase=True)
+            self.assertNotIn("BatchMode=yes", argv_withpass)
+            self.assertIn("PubkeyAcceptedAlgorithms=+ssh-rsa", argv_withpass)
+
+            # 5. Live PTY passphrase prompt feeds passphrase (NOT raw key) and redacts secret from output
+            rc, out = ssh_mod._run_ssh_command_pty(
+                ["/bin/sh", "-c"],
+                'printf "Enter passphrase for key: "; IFS= read -r p; if [ "$p" = "KeyPass#2026" ]; then echo "__KOMARI_SSH_OK__:$p"; else echo "FAIL"; fi',
+                "key",
+                creds["secret"],
+                timeout=5,
+            )
+            self.assertEqual(rc, 0)
+            self.assertIn("__KOMARI_SSH_OK__:***", out)
+            self.assertNotIn(kp_secret, out)
+        finally:
+            ssh_mod.clear_ssh_credentials(suuid)
+            conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+            conn_k.execute("DELETE FROM sessions WHERE session = 'sess-key-compat'")
+            conn_k.execute("DELETE FROM clients WHERE uuid = ?", (suuid,))
+            conn_k.commit()
+            conn_k.close()
+
 
 if __name__ == "__main__":
     unittest.main()
