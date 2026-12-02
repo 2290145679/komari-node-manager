@@ -608,9 +608,16 @@ def init_db():
             username TEXT NOT NULL DEFAULT 'root',
             auth_type TEXT NOT NULL DEFAULT 'password',
             secret_enc TEXT NOT NULL DEFAULT '',
+            verified INTEGER NOT NULL DEFAULT 0,
+            auto_repair INTEGER NOT NULL DEFAULT 0,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    for ssh_col in ("verified INTEGER NOT NULL DEFAULT 0", "auto_repair INTEGER NOT NULL DEFAULT 0"):
+        try:
+            c.execute(f"ALTER TABLE server_ssh_credentials ADD COLUMN {ssh_col}")
+        except Exception:
+            pass
     try:
         import ssh_ops
         ssh_ops.cleanup_stale_temp_keys()

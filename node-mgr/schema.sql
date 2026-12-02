@@ -151,6 +151,8 @@ CREATE TABLE IF NOT EXISTS server_ssh_credentials (
     username TEXT NOT NULL DEFAULT 'root',
     auth_type TEXT NOT NULL DEFAULT 'password',
     secret_enc TEXT NOT NULL DEFAULT '',
+    verified INTEGER NOT NULL DEFAULT 0,
+    auto_repair INTEGER NOT NULL DEFAULT 0,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
