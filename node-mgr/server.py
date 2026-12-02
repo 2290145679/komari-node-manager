@@ -2683,11 +2683,34 @@ rules:
                 username=body.get("username", "root"),
                 auth_type=body.get("auth_type", "password"),
                 secret=body.get("secret", ""),
+                auto_repair=body.get("auto_repair") if "auto_repair" in body else None,
             )
             if not ok:
                 self._send_json({"ok": False, "error": err or "保存 SSH 凭据失败"}, 400)
                 return
             self._send_json({"ok": True, "ssh": meta, "message": "SSH 凭据已加密保存"})
+            return
+
+        if path in ["/api/servers/ssh/auto-repair", "/api/node-mgr/servers/ssh/auto-repair"]:
+            suuid = str(body.get("server_uuid") or body.get("uuid") or "").strip()
+            if not suuid:
+                self._send_json({"ok": False, "error": "缺少服务器 UUID"}, 400)
+                return
+            enabled = bool(body.get("enabled", False))
+            ok, meta, err = ssh_ops.set_ssh_auto_repair(suuid, enabled)
+            if not ok:
+                self._send_json({"ok": False, "error": err or "更新自动修复开关失败"}, 400)
+                return
+            try:
+                with _db_conn(NODES_DB) as conn_s:
+                    conn_s.execute(
+                        "INSERT OR REPLACE INTO notification_states (state_key, state_val, updated_at) VALUES (?, '0', CURRENT_TIMESTAMP)",
+                        (f"repair_err_streak:{suuid}",),
+                    )
+                    conn_s.commit()
+            except Exception:
+                pass
+            self._send_json({"ok": True, "ssh": meta, "message": "已开启异常自动 SSH 修复" if enabled else "已关闭异常自动 SSH 修复"})
             return
 
         if path in ["/api/servers/ssh/clear", "/api/node-mgr/servers/ssh/clear"]:
@@ -2759,6 +2782,15 @@ rules:
             if not ok:
                 self._send_json({"ok": False, "error": err or "启动远程部署失败"}, 400)
                 return
+            try:
+                with _db_conn(NODES_DB) as conn_s:
+                    conn_s.execute(
+                        "INSERT OR REPLACE INTO notification_states (state_key, state_val, updated_at) VALUES (?, '0', CURRENT_TIMESTAMP)",
+                        (f"repair_err_streak:{suuid}",),
+                    )
+                    conn_s.commit()
+            except Exception:
+                pass
             self._send_json({"ok": True, "deploy_id": deploy_id, "message": "已开始远程一键对接部署"})
             return
 

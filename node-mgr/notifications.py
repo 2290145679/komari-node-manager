@@ -32,6 +32,145 @@ from config import (
 from server_ops import get_cached_servers_with_stats, ping_node_handshake
 from themes import send_file_to_telegram
 
+AUTO_REPAIR_COOLDOWN_SEC = 900
+AUTO_REPAIR_MAX_STREAK = 3
+
+
+def _maybe_trigger_component_auto_repair(s, in_komari_grace, now, get_state, set_state):
+    """
+    When a server with verified SSH and auto_repair enabled has a live host signal
+    but one or more managed components (Sing-box / Realm / Komari Probe) are offline,
+    automatically run targeted SSH repair ONLY for the offline component(s).
+    """
+    uuid_val = s.get("uuid") or ""
+    if not uuid_val:
+        return
+    if not (s.get("ssh_configured") and s.get("ssh_verified") and s.get("ssh_auto_repair")):
+        return
+
+    probe_up = bool(s.get("probe_online"))
+    sb_installed = bool(s.get("singbox_installed"))
+    sb_up = bool(s.get("singbox_online"))
+    realm_installed = bool(s.get("has_realm") or s.get("realm_installed"))
+    realm_up = bool(s.get("realm_online"))
+
+    host_alive = probe_up or sb_up or realm_up
+    if not host_alive:
+        if get_state(f"repair_fail_cnt:{uuid_val}", "0") != "0":
+            set_state(f"repair_fail_cnt:{uuid_val}", "0")
+        return
+
+    need_singbox = sb_installed and (not sb_up)
+    need_realm = realm_installed and (not realm_up)
+    need_probe = (not probe_up) and (sb_up or realm_up) and (not in_komari_grace)
+
+    if not (need_singbox or need_realm or need_probe):
+        if get_state(f"repair_fail_cnt:{uuid_val}", "0") != "0":
+            set_state(f"repair_fail_cnt:{uuid_val}", "0")
+        if get_state(f"repair_err_streak:{uuid_val}", "0") != "0":
+            set_state(f"repair_err_streak:{uuid_val}", "0")
+        return
+
+    fail_cnt = int(get_state(f"repair_fail_cnt:{uuid_val}", "0") or "0") + 1
+    set_state(f"repair_fail_cnt:{uuid_val}", str(fail_cnt))
+    if fail_cnt < 2:
+        return
+
+    err_streak = int(get_state(f"repair_err_streak:{uuid_val}", "0") or "0")
+    if err_streak >= AUTO_REPAIR_MAX_STREAK:
+        return
+
+    last_ts = int(get_state(f"repair_last_ts:{uuid_val}", "0") or "0")
+    if now - last_ts < AUTO_REPAIR_COOLDOWN_SEC:
+        return
+
+    import ssh_ops
+    if ssh_ops.is_deploy_running(uuid_val):
+        return
+
+    token = str(s.get("token") or "").strip()
+    if not token:
+        return
+
+    dom = str(config.DOMAIN or "").strip()
+    if not dom or dom in ("127.0.0.1", "localhost", "0.0.0.0"):
+        dom = "127.0.0.1"
+    proto = "http" if dom in ("127.0.0.1", "localhost") else "https"
+    endpoint = f"{proto}://{dom}"
+
+    targets = []
+    if need_probe:
+        targets.append("探针监控 (Komari Agent)")
+    if need_singbox:
+        targets.append("Sing-box 核心")
+    if need_realm:
+        targets.append("Realm 端口转发")
+    targets_txt = "、".join(targets)
+
+    s_name = s.get("name") or uuid_val[:8]
+    ip = s.get("ipv4") or s.get("ipv6") or s.get("ssh_host") or "未知 IP"
+
+    def _on_repair_done(snap):
+        st = snap.get("status")
+        try:
+            conn_st = sqlite3.connect(NODES_DB)
+            cs = conn_st.cursor()
+            if st == "success":
+                cs.execute(
+                    "INSERT OR REPLACE INTO notification_states (state_key, state_val, updated_at) VALUES (?, '0', CURRENT_TIMESTAMP)",
+                    (f"repair_err_streak:{uuid_val}",),
+                )
+                conn_st.commit()
+                conn_st.close()
+                dispatch_notification(
+                    title="🟢 组件异常自动 SSH 修复完成",
+                    message=f"<b>服务器</b>: <code>{s_name}</code> ({ip})\n<b>修复组件</b>: {targets_txt}\n<b>执行结果</b>: 远程部署命令已完成并重启对应服务，请留意组件心跳恢复。",
+                    level="success",
+                    rule_key="singbox_status",
+                )
+            else:
+                row = cs.execute("SELECT state_val FROM notification_states WHERE state_key = ?", (f"repair_err_streak:{uuid_val}",)).fetchone()
+                new_streak = (int(row[0] or 0) if row else 0) + 1
+                cs.execute(
+                    "INSERT OR REPLACE INTO notification_states (state_key, state_val, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                    (f"repair_err_streak:{uuid_val}", str(new_streak)),
+                )
+                conn_st.commit()
+                conn_st.close()
+                err_txt = html.escape(str(snap.get("error") or "未知错误"))
+                extra = f"\n<b>熔断保护</b>: 已连续失败 {new_streak} 次，自动修复已暂停，请人工排查。" if new_streak >= AUTO_REPAIR_MAX_STREAK else ""
+                dispatch_notification(
+                    title="⚠️ 组件异常自动 SSH 修复失败",
+                    message=f"<b>服务器</b>: <code>{s_name}</code> ({ip})\n<b>目标组件</b>: {targets_txt}\n<b>失败原因</b>: {err_txt}{extra}",
+                    level="warning",
+                    rule_key="singbox_status",
+                )
+        except Exception:
+            pass
+
+    set_state(f"repair_last_ts:{uuid_val}", str(now))
+    set_state(f"repair_fail_cnt:{uuid_val}", "0")
+
+    ok, _deploy_id, _err = ssh_ops.start_remote_deploy(
+        server_uuid=uuid_val,
+        endpoint=endpoint,
+        token=token,
+        custom_ip=s.get("custom_ip") or "",
+        custom_ipv6=s.get("custom_ipv6") or "",
+        skip_probe=not need_probe,
+        skip_singbox=not need_singbox,
+        with_realm=need_realm,
+        use_sudo=True,
+        on_complete=_on_repair_done,
+    )
+    if ok:
+        dispatch_notification(
+            title="🛠️ 已触发组件异常自动 SSH 修复",
+            message=f"<b>服务器</b>: <code>{s_name}</code> ({ip})\n<b>异常组件</b>: {targets_txt}\n<b>修复动作</b>: 已按需自动通过已验证 SSH 执行定向部署修复命令（冷却期 15 分钟）。",
+            level="info",
+            rule_key="singbox_status",
+        )
+
 def dispatch_notification(title, message, level="info", rule_key=""):
     """
     Sends notification to all enabled channels and logs result in notification_logs.
@@ -317,6 +456,9 @@ def check_and_notify_events():
                 else:
                     if rec_count > 0:
                         set_state(f"sb_rec_cnt:{uuid_val}", "0")
+
+        # Targeted per-component SSH auto-repair (only for verified SSH servers with switch enabled)
+        _maybe_trigger_component_auto_repair(s, in_komari_grace, now, get_state, set_state)
 
         # Traffic Burst Surge (rule: traffic_surge)
         if "traffic_surge" in enabled_rules:

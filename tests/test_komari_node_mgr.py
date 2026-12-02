@@ -1519,6 +1519,189 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("komari-agent.service", sh_txt)
         self.assertIn("IPv6-only", sh_txt)
 
+    def test_ssh_verified_gating_and_targeted_component_auto_repair(self):
+        import notifications as notif_mod
+        import ssh_ops as ssh_mod
+
+        suuid = "srv-auto-repair-test-001"
+        conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+        conn_k.execute(
+            "INSERT OR REPLACE INTO sessions (session, expires) VALUES ('sess-auto-repair-test', '2099-12-31T00:00:00Z')"
+        )
+        conn_k.execute(
+            "INSERT OR REPLACE INTO clients (uuid, token, name, ipv4, region) VALUES (?, 'tok-ar-001', 'AutoRepairNode', '198.51.100.88', '🇭🇰')",
+            (suuid,),
+        )
+        conn_k.commit()
+        conn_k.close()
+
+        headers = {"Cookie": "session_token=sess-auto-repair-test"}
+        try:
+            # 1. Saving SSH without prior successful test leaves verified=False, auto_repair=False
+            st_save, _, b_save = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/save",
+                body={
+                    "server_uuid": suuid,
+                    "host": "198.51.100.88",
+                    "port": 22,
+                    "username": "root",
+                    "auth_type": "password",
+                    "secret": "initial-pass-123",
+                    "auto_repair": True,
+                },
+                headers=headers,
+            )
+            self.assertEqual(st_save, 200)
+            d_save = json.loads(b_save.decode("utf-8"))
+            self.assertTrue(d_save["ssh"]["ssh_configured"])
+            self.assertFalse(d_save["ssh"]["ssh_verified"])
+            self.assertFalse(d_save["ssh"]["ssh_auto_repair"])
+
+            # 2. Cannot enable auto-repair before SSH connectivity is verified
+            st_deny, _, b_deny = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/auto-repair",
+                body={"server_uuid": suuid, "enabled": True},
+                headers=headers,
+            )
+            self.assertEqual(st_deny, 400)
+            self.assertIn("测试连接", json.loads(b_deny.decode("utf-8"))["error"])
+
+            # 3. Mocked SSH connection test succeeds -> marks ssh_verified=True and unlocks switch
+            with mock.patch.object(ssh_mod, "_run_ssh_command_pty", return_value=(0, "__KOMARI_SSH_OK__\n")):
+                st_test, _, b_test = self._request(
+                    "POST",
+                    "/api/node-mgr/servers/ssh/test",
+                    body={"server_uuid": suuid, "host": "198.51.100.88", "port": 22, "username": "root", "unblock_host": False},
+                    headers=headers,
+                )
+            self.assertEqual(st_test, 200)
+            self.assertTrue(json.loads(b_test.decode("utf-8")).get("ssh_verified"))
+
+            # Now enabling auto-repair succeeds
+            st_en, _, b_en = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/auto-repair",
+                body={"server_uuid": suuid, "enabled": True},
+                headers=headers,
+            )
+            self.assertEqual(st_en, 200)
+            d_en = json.loads(b_en.decode("utf-8"))
+            self.assertTrue(d_en["ssh"]["ssh_verified"])
+            self.assertTrue(d_en["ssh"]["ssh_auto_repair"])
+
+            # Saving an unverified credential edit resets verified=False and auto_repair=False
+            st_mod, _, b_mod = self._request(
+                "POST",
+                "/api/node-mgr/servers/ssh/save",
+                body={
+                    "server_uuid": suuid,
+                    "host": "198.51.100.88",
+                    "port": 2222,
+                    "username": "root",
+                    "auth_type": "password",
+                    "secret": "changed-pass-456",
+                },
+                headers=headers,
+            )
+            self.assertEqual(st_mod, 200)
+            d_mod = json.loads(b_mod.decode("utf-8"))
+            self.assertFalse(d_mod["ssh"]["ssh_verified"])
+            self.assertFalse(d_mod["ssh"]["ssh_auto_repair"])
+
+            # Re-verify port 2222 and enable auto-repair for targeted repair tests
+            with mock.patch.object(ssh_mod, "_run_ssh_command_pty", return_value=(0, "__KOMARI_SSH_OK__\n")):
+                st_test2, _, _ = self._request(
+                    "POST",
+                    "/api/node-mgr/servers/ssh/test",
+                    body={"server_uuid": suuid, "host": "198.51.100.88", "port": 2222, "username": "root", "unblock_host": False},
+                    headers=headers,
+                )
+            self.assertEqual(st_test2, 200)
+            ok_ar, _, _ = ssh_mod.set_ssh_auto_repair(suuid, True)
+            self.assertTrue(ok_ar)
+
+            # 4. Targeted component auto-repair tests
+            state = {}
+            get_st = lambda k, d="": state.get(k, d)
+            set_st = lambda k, v: state.__setitem__(k, v)
+
+            with mock.patch.object(ssh_mod, "is_deploy_running", return_value=False), \
+                 mock.patch.object(ssh_mod, "start_remote_deploy", return_value=(True, "dep-ar-1", None)) as mock_dep, \
+                 mock.patch.object(notif_mod, "dispatch_notification"), \
+                 mock.patch.object(notif_mod.config, "DOMAIN", "master.example.com"):
+
+                # 4a. Sing-box offline only -> requires 2 consecutive checks, repairs ONLY Sing-box
+                srv_sb_down = {
+                    "uuid": suuid,
+                    "name": "AutoRepairNode",
+                    "token": "tok-ar-001",
+                    "ssh_configured": True,
+                    "ssh_verified": True,
+                    "ssh_auto_repair": True,
+                    "probe_online": True,
+                    "singbox_installed": True,
+                    "singbox_online": False,
+                    "has_realm": False,
+                    "realm_online": False,
+                }
+                # Check 1 -> debounce only
+                notif_mod._maybe_trigger_component_auto_repair(srv_sb_down, False, 10000, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 0)
+                # Check 2 -> triggers Sing-box-only repair
+                notif_mod._maybe_trigger_component_auto_repair(srv_sb_down, False, 10060, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 1)
+                kw = mock_dep.call_args.kwargs
+                self.assertTrue(kw["skip_probe"])
+                self.assertFalse(kw["skip_singbox"])
+                self.assertFalse(kw["with_realm"])
+
+                # 4b. Cooldown prevents immediate re-trigger within 900s
+                notif_mod._maybe_trigger_component_auto_repair(srv_sb_down, False, 10120, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 1)
+
+                # 4c. Realm offline only (after cooldown) -> repairs ONLY Realm
+                state[f"repair_last_ts:{suuid}"] = "1000"
+                srv_realm_down = dict(srv_sb_down, singbox_online=True, has_realm=True, realm_online=False)
+                notif_mod._maybe_trigger_component_auto_repair(srv_realm_down, False, 12000, get_st, set_st)
+                notif_mod._maybe_trigger_component_auto_repair(srv_realm_down, False, 12060, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 2)
+                kw_r = mock_dep.call_args.kwargs
+                self.assertTrue(kw_r["skip_probe"])
+                self.assertTrue(kw_r["skip_singbox"])
+                self.assertTrue(kw_r["with_realm"])
+
+                # 4d. Probe offline only (outside grace) -> repairs ONLY Probe
+                state[f"repair_last_ts:{suuid}"] = "1000"
+                srv_probe_down = dict(srv_sb_down, probe_online=False, singbox_online=True, has_realm=False)
+                # During grace window, probe offline is ignored
+                notif_mod._maybe_trigger_component_auto_repair(srv_probe_down, True, 14000, get_st, set_st)
+                notif_mod._maybe_trigger_component_auto_repair(srv_probe_down, True, 14060, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 2)
+                # Outside grace window -> triggers probe-only repair
+                notif_mod._maybe_trigger_component_auto_repair(srv_probe_down, False, 14120, get_st, set_st)
+                notif_mod._maybe_trigger_component_auto_repair(srv_probe_down, False, 14180, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 3)
+                kw_p = mock_dep.call_args.kwargs
+                self.assertFalse(kw_p["skip_probe"])
+                self.assertTrue(kw_p["skip_singbox"])
+                self.assertFalse(kw_p["with_realm"])
+
+                # 4e. Circuit breaker after AUTO_REPAIR_MAX_STREAK failures stops further auto-repairs
+                state[f"repair_err_streak:{suuid}"] = str(notif_mod.AUTO_REPAIR_MAX_STREAK)
+                state[f"repair_last_ts:{suuid}"] = "1000"
+                notif_mod._maybe_trigger_component_auto_repair(srv_sb_down, False, 16000, get_st, set_st)
+                notif_mod._maybe_trigger_component_auto_repair(srv_sb_down, False, 16060, get_st, set_st)
+                self.assertEqual(mock_dep.call_count, 3)
+        finally:
+            ssh_mod.clear_ssh_credentials(suuid)
+            conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+            conn_k.execute("DELETE FROM sessions WHERE session = 'sess-auto-repair-test'")
+            conn_k.execute("DELETE FROM clients WHERE uuid = ?", (suuid,))
+            conn_k.commit()
+            conn_k.close()
+
 
 if __name__ == "__main__":
     unittest.main()

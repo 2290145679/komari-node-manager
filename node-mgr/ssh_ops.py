@@ -37,9 +37,11 @@ _MASTER_KEY_LOCK = threading.Lock()
 _SSH_TABLE_LOCK = threading.Lock()
 _DEPLOY_LOCK = threading.Lock()
 _WS_TICKET_LOCK = threading.Lock()
+_VERIFIED_FP_LOCK = threading.Lock()
 
 _DEPLOY_TASKS = {}
 _WS_TICKETS = {}
+_VERIFIED_SSH_FPS = {}  # {fp_hex: expires_monotonic}
 
 _SAFE_HOST_RE = re.compile(r"^[a-zA-Z0-9.\-:\[\]]{1,253}$")
 _SAFE_USER_RE = re.compile(r"^[a-zA-Z0-9._\-]{1,64}$")
@@ -58,7 +60,7 @@ _MAX_DEPLOY_LINES = 600
 
 
 def ensure_ssh_table():
-    """Ensure SSH credentials table exists in NODES_DB without breaking legacy DBs."""
+    """Ensure SSH credentials table and verified/auto_repair columns exist in NODES_DB."""
     with _SSH_TABLE_LOCK:
         with _db_conn(NODES_DB) as conn:
             conn.execute(
@@ -70,11 +72,47 @@ def ensure_ssh_table():
                     username TEXT NOT NULL DEFAULT 'root',
                     auth_type TEXT NOT NULL DEFAULT 'password',
                     secret_enc TEXT NOT NULL DEFAULT '',
+                    verified INTEGER NOT NULL DEFAULT 0,
+                    auto_repair INTEGER NOT NULL DEFAULT 0,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """
             )
+            for col_def in ("verified INTEGER NOT NULL DEFAULT 0", "auto_repair INTEGER NOT NULL DEFAULT 0"):
+                try:
+                    conn.execute(f"ALTER TABLE server_ssh_credentials ADD COLUMN {col_def}")
+                except Exception:
+                    pass
             conn.commit()
+
+
+def _ssh_fingerprint(host, port, username, auth_type, secret):
+    payload = json.dumps(
+        [str(host), int(port), str(username), str(auth_type), str(secret)],
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _record_verified_fp(fp):
+    now = time.monotonic()
+    with _VERIFIED_FP_LOCK:
+        expired = [k for k, exp in _VERIFIED_SSH_FPS.items() if exp <= now]
+        for k in expired:
+            _VERIFIED_SSH_FPS.pop(k, None)
+        _VERIFIED_SSH_FPS[fp] = now + 1800.0
+
+
+def _is_fp_verified(fp):
+    now = time.monotonic()
+    with _VERIFIED_FP_LOCK:
+        exp = _VERIFIED_SSH_FPS.get(fp)
+        if exp and exp > now:
+            return True
+        if fp in _VERIFIED_SSH_FPS:
+            _VERIFIED_SSH_FPS.pop(fp, None)
+    return False
 
 
 def _get_master_key_path():
@@ -266,22 +304,27 @@ def get_ssh_metadata_map():
         c.execute(
             """
             SELECT server_uuid, host, port, username, auth_type,
-                   CASE WHEN secret_enc != '' THEN 1 ELSE 0 END AS has_secret
+                   CASE WHEN secret_enc != '' THEN 1 ELSE 0 END AS has_secret,
+                   COALESCE(verified, 0), COALESCE(auto_repair, 0)
             FROM server_ssh_credentials
             """
         )
-        for suuid, host, port, username, auth_type, has_secret in c.fetchall():
+        for suuid, host, port, username, auth_type, has_secret, verified, auto_repair in c.fetchall():
             if not suuid:
                 continue
             h = str(host or "").strip()
             has_sec = bool(has_secret)
+            configured = bool(h and has_sec)
+            ver = bool(configured and verified)
             result[suuid] = {
-                "ssh_configured": bool(h and has_sec),
+                "ssh_configured": configured,
                 "ssh_host": h,
                 "ssh_port": int(port or 22),
                 "ssh_username": str(username or "root"),
                 "ssh_auth_type": str(auth_type or "password"),
                 "ssh_has_secret": has_sec,
+                "ssh_verified": ver,
+                "ssh_auto_repair": bool(ver and auto_repair),
             }
     return result
 
@@ -292,7 +335,7 @@ def get_ssh_credentials_internal(server_uuid):
     with _db_conn(NODES_DB) as conn:
         c = conn.cursor()
         c.execute(
-            "SELECT host, port, username, auth_type, secret_enc FROM server_ssh_credentials WHERE server_uuid = ?",
+            "SELECT host, port, username, auth_type, secret_enc, COALESCE(verified, 0), COALESCE(auto_repair, 0) FROM server_ssh_credentials WHERE server_uuid = ?",
             (server_uuid,),
         )
         row = c.fetchone()
@@ -306,11 +349,13 @@ def get_ssh_credentials_internal(server_uuid):
         "username": str(row[2] or "root"),
         "auth_type": str(row[3] or "password"),
         "secret": secret,
+        "verified": bool(row[5]),
+        "auto_repair": bool(row[5] and row[6]),
     }
 
 
-def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type="password", secret=None):
-    """Validate and store encrypted SSH credentials; preserves existing secret when left blank."""
+def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type="password", secret=None, auto_repair=None):
+    """Validate and store encrypted SSH credentials; tracks verification & auto_repair safely."""
     if not server_uuid:
         return False, None, "缺少服务器 UUID"
     params, err = validate_ssh_params(host, port, username, auth_type)
@@ -321,27 +366,58 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
     sec_str = "" if secret is None else str(secret)
     with _db_conn(NODES_DB) as conn:
         c = conn.cursor()
-        c.execute("SELECT auth_type, secret_enc FROM server_ssh_credentials WHERE server_uuid = ?", (server_uuid,))
+        c.execute(
+            "SELECT host, port, username, auth_type, secret_enc, COALESCE(verified, 0), COALESCE(auto_repair, 0) FROM server_ssh_credentials WHERE server_uuid = ?",
+            (server_uuid,),
+        )
         existing = c.fetchone()
 
+        eff_plain = ""
         if sec_str:
             if params["auth_type"] == "key":
                 sec_str = sec_str.replace("\r\n", "\n").strip() + "\n"
+            eff_plain = sec_str
             secret_enc = encrypt_secret(sec_str)
-        elif existing and existing[1]:
-            if existing[0] != params["auth_type"]:
+        elif existing and existing[4]:
+            if existing[3] != params["auth_type"]:
                 return False, None, "切换认证方式后请重新填写密码或私钥"
-            secret_enc = existing[1]
+            secret_enc = existing[4]
+            try:
+                eff_plain = decrypt_secret(secret_enc)
+            except Exception:
+                eff_plain = ""
         else:
             return False, None, "请填写 SSH 登录密码或私钥内容"
+
+        fp = _ssh_fingerprint(params["host"], params["port"], params["username"], params["auth_type"], eff_plain) if eff_plain else ""
+        unchanged_verified = bool(
+            existing
+            and existing[5]
+            and str(existing[0] or "") == params["host"]
+            and int(existing[1] or 22) == params["port"]
+            and str(existing[2] or "root") == params["username"]
+            and str(existing[3] or "password") == params["auth_type"]
+            and not sec_str
+        )
+        is_verified = 1 if (unchanged_verified or (fp and _is_fp_verified(fp))) else 0
+
+        if is_verified:
+            if auto_repair is not None:
+                is_auto_repair = 1 if auto_repair else 0
+            elif existing:
+                is_auto_repair = 1 if existing[6] else 0
+            else:
+                is_auto_repair = 0
+        else:
+            is_auto_repair = 0
 
         c.execute(
             """
             INSERT OR REPLACE INTO server_ssh_credentials
-                (server_uuid, host, port, username, auth_type, secret_enc, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                (server_uuid, host, port, username, auth_type, secret_enc, verified, auto_repair, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             """,
-            (server_uuid, params["host"], params["port"], params["username"], params["auth_type"], secret_enc),
+            (server_uuid, params["host"], params["port"], params["username"], params["auth_type"], secret_enc, is_verified, is_auto_repair),
         )
         conn.commit()
 
@@ -353,7 +429,37 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
         "ssh_username": params["username"],
         "ssh_auth_type": params["auth_type"],
         "ssh_has_secret": True,
+        "ssh_verified": bool(is_verified),
+        "ssh_auto_repair": bool(is_verified and is_auto_repair),
     }
+    return True, meta, None
+
+
+def set_ssh_auto_repair(server_uuid, enabled):
+    """Enable or disable automatic component repair for a verified SSH server."""
+    if not server_uuid:
+        return False, None, "缺少服务器 UUID"
+    ensure_ssh_table()
+    with _db_conn(NODES_DB) as conn:
+        c = conn.cursor()
+        c.execute(
+            "SELECT host, port, username, auth_type, secret_enc, COALESCE(verified, 0) FROM server_ssh_credentials WHERE server_uuid = ?",
+            (server_uuid,),
+        )
+        row = c.fetchone()
+        if not row or not row[0] or not row[4]:
+            return False, None, "该服务器尚未配置 SSH 连接信息"
+        if not row[5]:
+            return False, None, "请先点击「测试连接」验证 SSH 可连通后再开启自动修复开关"
+        val = 1 if enabled else 0
+        c.execute(
+            "UPDATE server_ssh_credentials SET auto_repair = ?, updated_at = CURRENT_TIMESTAMP WHERE server_uuid = ?",
+            (val, server_uuid),
+        )
+        conn.commit()
+
+    invalidate_stats_cache()
+    meta = get_ssh_metadata_map().get(server_uuid)
     return True, meta, None
 
 
@@ -403,6 +509,8 @@ def _build_ssh_argv(host, port, username, auth_type, key_path=None, tty=False, c
         "GlobalKnownHostsFile=/dev/null",
         "-o",
         "LogLevel=ERROR",
+        "-o",
+        "GSSAPIAuthentication=no",
         "-o",
         f"ConnectTimeout={int(connect_timeout)}",
         "-o",
@@ -702,6 +810,19 @@ def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", a
         elif s and not os_name and not s.startswith("ID="):
             arch = s
 
+    fp = _ssh_fingerprint(creds["host"], creds["port"], creds["username"], creds["auth_type"], creds["secret"])
+    _record_verified_fp(fp)
+    if server_uuid:
+        try:
+            stored = get_ssh_credentials_internal(server_uuid)
+            if stored and _ssh_fingerprint(stored["host"], stored["port"], stored["username"], stored["auth_type"], stored["secret"]) == fp:
+                with _db_conn(NODES_DB) as conn:
+                    conn.execute("UPDATE server_ssh_credentials SET verified = 1 WHERE server_uuid = ?", (server_uuid,))
+                    conn.commit()
+                invalidate_stats_cache()
+        except Exception:
+            pass
+
     return {
         "ok": True,
         "latency_ms": latency_ms,
@@ -709,6 +830,7 @@ def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", a
         "arch": arch,
         "is_root": uid == 0,
         "sudo_ok": sudo_ok,
+        "ssh_verified": True,
         "message": f"SSH 连通成功 ({os_name or 'Linux'}, {latency_ms}ms)",
     }
 
@@ -787,6 +909,17 @@ def _prune_deploy_tasks_locked():
                 _DEPLOY_TASKS.pop(k, None)
 
 
+def is_deploy_running(server_uuid):
+    """Return True if an async remote deploy is currently executing for server_uuid."""
+    if not server_uuid:
+        return False
+    with _DEPLOY_LOCK:
+        for t in _DEPLOY_TASKS.values():
+            if t.get("server_uuid") == server_uuid and t.get("status") == "running":
+                return True
+    return False
+
+
 def start_remote_deploy(
     server_uuid,
     endpoint,
@@ -797,6 +930,7 @@ def start_remote_deploy(
     skip_singbox=False,
     with_realm=False,
     use_sudo=True,
+    on_complete=None,
 ):
     """Launch an async SSH node deployment using stored encrypted credentials for server_uuid."""
     if not shutil.which("ssh"):
@@ -890,6 +1024,13 @@ def start_remote_deploy(
                 try:
                     os.unlink(key_path)
                 except OSError:
+                    pass
+            if callable(on_complete):
+                try:
+                    snap = get_deploy_status(deploy_id)
+                    if snap:
+                        on_complete(snap)
+                except Exception:
                     pass
 
     threading.Thread(target=_worker, daemon=True).start()
