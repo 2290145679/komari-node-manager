@@ -192,7 +192,7 @@
           <label class="block text-xs font-semibold text-purple-600 dark:text-purple-400">🔐 2FA 动态验证码 (Authenticator)</label>
           <input type="text" id="login2faCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="请输入 6 位动态验证码" class="w-full px-4 py-3 rounded-xl border border-purple-300 dark:border-purple-700 bg-purple-50/50 dark:bg-zinc-800 text-sm font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-purple-500/30">
           <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
-            <input type="checkbox" id="loginTrustDevice" checked class="w-4 h-4 rounded text-purple-600 focus:ring-0 cursor-pointer">
+            <input type="checkbox" id="loginTrustDevice" class="w-4 h-4 rounded text-purple-600 focus:ring-0 cursor-pointer">
             <span>将当前设备设为安全环境（30 天内免 2FA）</span>
           </label>
         </div>
@@ -3688,8 +3688,10 @@
     function onLoginUsernameInput() {
       const wrap2fa = document.getElementById('login2faWrap');
       const codeEl = document.getElementById('login2faCode');
+      const trustEl = document.getElementById('loginTrustDevice');
       if (wrap2fa) wrap2fa.classList.add('hidden');
       if (codeEl) codeEl.value = '';
+      if (trustEl) trustEl.checked = false;
     }
 
     async function handleLoginSubmit(e) {
@@ -3709,7 +3711,7 @@
         let adminResultData = null;
         let requires2faStop = false;
         try {
-          const trustDevice = !!(document.getElementById('loginTrustDevice')?.checked ?? true);
+          const trustDevice = !!document.getElementById('loginTrustDevice')?.checked;
           const adminPayload = { username: u, password: p, trust_device: trustDevice };
           if (code2fa) adminPayload['2fa_code'] = code2fa;
           const adminRes = await fetch('/api/node-mgr/admin/login', {
@@ -3744,6 +3746,8 @@
         if (isAdmin) {
           if (wrap2fa) wrap2fa.classList.add('hidden');
           if (codeEl) codeEl.value = '';
+          const trustEl = document.getElementById('loginTrustDevice');
+          if (trustEl) trustEl.checked = false;
           if (adminResultData && adminResultData.trusted_bypass_2fa) {
             showToast('🛡️ 已识别为可信安全环境，免 2FA 登录成功！', 'success');
           } else if (adminResultData && adminResultData.trusted_device_saved) {
