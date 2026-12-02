@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=simple
 Environment=GODEBUG=disablethp=1
-ExecStart=/opt/komari/komari server -l 0.0.0.0:25774
+ExecStart=/opt/komari/komari server -l 127.0.0.1:25774
 WorkingDirectory=/opt/komari
 Restart=always
 RestartSec=5

@@ -177,7 +177,7 @@
       <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="space-y-4">
         <div>
           <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">账号 / 用户名</label>
-          <input type="text" id="loginUsername" required placeholder="admin 或分配的用户名 (如 user1)" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+          <input type="text" id="loginUsername" required oninput="onLoginUsernameInput()" placeholder="admin 或分配的用户名 (如 user1)" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30">
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">登录密码</label>
@@ -187,6 +187,10 @@
               <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
           </div>
+        </div>
+        <div id="login2faWrap" class="hidden space-y-1.5">
+          <label class="block text-xs font-semibold text-purple-600 dark:text-purple-400">🔐 2FA 动态验证码 (Authenticator)</label>
+          <input type="text" id="login2faCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="请输入 6 位动态验证码" class="w-full px-4 py-3 rounded-xl border border-purple-300 dark:border-purple-700 bg-purple-50/50 dark:bg-zinc-800 text-sm font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-purple-500/30">
         </div>
         <button type="submit" id="loginSubmitBtn" class="w-full py-3.5 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-lg shadow-purple-500/25 btn-tap flex items-center justify-center gap-2">
           <span>立即登录</span>
@@ -1269,6 +1273,82 @@
             <button onclick="changeAdminPassword()" class="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition btn-tap shrink-0">
               保存密码
             </button>
+          </div>
+        </div>
+
+        <!-- Card 3: Account Security & 2FA -->
+        <div class="bento-card p-5 space-y-4 md:col-span-2 border border-emerald-200/70 dark:border-emerald-900/40 bg-emerald-50/30 dark:bg-emerald-950/10">
+          <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-emerald-100 dark:border-zinc-800">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">🛡️</div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">账号安全与 2FA 双因素认证</h3>
+                  <span id="admin2faStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">检测中...</span>
+                </div>
+                <p class="text-xs text-slate-400 mt-0.5">开启 TOTP 动态验证码保护可彻底防止后台密码爆破；同时建议修改默认管理员用户名 <span class="font-mono">admin</span>。</p>
+              </div>
+            </div>
+            <span id="adminCurrentUsernameBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-slate-300">当前账号: -</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+            <!-- Username rename -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400">修改管理员用户名 (避免默认 admin 被针对)</label>
+              <div class="flex gap-2">
+                <input type="text" id="newAdminUsername" placeholder="输入新的管理员用户名" class="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:border-emerald-500 font-mono">
+                <button type="button" onclick="updateAdminUsername()" class="px-3.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 rounded-xl transition btn-tap shrink-0">
+                  更新用户名
+                </button>
+              </div>
+            </div>
+
+            <!-- 2FA Enable / Disable Area -->
+            <div class="space-y-2.5">
+              <div id="admin2faEnableArea" class="space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <span class="text-xs text-slate-600 dark:text-slate-300 font-semibold">双因素动态验证码 (Google / Microsoft / 1Password)</span>
+                  <button type="button" id="btnStartEnable2fa" onclick="startEnable2FA()" class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition btn-tap flex items-center gap-1.5">
+                    <i data-lucide="shield-plus" class="w-3.5 h-3.5"></i>
+                    <span>绑定并开启 2FA</span>
+                  </button>
+                </div>
+
+                <div id="admin2faSetupPanel" class="hidden p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-800/60 space-y-3">
+                  <div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    请使用验证器 App 扫描下方二维码，然后在下方输入 6 位动态数字完成激活：
+                  </div>
+                  <div class="flex flex-col sm:flex-row items-center gap-4">
+                    <div class="p-2 rounded-xl bg-white border border-slate-200 shadow-xs shrink-0">
+                      <img id="admin2faQrImg" alt="2FA 二维码" class="w-36 h-36 object-contain hidden">
+                      <div id="admin2faQrLoading" class="w-36 h-36 flex items-center justify-center text-[11px] text-slate-400">加载二维码中...</div>
+                    </div>
+                    <div class="flex-1 w-full space-y-2">
+                      <input type="text" id="admin2faEnableCode" inputmode="numeric" maxlength="6" placeholder="输入 6 位动态验证码" onkeydown="if(event.key==='Enter') confirmEnable2FA()" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs font-mono tracking-widest text-center focus:outline-none focus:border-emerald-500">
+                      <div class="flex gap-2">
+                        <button type="button" id="btnConfirmEnable2fa" onclick="confirmEnable2FA()" class="flex-1 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition btn-tap">
+                          验证并启用 2FA
+                        </button>
+                        <button type="button" onclick="cancelEnable2FA()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 transition">
+                          取消
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="admin2faDisableArea" class="hidden space-y-2 p-3 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-emerald-200 dark:border-emerald-900/50">
+                <div class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">✅ 2FA 动态验证已启用，每次密码登录均需输入动态码。</div>
+                <div class="flex gap-2">
+                  <input type="text" id="admin2faDisableCode" inputmode="numeric" maxlength="6" placeholder="输入当前 6 位验证码以停用 2FA" class="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 font-mono focus:outline-none">
+                  <button type="button" onclick="disableAdmin2FA()" class="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition btn-tap shrink-0">
+                    停用 2FA
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -3576,39 +3656,71 @@
         console.error('Auth verification error:', e);
       }
       await refreshData();
+      loadAdminSecurityStatus();
+    }
+
+    function onLoginUsernameInput() {
+      const wrap2fa = document.getElementById('login2faWrap');
+      const codeEl = document.getElementById('login2faCode');
+      if (wrap2fa) wrap2fa.classList.add('hidden');
+      if (codeEl) codeEl.value = '';
     }
 
     async function handleLoginSubmit(e) {
       e.preventDefault();
       const u = document.getElementById('loginUsername').value.trim();
       const p = document.getElementById('loginPassword').value.trim();
+      const codeEl = document.getElementById('login2faCode');
+      const wrap2fa = document.getElementById('login2faWrap');
+      const code2fa = (codeEl ? codeEl.value : '').trim();
       const btn = document.getElementById('loginSubmitBtn');
       btn.disabled = true;
       btn.innerText = '正在智能识别身份...';
 
       try {
-        // 1. Try Admin login first (/api/login)
+        // 1. Try Admin login first (/api/login, with optional 2fa_code)
         let isAdmin = false;
+        let requires2faStop = false;
         try {
+          const adminPayload = { username: u, password: p };
+          if (code2fa) adminPayload['2fa_code'] = code2fa;
           const adminRes = await fetch('/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: u, password: p })
+            body: JSON.stringify(adminPayload)
           });
-          if (adminRes.ok) {
-            const adminData = await adminRes.json().catch(() => null);
-            if (adminData && adminData.status !== 'error') {
-              isAdmin = true;
+          const adminData = await adminRes.json().catch(() => null);
+          if (adminRes.ok && adminData && adminData.status !== 'error') {
+            isAdmin = true;
+          } else {
+            const msg = String((adminData && (adminData.message || adminData.error)) || '').toLowerCase();
+            if (adminRes.status === 429) {
+              showToast('登录尝试过于频繁，请稍后再试', 'error');
+              requires2faStop = true;
+            } else if (msg.includes('2fa') || msg.includes('otp') || (code2fa && adminRes.status !== 404)) {
+              if (wrap2fa) wrap2fa.classList.remove('hidden');
+              if (codeEl) {
+                if (code2fa) codeEl.value = '';
+                setTimeout(() => codeEl.focus(), 50);
+              }
+              showToast(
+                code2fa ? '❌ 2FA 动态验证码或密码错误，请核对后重试' : '🔐 该账号已开启 2FA，请输入 6 位动态验证码',
+                code2fa ? 'error' : 'info'
+              );
+              requires2faStop = true;
             }
           }
         } catch (_) {}
 
         if (isAdmin) {
+          if (wrap2fa) wrap2fa.classList.add('hidden');
+          if (codeEl) codeEl.value = '';
           showToast('👑 管理员身份验证通过，欢迎进入管理控制台！', 'success');
           document.getElementById('loginOverlay').classList.add('hidden');
           await refreshData();
           return;
         }
+        if (requires2faStop) return;
 
         // 2. Try User subscription login (/api/node-mgr/user/login)
         const userRes = await fetch('/api/node-mgr/user/login', {
@@ -6018,6 +6130,156 @@
           if (elQdisc) elQdisc.textContent = bbrRes.qdisc || 'fq';
         }
       } catch(e) {}
+      loadAdminSecurityStatus();
+    }
+
+    async function loadAdminSecurityStatus() {
+      try {
+        const me = await fetch('/api/me').then(r => r.json()).catch(() => null);
+        if (!me || !me.logged_in) return;
+        state.adminMe = me;
+        const userBadge = document.getElementById('adminCurrentUsernameBadge');
+        const userInput = document.getElementById('newAdminUsername');
+        const statusBadge = document.getElementById('admin2faStatusBadge');
+        const enableArea = document.getElementById('admin2faEnableArea');
+        const disableArea = document.getElementById('admin2faDisableArea');
+
+        if (userBadge) userBadge.textContent = `当前账号: ${me.username || 'admin'}`;
+        if (userInput && !userInput.value) userInput.placeholder = `当前为 ${me.username || 'admin'}，输入新用户名`;
+
+        const enabled = !!me['2fa_enabled'];
+        if (statusBadge) {
+          if (enabled) {
+            statusBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300';
+            statusBadge.textContent = '🛡️ 2FA 已开启保护';
+          } else {
+            statusBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300';
+            statusBadge.textContent = '⚠️ 未开启 2FA (建议绑定)';
+          }
+        }
+        if (enableArea) enableArea.classList.toggle('hidden', enabled);
+        if (disableArea) disableArea.classList.toggle('hidden', !enabled);
+      } catch (_) {}
+    }
+
+    async function updateAdminUsername() {
+      const me = state.adminMe;
+      if (!me || !me.uuid) {
+        await loadAdminSecurityStatus();
+      }
+      const uuid = state.adminMe && state.adminMe.uuid;
+      const newName = (document.getElementById('newAdminUsername')?.value || '').trim();
+      if (!newName || newName.length < 2) {
+        showToast('用户名至少需要 2 个字符', 'warn');
+        return;
+      }
+      if (!uuid) {
+        showToast('无法获取当前管理员信息，请刷新后重试', 'error');
+        return;
+      }
+      try {
+        const res = await fetch('/api/admin/update/user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uuid, username: newName })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.status !== 'error') {
+          showToast(`✅ 管理员用户名已修改为 ${newName}`, 'success');
+          document.getElementById('newAdminUsername').value = '';
+          loadAdminSecurityStatus();
+        } else {
+          showToast(data.message || data.error || '修改用户名失败', 'error');
+        }
+      } catch (e) {
+        showToast('请求失败: ' + e.message, 'error');
+      }
+    }
+
+    async function startEnable2FA() {
+      const panel = document.getElementById('admin2faSetupPanel');
+      const img = document.getElementById('admin2faQrImg');
+      const loading = document.getElementById('admin2faQrLoading');
+      const codeEl = document.getElementById('admin2faEnableCode');
+      if (panel) panel.classList.remove('hidden');
+      if (img) img.classList.add('hidden');
+      if (loading) {
+        loading.classList.remove('hidden');
+        loading.textContent = '加载二维码中...';
+      }
+      if (codeEl) codeEl.value = '';
+      try {
+        const resp = await fetch('/api/admin/2fa/generate');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        if (state.admin2faQrUrl) URL.revokeObjectURL(state.admin2faQrUrl);
+        state.admin2faQrUrl = URL.createObjectURL(blob);
+        if (img) {
+          img.src = state.admin2faQrUrl;
+          img.classList.remove('hidden');
+        }
+        if (loading) loading.classList.add('hidden');
+        if (codeEl) setTimeout(() => codeEl.focus(), 60);
+      } catch (e) {
+        if (loading) loading.textContent = '二维码获取失败';
+        showToast('生成 2FA 二维码失败: ' + e.message, 'error');
+      }
+    }
+
+    function cancelEnable2FA() {
+      const panel = document.getElementById('admin2faSetupPanel');
+      if (panel) panel.classList.add('hidden');
+      if (state.admin2faQrUrl) {
+        URL.revokeObjectURL(state.admin2faQrUrl);
+        state.admin2faQrUrl = null;
+      }
+    }
+
+    async function confirmEnable2FA() {
+      const code = (document.getElementById('admin2faEnableCode')?.value || '').trim();
+      if (!/^\d{6}$/.test(code)) {
+        showToast('请输入 6 位数字动态验证码', 'warn');
+        return;
+      }
+      const btn = document.getElementById('btnConfirmEnable2fa');
+      if (btn) btn.disabled = true;
+      try {
+        const resp = await fetch(`/api/admin/2fa/enable?code=${encodeURIComponent(code)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.status === 'error') {
+          showToast(data.message || data.error || '2FA 验证激活失败，请核对动态码时间', 'error');
+          return;
+        }
+        cancelEnable2FA();
+        showToast('🎉 2FA 双因素认证已开启！下次登录需输入动态验证码。', 'success');
+        await loadAdminSecurityStatus();
+      } catch (e) {
+        showToast('请求失败: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function disableAdmin2FA() {
+      const code = (document.getElementById('admin2faDisableCode')?.value || '').trim();
+      if (!/^\d{6}$/.test(code)) {
+        showToast('请输入当前 6 位动态验证码以停用 2FA', 'warn');
+        return;
+      }
+      if (!await showConfirmDialog('停用 2FA 后后台仅依赖密码保护，确定要继续停用吗？', { title: '停用 2FA 双因素认证', confirmText: '确认停用', danger: true })) return;
+      try {
+        const resp = await fetch(`/api/admin/2fa/disable?2fa_code=${encodeURIComponent(code)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.status === 'error') {
+          showToast(data.message || data.error || '动态验证码错误，停用失败', 'error');
+          return;
+        }
+        document.getElementById('admin2faDisableCode').value = '';
+        showToast('已停用 2FA 双因素认证', 'info');
+        await loadAdminSecurityStatus();
+      } catch (e) {
+        showToast('请求失败: ' + e.message, 'error');
+      }
     }
 
     async function enableBBR() {

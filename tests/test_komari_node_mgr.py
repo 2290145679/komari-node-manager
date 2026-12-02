@@ -1817,6 +1817,39 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             conn_k.commit()
             conn_k.close()
 
+    def test_2fa_ui_login_hardening_and_admin_auth_rate_limit(self):
+        # 1. Frontend & Nginx hardening checks
+        html = open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8").read()
+        for tok in ["login2faCode", "/api/admin/2fa/generate", "/api/admin/2fa/enable", "/api/admin/2fa/disable", "/api/admin/update/user"]:
+            self.assertIn(tok, html)
+
+        rl_conf = open(os.path.join(REPO_ROOT, "conf", "komari-ratelimit.conf"), "r", encoding="utf-8").read()
+        self.assertIn("komari_login_limit", rl_conf)
+        ngx_conf = open(os.path.join(REPO_ROOT, "conf", "nginx-komari.conf"), "r", encoding="utf-8").read()
+        self.assertIn("location = /api/login", ngx_conf)
+        self.assertIn("limit_req zone=komari_login_limit", ngx_conf)
+        svc_conf = open(os.path.join(REPO_ROOT, "conf", "komari.service"), "r", encoding="utf-8").read()
+        self.assertIn("-l 127.0.0.1:25774", svc_conf)
+
+        # 2. Explicit invalid X-Admin-Token guesses must throttle to 429 and record failure
+        attacker_ip = "198.51.100.222"
+        self.srv_mod._ADMIN_AUTH_FAILS.clear()
+        with mock.patch.object(self.srv_mod, "record_token_failure") as mock_rec:
+            statuses = []
+            for i in range(9):
+                st, _, _ = self._request(
+                    "GET",
+                    "/api/node-mgr/servers",
+                    headers={"X-Real-IP": attacker_ip, "X-Admin-Token": f"bad-tok-{i}"},
+                )
+                statuses.append(st)
+            self.assertEqual(statuses[:7], [401] * 7)
+            self.assertEqual(statuses[7], 429)
+            self.assertEqual(statuses[8], 429)
+            self.assertGreaterEqual(mock_rec.call_count, 8)
+            mock_rec.assert_called_with(attacker_ip)
+        self.srv_mod._ADMIN_AUTH_FAILS.clear()
+
 
 if __name__ == "__main__":
     unittest.main()
