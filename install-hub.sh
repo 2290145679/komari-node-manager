@@ -254,6 +254,7 @@ else
     curl -fsSL "${REPO_BASE}/conf/komari-node-mgr.service" -o "${INSTALL_DIR}/conf/komari-node-mgr.service"
     curl -fsSL "${REPO_BASE}/conf/nginx-komari.conf" -o "${INSTALL_DIR}/conf/nginx-komari.conf"
     curl -fsSL "${REPO_BASE}/conf/cloudflare-realip.conf" -o "${INSTALL_DIR}/conf/cloudflare-realip.conf" 2>/dev/null || true
+    curl -fsSL "${REPO_BASE}/conf/komari-ratelimit.conf" -o "${INSTALL_DIR}/conf/komari-ratelimit.conf" 2>/dev/null || true
 fi
 
 # 安装终端控制中心命令 (hhub)
@@ -326,6 +327,9 @@ fi
 
 if [ -d /etc/nginx/conf.d ] && [ -f "${INSTALL_DIR}/conf/cloudflare-realip.conf" ]; then
     cp -f "${INSTALL_DIR}/conf/cloudflare-realip.conf" /etc/nginx/conf.d/cloudflare-realip.conf
+fi
+if [ -d /etc/nginx/conf.d ] && [ -f "${INSTALL_DIR}/conf/komari-ratelimit.conf" ]; then
+    cp -f "${INSTALL_DIR}/conf/komari-ratelimit.conf" /etc/nginx/conf.d/komari-ratelimit.conf
 fi
 
 nginx -t >/dev/null 2>&1 || warn "Nginx 语法测试有告警，请在安装后检查配置"

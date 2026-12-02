@@ -58,6 +58,8 @@ import notifications
 from notifications import *  # noqa: F401,F403
 
 _DL_CACHE_LOCK = threading.Lock()
+_ADMIN_AUTH_LOCK = threading.Lock()
+_ADMIN_AUTH_FAILS = {}
 _RELEASE_ARTIFACT_URLS = {
     "komari-agent-linux-amd64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-amd64",
     "komari-agent-linux-arm64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-arm64",
@@ -166,6 +168,34 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         if self.client_address and len(self.client_address) > 0:
             return str(self.client_address[0])
         return ""
+
+    def _handle_admin_unauthorized(self, query=None):
+        """Rate-limit and escalate repeated invalid admin credentials or 401 floods."""
+        client_ip = self.get_client_ip()
+        has_explicit_cred = bool(
+            (self.headers.get("Authorization") or "").strip()
+            or (self.headers.get("X-Admin-Token") or "").strip()
+            or (query and ((query.get("admin_token", [""])[0] or "").strip() or (query.get("token", [""])[0] or "").strip()))
+        )
+        is_throttled = False
+        if client_ip and client_ip not in ("127.0.0.1", "::1"):
+            now_ts = time.time()
+            key = ("tok" if has_explicit_cred else "anon", client_ip)
+            limit = 8 if has_explicit_cred else 30
+            with _ADMIN_AUTH_LOCK:
+                fails = [t for t in _ADMIN_AUTH_FAILS.get(key, []) if now_ts - t < 60]
+                fails.append(now_ts)
+                _ADMIN_AUTH_FAILS[key] = fails
+                if len(fails) >= limit:
+                    is_throttled = True
+            if has_explicit_cred:
+                record_token_failure(client_ip)
+            elif is_throttled:
+                record_token_failure(client_ip)
+        if is_throttled:
+            self._send_json({"ok": False, "error": "鉴权失败次数过多，请求已被限制，请稍后再试"}, 429)
+        else:
+            self._send_json({"ok": False, "error": "未授权访问：请先登录管理员账号或携带有效 Admin Token"}, 401)
 
     def _extract_agent_token(self, query, body=None):
         """Extract agent token from X-Agent-Token header first, falling back to query/body."""
@@ -336,7 +366,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
 
         if not is_public and (path.startswith("/api/") or path.startswith("/api/node-mgr/")):
             if not check_admin_auth(self):
-                self._send_json({"ok": False, "error": "未授权访问：请先登录管理员账号或携带有效 Admin Token"}, 401)
+                self._handle_admin_unauthorized(query)
                 return
 
         if path in ["/api/ssh/ws", "/api/node-mgr/ssh/ws"]:
@@ -1702,7 +1732,7 @@ rules:
 
         if not is_public and (path.startswith("/api/") or path.startswith("/api/node-mgr/")):
             if not check_admin_auth(self):
-                self._send_json({"ok": False, "error": "未授权访问：请先登录管理员账号或携带有效 Admin Token"}, 401)
+                self._handle_admin_unauthorized(query)
                 return
 
         if path in ["/api/user/login", "/api/node-mgr/user/login"]:
