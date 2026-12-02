@@ -1075,6 +1075,7 @@ def get_servers_with_stats():
             "ssh_username": ssh_meta_map.get(uuid_val, {}).get("ssh_username", "root"),
             "ssh_auth_type": ssh_meta_map.get(uuid_val, {}).get("ssh_auth_type", "password"),
             "ssh_has_secret": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_has_secret", False)),
+            "ssh_has_passphrase": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_has_passphrase", False)),
             "ssh_verified": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_verified", False)),
             "ssh_auto_repair": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_auto_repair", False))
         })

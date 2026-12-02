@@ -283,16 +283,77 @@ def validate_ssh_params(host, port, username, auth_type):
 
 
 def _sanitize_output(text, secret=""):
-    """Redact any accidental occurrences of secrets from terminal/error output."""
+    """Redact any accidental occurrences of secrets (including key + passphrase) from terminal/error output."""
     if not text:
         return ""
     res = str(text)
     if secret:
-        lines = [line for line in str(secret).splitlines() if len(line.strip()) >= 4]
-        for frag in [str(secret)] + lines:
-            if frag in res:
+        frags = [str(secret)]
+        key_part, pass_part = _unpack_ssh_secret("key", secret)
+        if key_part and key_part != secret:
+            frags.append(key_part)
+        if pass_part:
+            frags.append(pass_part)
+        for base_sec in list(frags):
+            for line in str(base_sec).splitlines():
+                if len(line.strip()) >= 4:
+                    frags.append(line)
+        for frag in frags:
+            if frag and frag in res:
                 res = res.replace(frag, "***")
     return res
+
+
+def _unpack_ssh_secret(auth_type, secret):
+    """Return (primary_secret, optional_passphrase) for password or key credentials."""
+    raw = "" if secret is None else str(secret)
+    if str(auth_type or "password").lower() != "key":
+        return raw, ""
+    stripped = raw.strip()
+    if stripped.startswith("{"):
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, dict) and "key" in obj:
+                return str(obj.get("key") or ""), str(obj.get("passphrase") or "")
+        except Exception:
+            pass
+    return raw, ""
+
+
+def _pack_key_secret(normalized_key, passphrase=""):
+    """Pack private key and optional passphrase into encrypted storage string."""
+    kp = "" if passphrase is None else str(passphrase)
+    if kp:
+        return json.dumps({"key": normalized_key, "passphrase": kp}, ensure_ascii=False)
+    return normalized_key
+
+
+def normalize_ssh_private_key(raw_key):
+    """Normalize and validate pasted or uploaded SSH private key content."""
+    s = "" if raw_key is None else str(raw_key)
+    s = s.lstrip("\ufeff").strip()
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        s = s[1:-1].lstrip("\ufeff").strip()
+    if not s:
+        return None, "请粘贴或导入 SSH 私钥内容"
+
+    if "\\n" in s and "\n" not in s and "-----BEGIN" in s:
+        s = s.replace("\\r\\n", "\n").replace("\\n", "\n")
+
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+    norm = "\n".join(lines) + "\n"
+
+    low = norm.lower()
+    if re.match(r"^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-|sk-(ssh|ecdsa)-)", low):
+        return None, "检测到您填写的是 SSH 公钥 (.pub)，请导入或粘贴私钥（以 -----BEGIN ... PRIVATE KEY----- 开头）"
+    if norm.startswith("PuTTY-User-Key-File-"):
+        return None, "暂不直接支持 PuTTY .ppk 格式，请在 PuTTYgen 中选择 Conversions → Export OpenSSH key 后再导入或粘贴"
+
+    if "-----BEGIN " not in norm or "PRIVATE KEY-----" not in norm or "-----END " not in norm:
+        return None, "SSH 私钥格式不正确：应包含完整的 -----BEGIN ... PRIVATE KEY----- 与 -----END ... PRIVATE KEY----- 内容"
+
+    return norm, None
 
 
 def get_ssh_metadata_map():
@@ -304,16 +365,24 @@ def get_ssh_metadata_map():
         c.execute(
             """
             SELECT server_uuid, host, port, username, auth_type,
-                   CASE WHEN secret_enc != '' THEN 1 ELSE 0 END AS has_secret,
+                   secret_enc,
                    COALESCE(verified, 0), COALESCE(auto_repair, 0)
             FROM server_ssh_credentials
             """
         )
-        for suuid, host, port, username, auth_type, has_secret, verified, auto_repair in c.fetchall():
+        for suuid, host, port, username, auth_type, sec_enc, verified, auto_repair in c.fetchall():
             if not suuid:
                 continue
             h = str(host or "").strip()
-            has_sec = bool(has_secret)
+            atype = str(auth_type or "password")
+            has_sec = bool(sec_enc)
+            has_pass = False
+            if has_sec and atype == "key":
+                try:
+                    _, kp = _unpack_ssh_secret("key", decrypt_secret(sec_enc))
+                    has_pass = bool(kp)
+                except Exception:
+                    has_pass = False
             configured = bool(h and has_sec)
             ver = bool(configured and verified)
             result[suuid] = {
@@ -321,8 +390,9 @@ def get_ssh_metadata_map():
                 "ssh_host": h,
                 "ssh_port": int(port or 22),
                 "ssh_username": str(username or "root"),
-                "ssh_auth_type": str(auth_type or "password"),
+                "ssh_auth_type": atype,
                 "ssh_has_secret": has_sec,
+                "ssh_has_passphrase": has_pass,
                 "ssh_verified": ver,
                 "ssh_auto_repair": bool(ver and auto_repair),
             }
@@ -342,19 +412,22 @@ def get_ssh_credentials_internal(server_uuid):
     if not row or not row[0] or not row[4]:
         return None
     secret = decrypt_secret(row[4])
+    atype = str(row[3] or "password")
+    _, kp = _unpack_ssh_secret(atype, secret)
     return {
         "server_uuid": server_uuid,
         "host": str(row[0]),
         "port": int(row[1] or 22),
         "username": str(row[2] or "root"),
-        "auth_type": str(row[3] or "password"),
+        "auth_type": atype,
         "secret": secret,
+        "has_passphrase": bool(kp),
         "verified": bool(row[5]),
         "auto_repair": bool(row[5] and row[6]),
     }
 
 
-def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type="password", secret=None, auto_repair=None):
+def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type="password", secret=None, auto_repair=None, passphrase=None):
     """Validate and store encrypted SSH credentials; tracks verification & auto_repair safely."""
     if not server_uuid:
         return False, None, "缺少服务器 UUID"
@@ -364,6 +437,7 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
 
     ensure_ssh_table()
     sec_str = "" if secret is None else str(secret)
+    pass_str = None if passphrase is None else str(passphrase)
     with _db_conn(NODES_DB) as conn:
         c = conn.cursor()
         c.execute(
@@ -373,19 +447,34 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
         existing = c.fetchone()
 
         eff_plain = ""
+        secret_updated = False
         if sec_str:
             if params["auth_type"] == "key":
-                sec_str = sec_str.replace("\r\n", "\n").strip() + "\n"
-            eff_plain = sec_str
-            secret_enc = encrypt_secret(sec_str)
+                existing_key, existing_pass = _unpack_ssh_secret("key", sec_str)
+                norm_key, kerr = normalize_ssh_private_key(existing_key)
+                if kerr:
+                    return False, None, kerr
+                eff_pass = pass_str if pass_str is not None else existing_pass
+                eff_plain = _pack_key_secret(norm_key, eff_pass)
+            else:
+                eff_plain = sec_str
+            secret_enc = encrypt_secret(eff_plain)
+            secret_updated = True
         elif existing and existing[4]:
             if existing[3] != params["auth_type"]:
                 return False, None, "切换认证方式后请重新填写密码或私钥"
-            secret_enc = existing[4]
             try:
-                eff_plain = decrypt_secret(secret_enc)
+                old_plain = decrypt_secret(existing[4])
             except Exception:
-                eff_plain = ""
+                old_plain = ""
+            if params["auth_type"] == "key" and pass_str not in (None, "") and old_plain:
+                old_key, _old_kp = _unpack_ssh_secret("key", old_plain)
+                eff_plain = _pack_key_secret(old_key, pass_str)
+                secret_enc = encrypt_secret(eff_plain)
+                secret_updated = True
+            else:
+                secret_enc = existing[4]
+                eff_plain = old_plain
         else:
             return False, None, "请填写 SSH 登录密码或私钥内容"
 
@@ -397,7 +486,7 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
             and int(existing[1] or 22) == params["port"]
             and str(existing[2] or "root") == params["username"]
             and str(existing[3] or "password") == params["auth_type"]
-            and not sec_str
+            and not secret_updated
         )
         is_verified = 1 if (unchanged_verified or (fp and _is_fp_verified(fp))) else 0
 
@@ -422,6 +511,7 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
         conn.commit()
 
     invalidate_stats_cache()
+    _, saved_kp = _unpack_ssh_secret(params["auth_type"], eff_plain)
     meta = {
         "ssh_configured": True,
         "ssh_host": params["host"],
@@ -429,6 +519,7 @@ def save_ssh_credentials(server_uuid, host, port=22, username="root", auth_type=
         "ssh_username": params["username"],
         "ssh_auth_type": params["auth_type"],
         "ssh_has_secret": True,
+        "ssh_has_passphrase": bool(params["auth_type"] == "key" and saved_kp),
         "ssh_verified": bool(is_verified),
         "ssh_auto_repair": bool(is_verified and is_auto_repair),
     }
@@ -475,10 +566,11 @@ def clear_ssh_credentials(server_uuid):
     return True
 
 
-def _write_temp_key_file(private_key_text):
-    """Write private key to a mode-0600 file inside DATA_DIR/.ssh_tmp."""
+def _write_temp_key_file(private_key_secret):
+    """Write unpacked private key to a mode-0600 file inside DATA_DIR/.ssh_tmp."""
     tmp_dir = _get_tmp_key_dir()
-    norm = str(private_key_text or "").replace("\r\n", "\n").strip() + "\n"
+    key_text, _kp = _unpack_ssh_secret("key", private_key_secret)
+    norm = str(key_text or "").replace("\r\n", "\n").strip() + "\n"
     fd, path = tempfile.mkstemp(prefix="k_", suffix=".key", dir=tmp_dir)
     try:
         os.chmod(path, 0o600)
@@ -493,7 +585,7 @@ def _write_temp_key_file(private_key_text):
     return path
 
 
-def _build_ssh_argv(host, port, username, auth_type, key_path=None, tty=False, connect_timeout=10):
+def _build_ssh_argv(host, port, username, auth_type, key_path=None, tty=False, connect_timeout=10, has_passphrase=False):
     argv = [
         "ssh",
         "-tt" if tty else "-T",
@@ -521,11 +613,15 @@ def _build_ssh_argv(host, port, username, auth_type, key_path=None, tty=False, c
         "NumberOfPasswordPrompts=1",
     ]
     if auth_type == "key" and key_path:
+        if not has_passphrase:
+            argv.extend(["-o", "BatchMode=yes"])
         argv.extend([
-            "-o", "BatchMode=yes",
             "-o", "IdentitiesOnly=yes",
             "-o", "PubkeyAuthentication=yes",
             "-o", "PasswordAuthentication=no",
+            "-o", "KbdInteractiveAuthentication=no",
+            "-o", "PubkeyAcceptedAlgorithms=+ssh-rsa",
+            "-o", "HostKeyAlgorithms=+ssh-rsa",
             "-i", key_path,
         ])
     else:
@@ -537,10 +633,40 @@ def _build_ssh_argv(host, port, username, auth_type, key_path=None, tty=False, c
     return argv
 
 
+def _diagnose_key_failure(key_path, has_passphrase=False):
+    """Use ssh-keygen -y when available to pinpoint passphrase or malformed-key errors."""
+    if has_passphrase or not key_path or not os.path.exists(key_path):
+        return ""
+    if not shutil.which("ssh-keygen"):
+        return ""
+    try:
+        res = subprocess.run(
+            ["ssh-keygen", "-y", "-P", "", "-f", key_path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=3,
+        )
+        out_low = (res.stdout or "").lower()
+        if res.returncode != 0:
+            if "passphrase" in out_low or "incorrect" in out_low:
+                return "该 SSH 私钥设有保护口令 (Passphrase)，请在下方「私钥口令」栏填写口令后重试"
+            if "invalid format" in out_low or "error in libcrypto" in out_low or "load key" in out_low:
+                return "SSH 私钥格式无效或损坏，请检查是否完整复制（暂不支持 PuTTY .ppk）"
+    except Exception:
+        pass
+    return ""
+
+
 def _humanize_ssh_error(output, exit_code):
     low = (output or "").lower()
+    if "bad passphrase" in low or "incorrect passphrase" in low:
+        return "SSH 私钥口令 (Passphrase) 错误，请核对后重试"
+    if "enter passphrase" in low:
+        return "该 SSH 私钥设有保护口令 (Passphrase)，请在「私钥口令」栏填写口令后重试"
     if "permission denied" in low or "authentication failed" in low or exit_code == 5:
-        return "SSH 认证失败：用户名、密码或私钥不正确"
+        return "SSH 认证失败：用户名、密码或私钥未在目标服务器授权"
     if "timed out" in low or "operation timed out" in low:
         return "SSH 连接超时：请检查服务器 IP、端口及防火墙安全组放行状态"
     if "connection refused" in low:
@@ -549,8 +675,8 @@ def _humanize_ssh_error(output, exit_code):
         return "无法解析 SSH 主机域名"
     if "no route to host" in low or "network is unreachable" in low:
         return "目标主机网络不可达"
-    if "invalid format" in low or "error in libcrypto" in low:
-        return "SSH 私钥格式无效或损坏（若是加密私钥请先去除 Passphrase）"
+    if "invalid format" in low or "error in libcrypto" in low or "load key" in low:
+        return "SSH 私钥格式无效、损坏或受口令保护（如为加密私钥请在下方填写 Passphrase）"
     return f"SSH 执行失败 (退出码 {exit_code})"
 
 
@@ -649,9 +775,11 @@ def _run_ssh_command_pty(ssh_argv, remote_cmd, auth_type, secret, line_callback=
     )
     os.close(slave_fd)
 
+    _prim_secret, key_passphrase = _unpack_ssh_secret(auth_type, secret)
+    pty_auth_secret = key_passphrase if auth_type == "key" else _prim_secret
     collected = []
     buf = b""
-    sent_password = (auth_type != "password")
+    sent_password = not (auth_type == "password" or (auth_type == "key" and bool(key_passphrase)))
     deadline = time.monotonic() + timeout
     try:
         while True:
@@ -671,14 +799,14 @@ def _run_ssh_command_pty(ssh_argv, remote_cmd, auth_type, secret, line_callback=
                 if not sent_password:
                     tail_lower = buf[-128:].lower()
                     if b"password:" in tail_lower or b"passphrase" in tail_lower:
-                        os.write(master_fd, (str(secret) + "\n").encode("utf-8"))
+                        os.write(master_fd, (str(pty_auth_secret) + "\n").encode("utf-8"))
                         sent_password = True
                         buf = b""
                         continue
                 while b"\n" in buf:
                     raw_line, buf = buf.split(b"\n", 1)
                     line = _sanitize_output(raw_line.decode("utf-8", errors="replace").rstrip("\r"), secret)
-                    if not sent_password or (line and not line.lower().endswith("password:")):
+                    if not sent_password or (line and not line.lower().endswith("password:") and "enter passphrase" not in line.lower()):
                         collected.append(line)
                         if line_callback and line:
                             line_callback(line)
@@ -712,7 +840,7 @@ def _run_ssh_command_pty(ssh_argv, remote_cmd, auth_type, secret, line_callback=
             pass
 
 
-def resolve_ssh_target(server_uuid=None, host=None, port=22, username="root", auth_type="password", secret=None):
+def resolve_ssh_target(server_uuid=None, host=None, port=22, username="root", auth_type="password", secret=None, passphrase=None):
     """
     Resolve effective SSH credentials from inline inputs, falling back to stored secret
     for the given server_uuid when secret is omitted/empty.
@@ -727,30 +855,46 @@ def resolve_ssh_target(server_uuid=None, host=None, port=22, username="root", au
     if err:
         return None, err
 
-    eff_secret = "" if secret is None else str(secret)
-    if not eff_secret:
-        if stored and stored["secret"]:
-            if stored["auth_type"] != params["auth_type"]:
-                return None, "切换认证方式后请重新填写密码或私钥"
-            eff_secret = stored["secret"]
+    sec_str = "" if secret is None else str(secret)
+    pass_str = None if passphrase is None else str(passphrase)
+    if sec_str:
+        if params["auth_type"] == "key":
+            raw_k, inner_kp = _unpack_ssh_secret("key", sec_str)
+            norm_k, kerr = normalize_ssh_private_key(raw_k)
+            if kerr:
+                return None, kerr
+            eff_kp = pass_str if pass_str not in (None, "") else inner_kp
+            eff_secret = _pack_key_secret(norm_k, eff_kp)
         else:
-            return None, "请提供 SSH 登录密码或私钥"
+            eff_secret = sec_str
+    elif stored and stored["secret"]:
+        if stored["auth_type"] != params["auth_type"]:
+            return None, "切换认证方式后请重新填写密码或私钥"
+        if params["auth_type"] == "key" and pass_str not in (None, ""):
+            old_k, _old_kp = _unpack_ssh_secret("key", stored["secret"])
+            eff_secret = _pack_key_secret(old_k, pass_str)
+        else:
+            eff_secret = stored["secret"]
+    else:
+        return None, "请提供 SSH 登录密码或私钥"
 
+    _, final_kp = _unpack_ssh_secret(params["auth_type"], eff_secret)
     return {
         "host": params["host"],
         "port": params["port"],
         "username": params["username"],
         "auth_type": params["auth_type"],
         "secret": eff_secret,
+        "has_passphrase": bool(final_kp),
     }, None
 
 
-def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", auth_type="password", secret=None):
+def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", auth_type="password", secret=None, passphrase=None):
     """Probe SSH reachability & credentials and return OS/sudo summary without exposing secrets."""
     if not shutil.which("ssh"):
         return {"ok": False, "error": "主控机未安装 OpenSSH 客户端 (ssh)，请运行 apt install -y openssh-client"}
 
-    creds, err = resolve_ssh_target(server_uuid, host, port, username, auth_type, secret)
+    creds, err = resolve_ssh_target(server_uuid, host, port, username, auth_type, secret, passphrase=passphrase)
     if err:
         return {"ok": False, "error": err}
 
@@ -763,6 +907,7 @@ def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", a
     )
 
     key_path = None
+    key_diag_error = ""
     t0 = time.monotonic()
     try:
         if creds["auth_type"] == "key":
@@ -770,10 +915,15 @@ def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", a
         argv = _build_ssh_argv(
             creds["host"], creds["port"], creds["username"], creds["auth_type"],
             key_path=key_path, tty=False, connect_timeout=10,
+            has_passphrase=creds.get("has_passphrase", False),
         )
         rc, output = _run_ssh_command_pty(
             argv, probe_cmd, creds["auth_type"], creds["secret"], timeout=20,
         )
+        if "__KOMARI_SSH_OK__" not in output and creds["auth_type"] == "key" and key_path:
+            low_out = (output or "").lower()
+            if any(k in low_out for k in ("passphrase", "invalid format", "error in libcrypto", "load key")):
+                key_diag_error = _diagnose_key_failure(key_path, creds.get("has_passphrase", False))
     except TimeoutError:
         return {"ok": False, "error": "SSH 连接超时，请检查主机 IP、端口与防火墙设置"}
     except Exception as e:
@@ -787,7 +937,7 @@ def test_ssh_connection(server_uuid=None, host=None, port=22, username="root", a
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     if "__KOMARI_SSH_OK__" not in output:
-        detail = _humanize_ssh_error(output, rc)
+        detail = key_diag_error or _humanize_ssh_error(output, rc)
         clean_tail = _sanitize_output(output.strip()[-240:], creds["secret"])
         return {"ok": False, "error": detail, "detail": clean_tail, "latency_ms": latency_ms}
 
@@ -989,6 +1139,7 @@ def start_remote_deploy(
             argv = _build_ssh_argv(
                 creds["host"], creds["port"], creds["username"], creds["auth_type"],
                 key_path=key_path, tty=False, connect_timeout=12,
+                has_passphrase=creds.get("has_passphrase", False),
             )
             rc, out = _run_ssh_command_pty(
                 argv, remote_cmd, creds["auth_type"], creds["secret"],
@@ -1217,6 +1368,7 @@ def handle_ssh_websocket(request_handler, server_uuid, cols=80, rows=24):
         ssh_argv = _build_ssh_argv(
             creds["host"], creds["port"], creds["username"], creds["auth_type"],
             key_path=key_path, tty=True, connect_timeout=12,
+            has_passphrase=creds.get("has_passphrase", False),
         )
 
         use_sshpass = (creds["auth_type"] == "password") and bool(shutil.which("sshpass"))
@@ -1271,8 +1423,13 @@ def handle_ssh_websocket(request_handler, server_uuid, cols=80, rows=24):
         flags = fcntl.fcntl(master_fd, fcntl.F_GETFL)
         fcntl.fcntl(master_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
 
-        # If sshpass wasn't installed, handle one-shot password prompt transparently before interactive handoff
-        password_pending = (creds["auth_type"] == "password") and (not use_sshpass)
+        # If sshpass wasn't installed or key has passphrase, handle one-shot prompt transparently
+        _ws_prim_sec, _ws_kp = _unpack_ssh_secret(creds["auth_type"], creds["secret"])
+        _ws_pty_secret = _ws_kp if creds["auth_type"] == "key" else _ws_prim_sec
+        password_pending = (
+            (creds["auth_type"] == "password" and not use_sshpass)
+            or (creds["auth_type"] == "key" and bool(_ws_kp))
+        )
         prompt_buf = b""
         last_ping = time.monotonic()
         frag_buf = bytearray()
@@ -1296,7 +1453,7 @@ def handle_ssh_websocket(request_handler, server_uuid, cols=80, rows=24):
                 if password_pending:
                     prompt_buf += data
                     if b"password:" in prompt_buf.lower() or b"passphrase" in prompt_buf.lower():
-                        os.write(master_fd, (creds["secret"] + "\n").encode("utf-8"))
+                        os.write(master_fd, (str(_ws_pty_secret) + "\n").encode("utf-8"))
                         password_pending = False
                         prompt_buf = b""
                         continue
