@@ -24,7 +24,7 @@ import gzip
 import hashlib
 import ipaddress
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, parse_qs
 import config
 from config import (
@@ -618,6 +618,21 @@ def init_db():
             c.execute(f"ALTER TABLE server_ssh_credentials ADD COLUMN {ssh_col}")
         except Exception:
             pass
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS trusted_admin_devices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            device_id TEXT NOT NULL UNIQUE,
+            token_hash TEXT NOT NULL,
+            user_uuid TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '',
+            user_agent TEXT NOT NULL DEFAULT '',
+            ip_addr TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            expires_at TIMESTAMP NOT NULL
+        )
+    ''')
+    c.execute("CREATE INDEX IF NOT EXISTS idx_trusted_dev_hash ON trusted_admin_devices(token_hash)")
     try:
         import ssh_ops
         ssh_ops.cleanup_stale_temp_keys()
@@ -1444,4 +1459,275 @@ def get_user_device_stats_map(now_ts=None):
     for sid, entry in stats.items():
         entry["online_count"] = max(entry["proxy_count"], entry["portal_count"])
     return stats
+
+
+TRUSTED_DEVICE_COOKIE = "komari_trusted_device"
+TRUSTED_DEVICE_TTL_DAYS = 30
+
+
+def _ensure_trusted_devices_table():
+    with _db_conn(NODES_DB) as conn:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS trusted_admin_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL UNIQUE,
+                token_hash TEXT NOT NULL,
+                user_uuid TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                user_agent TEXT NOT NULL DEFAULT '',
+                ip_addr TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP NOT NULL
+            )
+        ''')
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_trusted_dev_hash ON trusted_admin_devices(token_hash)")
+        conn.commit()
+
+
+def _parse_cookie_header(headers, name):
+    cookie_hdr = (headers.get("Cookie", "") if headers else "") or ""
+    for item in cookie_hdr.split(";"):
+        item = item.strip()
+        if "=" in item:
+            k, v = item.split("=", 1)
+            if k.strip() == name:
+                return v.strip()
+    return ""
+
+
+def _derive_device_label(user_agent=""):
+    ua = (user_agent or "").lower()
+    browser = "浏览器"
+    if "edg/" in ua:
+        browser = "Edge"
+    elif "firefox/" in ua:
+        browser = "Firefox"
+    elif "chrome/" in ua and "edg/" not in ua:
+        browser = "Chrome"
+    elif "safari/" in ua and "chrome/" not in ua:
+        browser = "Safari"
+
+    os_name = "设备"
+    if "iphone" in ua:
+        os_name = "iPhone"
+    elif "ipad" in ua:
+        os_name = "iPad"
+    elif "android" in ua:
+        os_name = "Android"
+    elif "mac os x" in ua or "macintosh" in ua:
+        os_name = "macOS"
+    elif "windows" in ua:
+        os_name = "Windows"
+    elif "linux" in ua:
+        os_name = "Linux"
+    return f"{browser} · {os_name}"
+
+
+def build_cookie_header(name, value, max_age=2592000, is_https=True):
+    """Build hardened HttpOnly SameSite=Lax Set-Cookie header value."""
+    sec = "; Secure" if is_https else ""
+    return f"{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={int(max_age)}{sec}"
+
+
+def verify_komari_admin_password(username, password):
+    """Verify Komari admin credentials directly against KOMARI_DB users table."""
+    u = str(username or "").strip()
+    p = str(password or "")
+    if not u or not p or not os.path.exists(KOMARI_DB):
+        return None
+    cand_hash = base64.b64encode(hashlib.sha256(p.encode("utf-8")).digest()).decode("utf-8")
+    with _db_conn(KOMARI_DB) as conn_k:
+        row = conn_k.execute(
+            "SELECT uuid, username, passwd, COALESCE(two_factor, '') FROM users WHERE username = ? LIMIT 1",
+            (u,),
+        ).fetchone()
+    if not row or not row[2]:
+        return None
+    if not secrets.compare_digest(cand_hash, str(row[2])):
+        return None
+    return {
+        "uuid": str(row[0]),
+        "username": str(row[1]),
+        "has_2fa": bool(str(row[3] or "").strip()),
+    }
+
+
+def get_komari_session_user_uuid(request_handler=None):
+    """Resolve current authenticated admin user UUID from session cookie or default primary admin."""
+    if not os.path.exists(KOMARI_DB):
+        return ""
+    headers = getattr(request_handler, "headers", None)
+    sess_tok = _parse_cookie_header(headers, "session_token")
+    with _db_conn(KOMARI_DB) as conn_k:
+        if sess_tok:
+            srow = conn_k.execute("SELECT uuid FROM sessions WHERE session = ? LIMIT 1", (sess_tok,)).fetchone()
+            if srow and srow[0]:
+                return str(srow[0])
+        urow = conn_k.execute("SELECT uuid FROM users ORDER BY rowid ASC LIMIT 1").fetchone()
+        return str(urow[0]) if urow and urow[0] else ""
+
+
+def issue_komari_session(user_uuid, user_agent="", ip_addr="", login_method="trusted_device", ttl_days=30):
+    """Create a live Komari session row in KOMARI_DB so both Komari Go and node-mgr accept it."""
+    if not user_uuid or not os.path.exists(KOMARI_DB):
+        return None, 0
+    tok = secrets.token_urlsafe(32)
+    now_dt = datetime.now(timezone.utc)
+    exp_dt = now_dt + timedelta(days=int(ttl_days or 30))
+    now_s = now_dt.strftime("%Y-%m-%d %H:%M:%S+00:00")
+    exp_s = exp_dt.strftime("%Y-%m-%d %H:%M:%S+00:00")
+    with _db_conn(KOMARI_DB) as conn_k:
+        conn_k.execute(
+            """
+            INSERT INTO sessions (uuid, session, user_agent, ip, login_method, latest_online, latest_user_agent, latest_ip, expires, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user_uuid, tok, (user_agent or "")[:300], (ip_addr or "")[:100], login_method, now_s, (user_agent or "")[:300], (ip_addr or "")[:100], exp_s, now_s),
+        )
+        conn_k.commit()
+    return tok, int(ttl_days or 30) * 86400
+
+
+def create_trusted_device(user_uuid, user_agent="", ip_addr="", label="", ttl_days=TRUSTED_DEVICE_TTL_DAYS):
+    """Register a new trusted admin browser environment and return (raw_cookie_token, device_meta, max_age)."""
+    _ensure_trusted_devices_table()
+    raw_tok = secrets.token_urlsafe(32)
+    tok_hash = hashlib.sha256(raw_tok.encode("utf-8")).hexdigest()
+    dev_id = secrets.token_hex(8)
+    clean_label = (str(label or "").strip()[:80]) or _derive_device_label(user_agent)
+    now_dt = datetime.now(timezone.utc)
+    exp_dt = now_dt + timedelta(days=int(ttl_days or TRUSTED_DEVICE_TTL_DAYS))
+    exp_s = exp_dt.strftime("%Y-%m-%d %H:%M:%S+00:00")
+    with _db_conn(NODES_DB) as conn:
+        conn.execute(
+            """
+            INSERT INTO trusted_admin_devices (device_id, token_hash, user_uuid, label, user_agent, ip_addr, created_at, last_used_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+            """,
+            (dev_id, tok_hash, user_uuid, clean_label, (user_agent or "")[:300], (ip_addr or "")[:100], exp_s),
+        )
+        conn.execute("DELETE FROM trusted_admin_devices WHERE expires_at <= datetime('now')")
+        conn.commit()
+    meta = {
+        "device_id": dev_id,
+        "label": clean_label,
+        "ip_addr": (ip_addr or "")[:100],
+        "expires_at": exp_s,
+    }
+    return raw_tok, meta, int(ttl_days or TRUSTED_DEVICE_TTL_DAYS) * 86400
+
+
+def verify_trusted_device_cookie(headers, user_uuid, ip_addr=""):
+    """Validate komari_trusted_device cookie against unexpired DB hash and refresh last_used_at."""
+    raw_tok = _parse_cookie_header(headers, TRUSTED_DEVICE_COOKIE)
+    if not raw_tok or not user_uuid:
+        return None
+    _ensure_trusted_devices_table()
+    tok_hash = hashlib.sha256(raw_tok.encode("utf-8")).hexdigest()
+    now_ts = time.time()
+    with _db_conn(NODES_DB) as conn:
+        row = conn.execute(
+            """
+            SELECT device_id, label, user_agent, ip_addr, expires_at
+            FROM trusted_admin_devices
+            WHERE token_hash = ? AND user_uuid = ?
+            LIMIT 1
+            """,
+            (tok_hash, user_uuid),
+        ).fetchone()
+        if not row:
+            return None
+        exp_ts = parse_iso_or_ts(row[4]) if row[4] else 0
+        if exp_ts <= now_ts:
+            conn.execute("DELETE FROM trusted_admin_devices WHERE token_hash = ?", (tok_hash,))
+            conn.commit()
+            return None
+        conn.execute(
+            "UPDATE trusted_admin_devices SET last_used_at = CURRENT_TIMESTAMP, ip_addr = ? WHERE token_hash = ?",
+            ((ip_addr or row[3] or "")[:100], tok_hash),
+        )
+        conn.commit()
+    return {
+        "device_id": row[0],
+        "label": row[1],
+        "user_agent": row[2],
+        "ip_addr": ip_addr or row[3],
+        "expires_at": row[4],
+    }
+
+
+def list_trusted_devices(user_uuid, headers=None):
+    """List active trusted admin devices without exposing token hashes or secrets."""
+    _ensure_trusted_devices_table()
+    raw_tok = _parse_cookie_header(headers, TRUSTED_DEVICE_COOKIE)
+    cur_hash = hashlib.sha256(raw_tok.encode("utf-8")).hexdigest() if raw_tok else ""
+    now_ts = time.time()
+    devices = []
+    cur_dev_id = ""
+    with _db_conn(NODES_DB) as conn:
+        rows = conn.execute(
+            """
+            SELECT device_id, token_hash, label, user_agent, ip_addr, created_at, last_used_at, expires_at
+            FROM trusted_admin_devices
+            WHERE user_uuid = ?
+            ORDER BY last_used_at DESC, id DESC
+            """,
+            (user_uuid,),
+        ).fetchall()
+        expired_ids = []
+        for dev_id, thash, label, ua, ip_addr, c_at, l_at, exp_at in rows:
+            if parse_iso_or_ts(exp_at) <= now_ts:
+                expired_ids.append(dev_id)
+                continue
+            is_cur = bool(cur_hash and secrets.compare_digest(cur_hash, thash))
+            if is_cur:
+                cur_dev_id = dev_id
+            devices.append({
+                "device_id": dev_id,
+                "label": label,
+                "user_agent": ua,
+                "ip_addr": ip_addr,
+                "created_at": c_at,
+                "last_used_at": l_at,
+                "expires_at": exp_at,
+                "is_current": is_cur,
+            })
+        if expired_ids:
+            conn.execute(
+                f"DELETE FROM trusted_admin_devices WHERE device_id IN ({','.join('?' * len(expired_ids))})",
+                expired_ids,
+            )
+            conn.commit()
+    return devices, cur_dev_id
+
+
+def revoke_trusted_device(user_uuid, device_id=None, revoke_all=False, headers=None):
+    """Revoke one or all trusted devices for user_uuid; returns (deleted_count, current_revoked)."""
+    _ensure_trusted_devices_table()
+    raw_tok = _parse_cookie_header(headers, TRUSTED_DEVICE_COOKIE)
+    cur_hash = hashlib.sha256(raw_tok.encode("utf-8")).hexdigest() if raw_tok else ""
+    cur_revoked = False
+    with _db_conn(NODES_DB) as conn:
+        if revoke_all:
+            c = conn.execute("DELETE FROM trusted_admin_devices WHERE user_uuid = ?", (user_uuid,))
+            cur_revoked = bool(cur_hash)
+            deleted = c.rowcount
+        elif device_id:
+            if cur_hash:
+                hit = conn.execute(
+                    "SELECT 1 FROM trusted_admin_devices WHERE user_uuid = ? AND device_id = ? AND token_hash = ?",
+                    (user_uuid, device_id, cur_hash),
+                ).fetchone()
+                cur_revoked = bool(hit)
+            c = conn.execute(
+                "DELETE FROM trusted_admin_devices WHERE user_uuid = ? AND device_id = ?",
+                (user_uuid, device_id),
+            )
+            deleted = c.rowcount
+        else:
+            deleted = 0
+        conn.commit()
+    return deleted, cur_revoked
+
 
