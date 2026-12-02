@@ -3894,23 +3894,26 @@
                 </div>
               `}
 
-              <!-- Action Buttons (Guaranteed single line with whitespace-nowrap) -->
-              <div class="flex items-center gap-1.5 shrink-0 ml-auto">
-                <button onclick="quickToggleServerLanding('${s.uuid}', ${!s.is_landing})" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${s.is_landing ? 'text-pink-700 bg-pink-100 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800/40' : 'text-slate-500 bg-slate-50 dark:bg-zinc-800/80 hover:text-purple-600'} transition btn-tap flex items-center gap-1 whitespace-nowrap" title="${s.is_landing ? '点击取消落地机标记' : '点击标记为出口落地机'}">
+              <!-- Action Buttons (Responsive wrap, compact labels on narrow mobile so nothing clips) -->
+              <div class="flex flex-wrap items-center justify-end gap-1.5 w-full sm:w-auto sm:ml-auto min-w-0">
+                <button onclick="quickToggleServerLanding('${s.uuid}', ${!s.is_landing})" class="px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold ${s.is_landing ? 'text-pink-700 bg-pink-100 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800/40' : 'text-slate-500 bg-slate-50 dark:bg-zinc-800/80 hover:text-purple-600'} transition btn-tap flex items-center gap-1 whitespace-nowrap" title="${s.is_landing ? '点击取消落地机标记' : '点击标记为出口落地机'}">
                   <i data-lucide="radio" class="w-3.5 h-3.5 ${s.is_landing ? 'text-pink-600' : 'text-slate-400'}"></i>
-                  <span>${s.is_landing ? '落地机' : '设为落地'}</span>
+                  <span class="sm:hidden">${s.is_landing ? '落地机' : '落地'}</span>
+                  <span class="hidden sm:inline">${s.is_landing ? '落地机' : '设为落地'}</span>
                 </button>
-                <button onclick="openServerWebSsh('${s.uuid}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${s.ssh_configured ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 hover:bg-emerald-100' : 'text-slate-600 bg-slate-100 dark:bg-zinc-800 dark:text-slate-300 hover:bg-slate-200'} transition btn-tap flex items-center gap-1 whitespace-nowrap" title="${s.ssh_configured ? '打开 Web SSH 控制台 (' + escapeHtml(s.ssh_username || 'root') + '@' + escapeHtml(s.ssh_host || '') + ':' + (s.ssh_port || 22) + ')' : '点击先配置 SSH 连接信息后开启控制台'}">
+                <button onclick="openServerWebSsh('${s.uuid}')" class="px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold ${s.ssh_configured ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 hover:bg-emerald-100' : 'text-slate-600 bg-slate-100 dark:bg-zinc-800 dark:text-slate-300 hover:bg-slate-200'} transition btn-tap flex items-center gap-1 whitespace-nowrap" title="${s.ssh_configured ? '打开 Web SSH 控制台 (' + escapeHtml(s.ssh_username || 'root') + '@' + escapeHtml(s.ssh_host || '') + ':' + (s.ssh_port || 22) + ')' : '点击先配置 SSH 连接信息后开启控制台'}">
                   <i data-lucide="terminal" class="w-3.5 h-3.5 ${s.ssh_configured ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}"></i>
                   <span>控制台</span>
                 </button>
-                <button onclick="openServerDeployModal('${s.uuid}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap flex items-center gap-1 whitespace-nowrap" title="查看专属一键对接指令">
+                <button onclick="openServerDeployModal('${s.uuid}')" class="px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-blue-700 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 transition btn-tap flex items-center gap-1 whitespace-nowrap" title="查看专属一键对接指令">
                   <i data-lucide="command" class="w-3.5 h-3.5"></i>
-                  <span>部署指令</span>
+                  <span class="sm:hidden">部署</span>
+                  <span class="hidden sm:inline">部署指令</span>
                 </button>
-                <button onclick="openServerEditModal('${s.uuid}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center gap-1 whitespace-nowrap" title="配置服务器与账单">
+                <button onclick="openServerEditModal('${s.uuid}')" class="px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center gap-1 whitespace-nowrap" title="配置服务器与账单">
                   <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
-                  <span>配置与账单</span>
+                  <span class="sm:hidden">配置</span>
+                  <span class="hidden sm:inline">配置与账单</span>
                 </button>
                 <button onclick="deleteServer('${s.uuid}', '${escapeHtml(s.name)}')" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition btn-tap shrink-0" title="删除服务器">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
