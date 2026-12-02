@@ -1286,7 +1286,7 @@
                   <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">账号安全与 2FA 双因素认证</h3>
                   <span id="admin2faStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">检测中...</span>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">开启 TOTP 动态验证码保护可彻底防止后台密码爆破；同时建议修改默认管理员用户名 <span class="font-mono">admin</span>。</p>
+                <p class="text-xs text-slate-400 mt-0.5">开启 TOTP 动态验证码保护，提升管理后台登录安全性。</p>
               </div>
             </div>
             <span id="adminCurrentUsernameBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-slate-300">当前账号: -</span>
@@ -1295,7 +1295,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
             <!-- Username rename -->
             <div class="space-y-1.5">
-              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400">修改管理员用户名 (避免默认 admin 被针对)</label>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400">修改管理员用户名</label>
               <div class="flex gap-2">
                 <input type="text" id="newAdminUsername" placeholder="输入新的管理员用户名" class="flex-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none focus:border-emerald-500 font-mono">
                 <button type="button" onclick="updateAdminUsername()" class="px-3.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 rounded-xl transition btn-tap shrink-0">
