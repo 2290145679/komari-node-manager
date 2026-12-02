@@ -1530,6 +1530,25 @@ def build_cookie_header(name, value, max_age=2592000, is_https=True):
     return f"{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={int(max_age)}{sec}"
 
 
+def get_komari_user_meta(username):
+    """Fetch non-secret user metadata (uuid, username, has_2fa) from KOMARI_DB."""
+    u = str(username or "").strip()
+    if not u or not os.path.exists(KOMARI_DB):
+        return None
+    with _db_conn(KOMARI_DB) as conn_k:
+        row = conn_k.execute(
+            "SELECT uuid, username, COALESCE(two_factor, '') FROM users WHERE username = ? LIMIT 1",
+            (u,),
+        ).fetchone()
+    if not row or not row[0]:
+        return None
+    return {
+        "uuid": str(row[0]),
+        "username": str(row[1]),
+        "has_2fa": bool(str(row[2] or "").strip()),
+    }
+
+
 def verify_komari_admin_password(username, password):
     """Verify Komari admin credentials directly against KOMARI_DB users table."""
     u = str(username or "").strip()

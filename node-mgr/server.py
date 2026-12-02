@@ -1799,39 +1799,11 @@ rules:
                         fls.append(now_ts)
                         _ADMIN_LOGIN_FAILS[client_ip] = fls
 
-            user = verify_komari_admin_password(username, password)
-            if not user:
-                _record_admin_login_fail()
-                self._send_json({"ok": False, "error": "用户名或密码错误"}, 401)
+            if not username or not password:
+                self._send_json({"ok": False, "error": "请输入用户名和密码"}, 400)
                 return
 
-            if user["has_2fa"] and not code_2fa:
-                trusted = verify_trusted_device_cookie(self.headers, user["uuid"], ip_addr=client_ip)
-                if trusted:
-                    sess_tok, max_age = issue_komari_session(
-                        user["uuid"], user_agent=ua, ip_addr=client_ip, login_method="trusted_device", ttl_days=30,
-                    )
-                    if not sess_tok:
-                        self._send_json({"ok": False, "error": "无法签发登录会话"}, 500)
-                        return
-                    with _ADMIN_LOGIN_LOCK:
-                        _ADMIN_LOGIN_FAILS.pop(client_ip, None)
-                    set_cookies = [build_cookie_header("session_token", sess_tok, max_age=max_age, is_https=is_https)]
-                    self._send_json(
-                        {
-                            "ok": True,
-                            "trusted_bypass_2fa": True,
-                            "device_id": trusted["device_id"],
-                            "device_label": trusted["label"],
-                        },
-                        200,
-                        extra_headers={"Set-Cookie": set_cookies},
-                    )
-                    return
-                self._send_json({"ok": False, "requires_2fa": True, "error": "2FA code is required"}, 401)
-                return
-
-            # Delegate verification & session creation to Komari Go Core
+            # Delegate password & 2FA verification to Komari Go Core (supports all native Komari password hashes)
             komari_payload = {"username": username, "password": password}
             if code_2fa:
                 komari_payload["2fa_code"] = code_2fa
@@ -1848,47 +1820,106 @@ rules:
                 method="POST",
             )
             set_cookies = []
+            k_status = 200
             k_data = {}
+            k_unreachable = False
             try:
                 with urllib.request.urlopen(req_k, timeout=5) as resp_k:
+                    k_status = int(getattr(resp_k, "status", 200) or 200)
                     raw_k = resp_k.read().decode("utf-8", errors="ignore")
                     k_data = json.loads(raw_k) if raw_k else {}
                     if hasattr(resp_k.headers, "get_all"):
                         set_cookies = list(resp_k.headers.get_all("Set-Cookie") or [])
-                    if k_data.get("status") == "error":
-                        _record_admin_login_fail()
-                        self._send_json(
-                            {"ok": False, "requires_2fa": bool(user["has_2fa"]), "error": k_data.get("message") or "登录认证失败"},
-                            401,
-                        )
-                        return
             except urllib.error.HTTPError as he:
+                k_status = int(he.code or 401)
                 raw_err = he.read().decode("utf-8", errors="ignore")
                 try:
-                    err_obj = json.loads(raw_err)
+                    k_data = json.loads(raw_err)
                 except Exception:
-                    err_obj = {}
-                _record_admin_login_fail()
-                self._send_json(
-                    {"ok": False, "requires_2fa": bool(user["has_2fa"]), "error": err_obj.get("message") or "2FA 验证码或密码错误"},
-                    401 if he.code in (400, 401, 403) else he.code,
-                )
-                return
+                    k_data = {}
+            except urllib.error.URLError:
+                k_unreachable = True
             except Exception as e:
-                self._send_json({"ok": False, "error": f"主控核心认证服务暂不可用: {e}"}, 502)
+                self._send_json({"ok": False, "error": f"主控核心认证服务异常: {e}"}, 502)
+                return
+
+            if k_unreachable:
+                user = verify_komari_admin_password(username, password)
+                if not user:
+                    _record_admin_login_fail()
+                    self._send_json({"ok": False, "error": "用户名或密码错误"}, 401)
+                    return
+                if user["has_2fa"] and not code_2fa:
+                    trusted = verify_trusted_device_cookie(self.headers, user["uuid"], ip_addr=client_ip)
+                    if trusted:
+                        sess_tok, max_age = issue_komari_session(
+                            user["uuid"], user_agent=ua, ip_addr=client_ip, login_method="trusted_device", ttl_days=30,
+                        )
+                        with _ADMIN_LOGIN_LOCK:
+                            _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+                        self._send_json(
+                            {"ok": True, "trusted_bypass_2fa": True, "device_id": trusted["device_id"], "device_label": trusted["label"]},
+                            200,
+                            extra_headers={"Set-Cookie": [build_cookie_header("session_token", sess_tok, max_age=max_age, is_https=is_https)]},
+                        )
+                        return
+                    self._send_json({"ok": False, "requires_2fa": True, "error": "2FA code is required"}, 401)
+                    return
+                self._send_json({"ok": False, "error": "主控核心认证服务未启动"}, 502)
+                return
+
+            err_msg = str(k_data.get("message") or k_data.get("error") or "")
+            err_low = err_msg.lower()
+            user_meta = get_komari_user_meta(username)
+
+            # Password accepted by Komari Go Core, 2FA missing -> check Trusted Device cookie!
+            if (k_status >= 400 or k_data.get("status") == "error") and (not code_2fa) and ("2fa" in err_low or "two_factor" in err_low):
+                if user_meta:
+                    trusted = verify_trusted_device_cookie(self.headers, user_meta["uuid"], ip_addr=client_ip)
+                    if trusted:
+                        sess_tok, max_age = issue_komari_session(
+                            user_meta["uuid"], user_agent=ua, ip_addr=client_ip, login_method="trusted_device", ttl_days=30,
+                        )
+                        if not sess_tok:
+                            self._send_json({"ok": False, "error": "无法签发登录会话"}, 500)
+                            return
+                        with _ADMIN_LOGIN_LOCK:
+                            _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+                        set_cookies = [build_cookie_header("session_token", sess_tok, max_age=max_age, is_https=is_https)]
+                        self._send_json(
+                            {
+                                "ok": True,
+                                "trusted_bypass_2fa": True,
+                                "device_id": trusted["device_id"],
+                                "device_label": trusted["label"],
+                            },
+                            200,
+                            extra_headers={"Set-Cookie": set_cookies},
+                        )
+                        return
+                self._send_json({"ok": False, "requires_2fa": True, "error": err_msg or "2FA code is required"}, 401)
+                return
+
+            if k_status >= 400 or k_data.get("status") == "error":
+                _record_admin_login_fail()
+                is_2fa_err = bool(code_2fa and ("2fa" in err_low or "code" in err_low or "otp" in err_low or "invalid" in err_low))
+                self._send_json(
+                    {"ok": False, "requires_2fa": is_2fa_err, "error": err_msg or "用户名或密码错误"},
+                    401 if k_status in (400, 401, 403) else k_status,
+                )
                 return
 
             with _ADMIN_LOGIN_LOCK:
                 _ADMIN_LOGIN_FAILS.pop(client_ip, None)
 
             trusted_meta = None
-            if trust_device:
-                existing_td = verify_trusted_device_cookie(self.headers, user["uuid"], ip_addr=client_ip)
+            if trust_device and user_meta:
+                existing_td = verify_trusted_device_cookie(self.headers, user_meta["uuid"], ip_addr=client_ip)
                 if existing_td:
                     trusted_meta = existing_td
                 else:
                     raw_td, trusted_meta, td_age = create_trusted_device(
-                        user["uuid"], user_agent=ua, ip_addr=client_ip, label=device_label,
+                        user_meta["uuid"], user_agent=ua, ip_addr=client_ip, label=device_label,
                     )
                     set_cookies.append(build_cookie_header(TRUSTED_DEVICE_COOKIE, raw_td, max_age=td_age, is_https=is_https))
 
