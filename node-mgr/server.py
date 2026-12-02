@@ -12,6 +12,7 @@ import time
 import subprocess
 import urllib.parse
 import urllib.request
+import urllib.error
 import concurrent.futures
 import threading
 import socket
@@ -60,6 +61,8 @@ from notifications import *  # noqa: F401,F403
 _DL_CACHE_LOCK = threading.Lock()
 _ADMIN_AUTH_LOCK = threading.Lock()
 _ADMIN_AUTH_FAILS = {}
+_ADMIN_LOGIN_LOCK = threading.Lock()
+_ADMIN_LOGIN_FAILS = {}
 _RELEASE_ARTIFACT_URLS = {
     "komari-agent-linux-amd64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-amd64",
     "komari-agent-linux-arm64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-arm64",
@@ -313,7 +316,11 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-Token, If-None-Match")
             if extra_headers:
                 for k, v in extra_headers.items():
-                    self.send_header(k, str(v))
+                    if isinstance(v, (list, tuple)):
+                        for item in v:
+                            self.send_header(k, str(item))
+                    else:
+                        self.send_header(k, str(v))
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -328,7 +335,11 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             self._send_cors_headers()
             if extra_headers:
                 for k, v in extra_headers.items():
-                    self.send_header(k, str(v))
+                    if isinstance(v, (list, tuple)):
+                        for item in v:
+                            self.send_header(k, str(item))
+                    else:
+                        self.send_header(k, str(v))
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -765,6 +776,17 @@ rules:
 
         if path in ["/api/security/blocked-ips", "/api/node-mgr/security/blocked-ips"]:
             self._send_json({"ok": True, "blocked_ips": get_blocked_ips_list()})
+            return
+
+        if path in ["/api/admin/trusted-devices", "/api/node-mgr/admin/trusted-devices"]:
+            user_uuid = get_komari_session_user_uuid(self)
+            devices, cur_id = list_trusted_devices(user_uuid, self.headers) if user_uuid else ([], "")
+            self._send_json({
+                "ok": True,
+                "current_trusted": bool(cur_id),
+                "current_device_id": cur_id,
+                "devices": devices,
+            })
             return
 
         if path == "/api/servers" or path == "/api/node-mgr/servers":
@@ -1724,6 +1746,7 @@ rules:
 
         # Public endpoints that bypass admin check
         is_public = (
+            path in ["/api/admin/login", "/api/node-mgr/admin/login"] or
             path.startswith("/api/node-mgr/agent/") or
             path.startswith("/api/agent/") or
             path.startswith("/api/user/") or
@@ -1735,7 +1758,7 @@ rules:
                 self._handle_admin_unauthorized(query)
                 return
 
-        if path in ["/api/user/login", "/api/node-mgr/user/login"]:
+        if path in ["/api/user/login", "/api/node-mgr/user/login", "/api/admin/login", "/api/node-mgr/admin/login"]:
             max_body_bytes = 64 * 1024
         elif path.startswith("/api/agent/") or path.startswith("/api/node-mgr/agent/"):
             max_body_bytes = 2 * 1024 * 1024
@@ -1748,6 +1771,178 @@ rules:
             return
         if body is None:
             self._send_json({"ok": False, "error": "无效的 JSON 请求体"}, 400)
+            return
+
+        # Admin Login with Trusted-Device 2FA Bypass & Rate Limiting
+        if path in ["/api/admin/login", "/api/node-mgr/admin/login"]:
+            client_ip = self.get_client_ip() or "unknown"
+            now_ts = time.time()
+            with _ADMIN_LOGIN_LOCK:
+                recent_fails = [t for t in _ADMIN_LOGIN_FAILS.get(client_ip, []) if now_ts - t < 60]
+                _ADMIN_LOGIN_FAILS[client_ip] = recent_fails
+                if len(recent_fails) >= 10:
+                    self._send_json({"ok": False, "error": "登录尝试过于频繁，请 1 分钟后再试"}, 429)
+                    return
+
+            username = str(body.get("username") or "").strip()
+            password = str(body.get("password") or "")
+            code_2fa = str(body.get("2fa_code") or "").strip()
+            trust_device = bool(body.get("trust_device", False))
+            device_label = str(body.get("device_label") or "").strip()
+            ua = (self.headers.get("User-Agent") or "")[:300]
+            is_https = (self.get_req_proto() == "https")
+
+            def _record_admin_login_fail():
+                if client_ip and client_ip not in ("127.0.0.1", "::1", "unknown"):
+                    with _ADMIN_LOGIN_LOCK:
+                        fls = [t for t in _ADMIN_LOGIN_FAILS.get(client_ip, []) if now_ts - t < 60]
+                        fls.append(now_ts)
+                        _ADMIN_LOGIN_FAILS[client_ip] = fls
+
+            user = verify_komari_admin_password(username, password)
+            if not user:
+                _record_admin_login_fail()
+                self._send_json({"ok": False, "error": "用户名或密码错误"}, 401)
+                return
+
+            if user["has_2fa"] and not code_2fa:
+                trusted = verify_trusted_device_cookie(self.headers, user["uuid"], ip_addr=client_ip)
+                if trusted:
+                    sess_tok, max_age = issue_komari_session(
+                        user["uuid"], user_agent=ua, ip_addr=client_ip, login_method="trusted_device", ttl_days=30,
+                    )
+                    if not sess_tok:
+                        self._send_json({"ok": False, "error": "无法签发登录会话"}, 500)
+                        return
+                    with _ADMIN_LOGIN_LOCK:
+                        _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+                    set_cookies = [build_cookie_header("session_token", sess_tok, max_age=max_age, is_https=is_https)]
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "trusted_bypass_2fa": True,
+                            "device_id": trusted["device_id"],
+                            "device_label": trusted["label"],
+                        },
+                        200,
+                        extra_headers={"Set-Cookie": set_cookies},
+                    )
+                    return
+                self._send_json({"ok": False, "requires_2fa": True, "error": "2FA code is required"}, 401)
+                return
+
+            # Delegate verification & session creation to Komari Go Core
+            komari_payload = {"username": username, "password": password}
+            if code_2fa:
+                komari_payload["2fa_code"] = code_2fa
+            req_k = urllib.request.Request(
+                "http://127.0.0.1:25774/api/login",
+                data=json.dumps(komari_payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": ua or "Komari-Pro-NodeMgr",
+                    "X-Real-IP": client_ip,
+                    "X-Forwarded-For": client_ip,
+                    "X-Forwarded-Proto": self.get_req_proto(),
+                },
+                method="POST",
+            )
+            set_cookies = []
+            k_data = {}
+            try:
+                with urllib.request.urlopen(req_k, timeout=5) as resp_k:
+                    raw_k = resp_k.read().decode("utf-8", errors="ignore")
+                    k_data = json.loads(raw_k) if raw_k else {}
+                    if hasattr(resp_k.headers, "get_all"):
+                        set_cookies = list(resp_k.headers.get_all("Set-Cookie") or [])
+                    if k_data.get("status") == "error":
+                        _record_admin_login_fail()
+                        self._send_json(
+                            {"ok": False, "requires_2fa": bool(user["has_2fa"]), "error": k_data.get("message") or "登录认证失败"},
+                            401,
+                        )
+                        return
+            except urllib.error.HTTPError as he:
+                raw_err = he.read().decode("utf-8", errors="ignore")
+                try:
+                    err_obj = json.loads(raw_err)
+                except Exception:
+                    err_obj = {}
+                _record_admin_login_fail()
+                self._send_json(
+                    {"ok": False, "requires_2fa": bool(user["has_2fa"]), "error": err_obj.get("message") or "2FA 验证码或密码错误"},
+                    401 if he.code in (400, 401, 403) else he.code,
+                )
+                return
+            except Exception as e:
+                self._send_json({"ok": False, "error": f"主控核心认证服务暂不可用: {e}"}, 502)
+                return
+
+            with _ADMIN_LOGIN_LOCK:
+                _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+
+            trusted_meta = None
+            if trust_device:
+                existing_td = verify_trusted_device_cookie(self.headers, user["uuid"], ip_addr=client_ip)
+                if existing_td:
+                    trusted_meta = existing_td
+                else:
+                    raw_td, trusted_meta, td_age = create_trusted_device(
+                        user["uuid"], user_agent=ua, ip_addr=client_ip, label=device_label,
+                    )
+                    set_cookies.append(build_cookie_header(TRUSTED_DEVICE_COOKIE, raw_td, max_age=td_age, is_https=is_https))
+
+            hdrs = {"Set-Cookie": set_cookies} if set_cookies else None
+            self._send_json(
+                {
+                    "ok": True,
+                    "trusted_bypass_2fa": False,
+                    "trusted_device_saved": bool(trusted_meta),
+                    "device": trusted_meta,
+                },
+                200,
+                extra_headers=hdrs,
+            )
+            return
+
+        if path in ["/api/admin/trusted-devices/trust-current", "/api/node-mgr/admin/trusted-devices/trust-current"]:
+            user_uuid = get_komari_session_user_uuid(self)
+            if not user_uuid:
+                self._send_json({"ok": False, "error": "无法识别当前管理员账号"}, 400)
+                return
+            ua = (self.headers.get("User-Agent") or "")[:300]
+            ip = self.get_client_ip() or ""
+            is_https = (self.get_req_proto() == "https")
+            label = str(body.get("label") or "").strip()
+            existing_td = verify_trusted_device_cookie(self.headers, user_uuid, ip_addr=ip)
+            if existing_td:
+                self._send_json({"ok": True, "already_trusted": True, "device": existing_td})
+                return
+            raw_td, meta, td_age = create_trusted_device(user_uuid, user_agent=ua, ip_addr=ip, label=label)
+            ck = build_cookie_header(TRUSTED_DEVICE_COOKIE, raw_td, max_age=td_age, is_https=is_https)
+            self._send_json(
+                {"ok": True, "already_trusted": False, "device": meta, "message": "已将当前设备设为安全环境（30 天内免 2FA）"},
+                200,
+                extra_headers={"Set-Cookie": [ck]},
+            )
+            return
+
+        if path in ["/api/admin/trusted-devices/revoke", "/api/node-mgr/admin/trusted-devices/revoke"]:
+            user_uuid = get_komari_session_user_uuid(self)
+            if not user_uuid:
+                self._send_json({"ok": False, "error": "无法识别当前管理员账号"}, 400)
+                return
+            dev_id = str(body.get("device_id") or "").strip()
+            rev_all = bool(body.get("all", False))
+            if not dev_id and not rev_all:
+                self._send_json({"ok": False, "error": "缺少设备 ID"}, 400)
+                return
+            deleted, cur_revoked = revoke_trusted_device(user_uuid, device_id=dev_id, revoke_all=rev_all, headers=self.headers)
+            hdrs = None
+            if cur_revoked:
+                is_https = (self.get_req_proto() == "https")
+                hdrs = {"Set-Cookie": [build_cookie_header(TRUSTED_DEVICE_COOKIE, "", max_age=0, is_https=is_https)]}
+            self._send_json({"ok": True, "deleted": deleted, "current_revoked": cur_revoked}, 200, extra_headers=hdrs)
             return
 
         # Agent Register/Lock Server IP Endpoint (永恒防错机制 POST)
@@ -3096,6 +3291,12 @@ rules:
                     pass
                 conn_k.commit()
                 conn_k.close()
+                try:
+                    uid_row = get_komari_session_user_uuid(self)
+                    if uid_row:
+                        revoke_trusted_device(uid_row, revoke_all=True)
+                except Exception:
+                    pass
                 self._send_json({"ok": True})
                 return
             self._send_json({"ok": False, "error": "database not found"}, 500)

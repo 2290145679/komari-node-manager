@@ -188,9 +188,13 @@
             </button>
           </div>
         </div>
-        <div id="login2faWrap" class="hidden space-y-1.5">
+        <div id="login2faWrap" class="hidden space-y-2">
           <label class="block text-xs font-semibold text-purple-600 dark:text-purple-400">🔐 2FA 动态验证码 (Authenticator)</label>
           <input type="text" id="login2faCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="请输入 6 位动态验证码" class="w-full px-4 py-3 rounded-xl border border-purple-300 dark:border-purple-700 bg-purple-50/50 dark:bg-zinc-800 text-sm font-mono tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-purple-500/30">
+          <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+            <input type="checkbox" id="loginTrustDevice" checked class="w-4 h-4 rounded text-purple-600 focus:ring-0 cursor-pointer">
+            <span>将当前设备设为安全环境（30 天内免 2FA）</span>
+          </label>
         </div>
         <button type="submit" id="loginSubmitBtn" class="w-full py-3.5 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-lg shadow-purple-500/25 btn-tap flex items-center justify-center gap-2">
           <span>立即登录</span>
@@ -1348,6 +1352,28 @@
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- Trusted Safe Devices (Skip 2FA for 30 days) -->
+          <div class="pt-3 border-t border-emerald-100 dark:border-zinc-800 space-y-2.5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-slate-700 dark:text-slate-200">🔒 已信任安全环境（免 2FA 设备）</span>
+                <span id="trustedCurrentStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">检测中...</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnTrustCurrentDevice" onclick="trustCurrentAdminDevice()" class="px-3 py-1.5 rounded-xl text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition btn-tap flex items-center gap-1">
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                  <span>将当前设备设为安全环境</span>
+                </button>
+                <button type="button" id="btnRevokeAllTrusted" onclick="revokeTrustedDevice(null, true)" class="hidden px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-rose-600 hover:bg-rose-100/70 dark:hover:bg-rose-950/40 transition btn-tap">
+                  全部吊销
+                </button>
+              </div>
+            </div>
+            <div id="trustedDevicesList" class="space-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <div class="text-[11px] text-slate-400">暂无已标记的安全环境设备。</div>
             </div>
           </div>
         </div>
@@ -3678,33 +3704,36 @@
       btn.innerText = '正在智能识别身份...';
 
       try {
-        // 1. Try Admin login first (/api/login, with optional 2fa_code)
+        // 1. Try Admin login first (/api/node-mgr/admin/login with Trusted-Device & 2fa_code)
         let isAdmin = false;
+        let adminResultData = null;
         let requires2faStop = false;
         try {
-          const adminPayload = { username: u, password: p };
+          const trustDevice = !!(document.getElementById('loginTrustDevice')?.checked ?? true);
+          const adminPayload = { username: u, password: p, trust_device: trustDevice };
           if (code2fa) adminPayload['2fa_code'] = code2fa;
-          const adminRes = await fetch('/api/login', {
+          const adminRes = await fetch('/api/node-mgr/admin/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(adminPayload)
           });
           const adminData = await adminRes.json().catch(() => null);
-          if (adminRes.ok && adminData && adminData.status !== 'error') {
+          if (adminRes.ok && adminData && adminData.ok) {
             isAdmin = true;
+            adminResultData = adminData;
           } else {
-            const msg = String((adminData && (adminData.message || adminData.error)) || '').toLowerCase();
+            const msg = String((adminData && (adminData.error || adminData.message)) || '').toLowerCase();
             if (adminRes.status === 429) {
-              showToast('登录尝试过于频繁，请稍后再试', 'error');
+              showToast((adminData && adminData.error) || '登录尝试过于频繁，请稍后再试', 'error');
               requires2faStop = true;
-            } else if (msg.includes('2fa') || msg.includes('otp') || (code2fa && adminRes.status !== 404)) {
+            } else if ((adminData && adminData.requires_2fa) || msg.includes('2fa') || msg.includes('otp') || (code2fa && adminRes.status !== 404)) {
               if (wrap2fa) wrap2fa.classList.remove('hidden');
               if (codeEl) {
                 if (code2fa) codeEl.value = '';
                 setTimeout(() => codeEl.focus(), 50);
               }
               showToast(
-                code2fa ? '❌ 2FA 动态验证码或密码错误，请核对后重试' : '🔐 该账号已开启 2FA，请输入 6 位动态验证码',
+                code2fa ? '❌ 2FA 动态验证码或密码错误，请核对后重试' : '🔐 检测到非常用安全环境，请输入 6 位 2FA 动态验证码',
                 code2fa ? 'error' : 'info'
               );
               requires2faStop = true;
@@ -3715,9 +3744,16 @@
         if (isAdmin) {
           if (wrap2fa) wrap2fa.classList.add('hidden');
           if (codeEl) codeEl.value = '';
-          showToast('👑 管理员身份验证通过，欢迎进入管理控制台！', 'success');
+          if (adminResultData && adminResultData.trusted_bypass_2fa) {
+            showToast('🛡️ 已识别为可信安全环境，免 2FA 登录成功！', 'success');
+          } else if (adminResultData && adminResultData.trusted_device_saved) {
+            showToast('👑 登录成功！当前设备已设为安全环境（30 天免 2FA）', 'success');
+          } else {
+            showToast('👑 管理员身份验证通过，欢迎进入管理控制台！', 'success');
+          }
           document.getElementById('loginOverlay').classList.add('hidden');
           await refreshData();
+          loadAdminSecurityStatus();
           return;
         }
         if (requires2faStop) return;
@@ -6159,6 +6195,7 @@
         }
         if (enableArea) enableArea.classList.toggle('hidden', enabled);
         if (disableArea) disableArea.classList.toggle('hidden', !enabled);
+        loadTrustedDevices();
       } catch (_) {}
     }
 
@@ -6277,6 +6314,106 @@
         document.getElementById('admin2faDisableCode').value = '';
         showToast('已停用 2FA 双因素认证', 'info');
         await loadAdminSecurityStatus();
+      } catch (e) {
+        showToast('请求失败: ' + e.message, 'error');
+      }
+    }
+
+    async function loadTrustedDevices() {
+      try {
+        const res = await fetch('/api/node-mgr/admin/trusted-devices').then(r => r.json()).catch(() => null);
+        const badge = document.getElementById('trustedCurrentStatusBadge');
+        const trustBtn = document.getElementById('btnTrustCurrentDevice');
+        const revAllBtn = document.getElementById('btnRevokeAllTrusted');
+        const listEl = document.getElementById('trustedDevicesList');
+        if (!res || !res.ok) return;
+
+        const isTrusted = !!res.current_trusted;
+        if (badge) {
+          if (isTrusted) {
+            badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300';
+            badge.textContent = '🛡️ 当前设备已是安全环境';
+          } else {
+            badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500';
+            badge.textContent = '当前设备未加入安全环境';
+          }
+        }
+        if (trustBtn) trustBtn.classList.toggle('hidden', isTrusted);
+
+        const devices = Array.isArray(res.devices) ? res.devices : [];
+        if (revAllBtn) revAllBtn.classList.toggle('hidden', devices.length === 0);
+
+        if (listEl) {
+          if (devices.length === 0) {
+            listEl.innerHTML = '<div class="text-[11px] text-slate-400">暂无已标记的安全环境设备。</div>';
+          } else {
+            listEl.innerHTML = devices.map(d => {
+              const exp = (d.expires_at || '').slice(0, 10);
+              const last = (d.last_used_at || d.created_at || '').slice(0, 16).replace('T', ' ');
+              const curTag = d.is_current
+                ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">当前设备</span>'
+                : '';
+              return `
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-bold text-slate-700 dark:text-slate-200 text-xs">${escapeHtml(d.label || '未知设备')}</span>
+                      ${curTag}
+                    </div>
+                    <div class="text-[10.5px] text-slate-400 font-mono truncate mt-0.5">
+                      IP: ${escapeHtml(d.ip_addr || '-')} · 最近使用: ${escapeHtml(last || '-')} · 有效期至: ${escapeHtml(exp || '-')}
+                    </div>
+                  </div>
+                  <button type="button" onclick="revokeTrustedDevice('${escapeHtml(d.device_id)}', false)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0">
+                    移除
+                  </button>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+      } catch (_) {}
+    }
+
+    async function trustCurrentAdminDevice() {
+      const btn = document.getElementById('btnTrustCurrentDevice');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/node-mgr/admin/trusted-devices/trust-current', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        }).then(r => r.json());
+        if (res && res.ok) {
+          showToast(res.message || '🛡️ 已将当前设备设为安全环境（30 天内免 2FA）', 'success');
+          await loadTrustedDevices();
+        } else {
+          showToast((res && res.error) || '设置安全环境失败', 'error');
+        }
+      } catch (e) {
+        showToast('请求失败: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function revokeTrustedDevice(deviceId, revokeAll = false) {
+      const msg = revokeAll
+        ? '确定要吊销全部安全环境设备吗？之后所有设备重新登录均需验证 2FA。'
+        : '确定要移除此安全环境设备吗？移除后该设备下次重新登录需验证 2FA。';
+      if (!await showConfirmDialog(msg, { title: '管理安全环境', confirmText: '确认移除', danger: true })) return;
+      try {
+        const res = await fetch('/api/node-mgr/admin/trusted-devices/revoke', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(revokeAll ? { all: true } : { device_id: deviceId })
+        }).then(r => r.json());
+        if (res && res.ok) {
+          showToast(revokeAll ? '已吊销全部安全环境设备' : '已移除该安全环境设备', 'info');
+          await loadTrustedDevices();
+        } else {
+          showToast((res && res.error) || '操作失败', 'error');
+        }
       } catch (e) {
         showToast('请求失败: ' + e.message, 'error');
       }

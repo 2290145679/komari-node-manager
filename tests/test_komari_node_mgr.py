@@ -72,19 +72,29 @@ def _seed_komari_dbs(data_dir):
     """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS sessions (
+            uuid TEXT,
             session TEXT PRIMARY KEY,
-            expires TEXT
+            user_agent TEXT,
+            ip TEXT,
+            login_method TEXT,
+            latest_online TEXT,
+            latest_user_agent TEXT,
+            latest_ip TEXT,
+            expires TEXT,
+            created_at TEXT
         )
     """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uuid TEXT,
             username TEXT,
             passwd TEXT,
+            two_factor TEXT,
             updated_at TEXT
         )
     """)
-    conn.execute("INSERT INTO users (username, passwd) VALUES ('admin', 'hashed')")
+    conn.execute("INSERT INTO users (uuid, username, passwd, two_factor) VALUES ('admin-uuid-default', 'admin', 'hashed', '')")
     conn.execute(
         """INSERT INTO clients (uuid, token, name, ipv4, ipv6, os, arch, weight, region)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -155,7 +165,10 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         conn.request(method, path, body=raw_body, headers=hdrs)
         resp = conn.getresponse()
         data = resp.read()
-        resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+        resp_headers = {}
+        for k, v in resp.getheaders():
+            lk = k.lower()
+            resp_headers[lk] = f"{resp_headers[lk]}\n{v}" if lk in resp_headers else v
         conn.close()
         return resp.status, resp_headers, data
 
@@ -1819,16 +1832,21 @@ class KomariNodeManagerTestCase(unittest.TestCase):
 
     def test_2fa_ui_login_hardening_and_admin_auth_rate_limit(self):
         # 1. Frontend & Nginx hardening checks
-        html = open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8").read()
-        for tok in ["login2faCode", "/api/admin/2fa/generate", "/api/admin/2fa/enable", "/api/admin/2fa/disable", "/api/admin/update/user"]:
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        for tok in ["login2faCode", "loginTrustDevice", "/api/node-mgr/admin/login", "/api/admin/2fa/generate", "/api/admin/2fa/enable", "/api/admin/2fa/disable", "/api/admin/update/user"]:
             self.assertIn(tok, html)
 
-        rl_conf = open(os.path.join(REPO_ROOT, "conf", "komari-ratelimit.conf"), "r", encoding="utf-8").read()
+        with open(os.path.join(REPO_ROOT, "conf", "komari-ratelimit.conf"), "r", encoding="utf-8") as f:
+            rl_conf = f.read()
         self.assertIn("komari_login_limit", rl_conf)
-        ngx_conf = open(os.path.join(REPO_ROOT, "conf", "nginx-komari.conf"), "r", encoding="utf-8").read()
+        with open(os.path.join(REPO_ROOT, "conf", "nginx-komari.conf"), "r", encoding="utf-8") as f:
+            ngx_conf = f.read()
         self.assertIn("location = /api/login", ngx_conf)
+        self.assertIn("location = /api/node-mgr/admin/login", ngx_conf)
         self.assertIn("limit_req zone=komari_login_limit", ngx_conf)
-        svc_conf = open(os.path.join(REPO_ROOT, "conf", "komari.service"), "r", encoding="utf-8").read()
+        with open(os.path.join(REPO_ROOT, "conf", "komari.service"), "r", encoding="utf-8") as f:
+            svc_conf = f.read()
         self.assertIn("-l 127.0.0.1:25774", svc_conf)
 
         # 2. Explicit invalid X-Admin-Token guesses must throttle to 429 and record failure
@@ -1849,6 +1867,150 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertGreaterEqual(mock_rec.call_count, 8)
             mock_rec.assert_called_with(attacker_ip)
         self.srv_mod._ADMIN_AUTH_FAILS.clear()
+
+    def test_trusted_device_2fa_bypass_issue_list_and_revoke(self):
+        import hashlib, base64
+        admin_uuid = "admin-td-uuid-001"
+        admin_user = "admin_td"
+        admin_pwd = "StrongPass#2026"
+        pwd_hash = base64.b64encode(hashlib.sha256(admin_pwd.encode("utf-8")).digest()).decode("utf-8")
+
+        conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+        conn_k.execute(
+            "INSERT OR REPLACE INTO users (uuid, username, passwd, two_factor) VALUES (?, ?, ?, ?)",
+            (admin_uuid, admin_user, pwd_hash, "JBSWY3DPEHPK3PXP"),
+        )
+        conn_k.commit()
+        conn_k.close()
+
+        self.srv_mod._ADMIN_LOGIN_FAILS.clear()
+        try:
+            # 1. Wrong password -> 401 without requires_2fa leak
+            st_bad, _, b_bad = self._request(
+                "POST",
+                "/api/node-mgr/admin/login",
+                body={"username": admin_user, "password": "wrong-password"},
+                headers={"X-Real-IP": "198.51.100.50"},
+            )
+            self.assertEqual(st_bad, 401)
+            self.assertFalse(json.loads(b_bad.decode("utf-8")).get("requires_2fa", False))
+
+            # 2. Right password, unfamiliar device, no 2fa_code -> 401 requires_2fa=True
+            st_req2fa, _, b_req2fa = self._request(
+                "POST",
+                "/api/node-mgr/admin/login",
+                body={"username": admin_user, "password": admin_pwd},
+                headers={"X-Real-IP": "198.51.100.50"},
+            )
+            self.assertEqual(st_req2fa, 401)
+            self.assertTrue(json.loads(b_req2fa.decode("utf-8")).get("requires_2fa"))
+
+            # 3. Verify 2fa_code via mocked Komari Core with trust_device=True -> sets HttpOnly trusted cookie
+            class _FakeKomariLoginResp:
+                def __init__(self):
+                    self._raw = b'{"status":"ok"}'
+                    self.headers = self
+                def get_all(self, key):
+                    if key.lower() == "set-cookie":
+                        return ["session_token=komari-sess-td-001; Path=/; HttpOnly"]
+                    return []
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+                def read(self): return self._raw
+
+            with mock.patch.object(self.srv_mod.urllib.request, "urlopen", return_value=_FakeKomariLoginResp()):
+                st_ok, h_ok, b_ok = self._request(
+                    "POST",
+                    "/api/node-mgr/admin/login",
+                    body={"username": admin_user, "password": admin_pwd, "2fa_code": "123456", "trust_device": True},
+                    headers={"X-Real-IP": "198.51.100.50", "User-Agent": "Mozilla/5.0 Chrome/120.0 Windows NT 10.0"},
+                )
+            self.assertEqual(st_ok, 200)
+            d_ok = json.loads(b_ok.decode("utf-8"))
+            self.assertTrue(d_ok["trusted_device_saved"])
+            set_cookie_hdr = h_ok.get("set-cookie", "")
+            self.assertIn("session_token=komari-sess-td-001", set_cookie_hdr)
+            self.assertIn("komari_trusted_device=", set_cookie_hdr)
+            self.assertIn("HttpOnly", set_cookie_hdr)
+
+            # Extract komari_trusted_device cookie value
+            td_cookie = ""
+            for part in set_cookie_hdr.split("komari_trusted_device=")[1:]:
+                td_cookie = part.split(";", 1)[0].strip()
+                break
+            self.assertTrue(len(td_cookie) >= 20)
+
+            # 4. Re-login from a different IP (e.g. mobile/new ISP) with same trusted device cookie -> skips 2FA!
+            st_bypass, h_bypass, b_bypass = self._request(
+                "POST",
+                "/api/node-mgr/admin/login",
+                body={"username": admin_user, "password": admin_pwd},
+                headers={
+                    "X-Real-IP": "198.51.100.77",
+                    "Cookie": f"komari_trusted_device={td_cookie}",
+                },
+            )
+            self.assertEqual(st_bypass, 200)
+            d_bypass = json.loads(b_bypass.decode("utf-8"))
+            self.assertTrue(d_bypass["trusted_bypass_2fa"])
+            sc_bypass = h_bypass.get("set-cookie", "")
+            self.assertIn("session_token=", sc_bypass)
+            sess_issued = sc_bypass.split("session_token=", 1)[1].split(";", 1)[0].strip()
+
+            # Issued session_token works for authenticated admin endpoints AND lists trusted device
+            st_list, _, b_list = self._request(
+                "GET",
+                "/api/node-mgr/admin/trusted-devices",
+                headers={"Cookie": f"session_token={sess_issued}; komari_trusted_device={td_cookie}"},
+            )
+            self.assertEqual(st_list, 200)
+            d_list = json.loads(b_list.decode("utf-8"))
+            self.assertTrue(d_list["current_trusted"])
+            self.assertEqual(len(d_list["devices"]), 1)
+            self.assertNotIn("token_hash", b_list.decode("utf-8"))
+            dev_id = d_list["devices"][0]["device_id"]
+
+            # 5. Revoke trusted device -> old cookie can no longer bypass 2FA
+            st_rev, h_rev, b_rev = self._request(
+                "POST",
+                "/api/node-mgr/admin/trusted-devices/revoke",
+                body={"device_id": dev_id},
+                headers={
+                    "Origin": f"http://127.0.0.1:{self.port}",
+                    "Cookie": f"session_token={sess_issued}; komari_trusted_device={td_cookie}",
+                },
+            )
+            self.assertEqual(st_rev, 200)
+            self.assertTrue(json.loads(b_rev.decode("utf-8"))["current_revoked"])
+            self.assertIn("Max-Age=0", h_rev.get("set-cookie", ""))
+
+            st_after, _, b_after = self._request(
+                "POST",
+                "/api/node-mgr/admin/login",
+                body={"username": admin_user, "password": admin_pwd},
+                headers={"X-Real-IP": "198.51.100.77", "Cookie": f"komari_trusted_device={td_cookie}"},
+            )
+            self.assertEqual(st_after, 401)
+            self.assertTrue(json.loads(b_after.decode("utf-8")).get("requires_2fa"))
+
+            # 6. Rate limiting on /api/node-mgr/admin/login triggers 429 after 10 failures
+            rl_ip = "198.51.100.240"
+            last_st = None
+            for _ in range(11):
+                last_st, _, _ = self._request(
+                    "POST",
+                    "/api/node-mgr/admin/login",
+                    body={"username": admin_user, "password": "bad"},
+                    headers={"X-Real-IP": rl_ip},
+                )
+            self.assertEqual(last_st, 429)
+        finally:
+            self.srv_mod._ADMIN_LOGIN_FAILS.clear()
+            conn_k = sqlite3.connect(self.srv_mod.KOMARI_DB)
+            conn_k.execute("DELETE FROM sessions WHERE uuid = ?", (admin_uuid,))
+            conn_k.execute("DELETE FROM users WHERE uuid = ?", (admin_uuid,))
+            conn_k.commit()
+            conn_k.close()
 
 
 if __name__ == "__main__":

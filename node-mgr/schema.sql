@@ -156,6 +156,19 @@ CREATE TABLE IF NOT EXISTS server_ssh_credentials (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS trusted_admin_devices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT NOT NULL UNIQUE,
+    token_hash TEXT NOT NULL,
+    user_uuid TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    ip_addr TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL
+);
+
 -- 高频查询优化索引
 CREATE INDEX IF NOT EXISTS idx_nodes_server_uuid ON nodes(server_uuid);
 CREATE INDEX IF NOT EXISTS idx_nodes_enabled ON nodes(enabled);
@@ -164,4 +177,5 @@ CREATE INDEX IF NOT EXISTS idx_notification_logs_created ON notification_logs(cr
 CREATE INDEX IF NOT EXISTS idx_sub_access_logs_created ON subscription_access_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_sub_access_logs_token ON subscription_access_logs(token);
 CREATE INDEX IF NOT EXISTS idx_user_dev_sub_seen ON user_device_sessions(sub_id, last_seen);
+CREATE INDEX IF NOT EXISTS idx_trusted_dev_hash ON trusted_admin_devices(token_hash);
 
