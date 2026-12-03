@@ -957,15 +957,15 @@
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
         <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-blue-50/50 dark:from-zinc-900 dark:to-blue-950/20 flex items-center justify-between sm:block gap-3">
           <div>
-            <div class="text-xs text-slate-500 font-medium">全网当月总流量</div>
-            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">每月 1 号重置周期统计</div>
+            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryTotalLabel">今日全网网卡总流量</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden" id="trafficSummaryTotalSubMobile">按日增量统计 (00:00 起)</div>
           </div>
           <div class="text-xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 sm:mt-1 whitespace-nowrap" id="trafficTotalMonth">0 GB</div>
-          <div class="hidden sm:block text-[11px] text-slate-400 mt-2">每月 1 号重置周期统计</div>
+          <div class="hidden sm:block text-[11px] text-slate-400 mt-2" id="trafficSummaryTotalSub">按日增量统计 (00:00 起)</div>
         </div>
         <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-purple-50/50 dark:from-zinc-900 dark:to-purple-950/20 flex items-center justify-between sm:block gap-3">
           <div>
-            <div class="text-xs text-slate-500 font-medium">全网总下行消耗</div>
+            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryDownLabel">今日总下行消耗</div>
             <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">客户端接收数据流</div>
           </div>
           <div class="text-xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 sm:mt-1 whitespace-nowrap" id="trafficTotalDown">0 GB</div>
@@ -973,7 +973,7 @@
         </div>
         <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-pink-50/50 dark:from-zinc-900 dark:to-pink-950/20 flex items-center justify-between sm:block gap-3">
           <div>
-            <div class="text-xs text-slate-500 font-medium">全网总上行消耗</div>
+            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryUpLabel">今日总上行消耗</div>
             <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">客户端发送数据流</div>
           </div>
           <div class="text-xl sm:text-3xl font-black text-pink-600 dark:text-pink-400 sm:mt-1 whitespace-nowrap" id="trafficTotalUp">0 GB</div>
@@ -987,7 +987,7 @@
           <div class="flex items-start sm:items-center justify-between gap-2 lg:contents">
             <div class="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2 min-w-0">
               <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap" id="trafficRankingTitle">流量消耗占比排行</h2>
-              <span class="text-xs text-slate-400 font-normal truncate" id="trafficRankingSubTitle">· 网卡物理总流量</span>
+              <span class="text-xs text-slate-400 font-normal truncate" id="trafficRankingSubTitle">· 网卡物理总流量 (今日)</span>
             </div>
 
             <!-- Action buttons for active tab -->
@@ -1010,6 +1010,24 @@
               <span>👥</span><span>用户流量排行</span>
             </button>
           </div>
+        </div>
+
+        <!-- Period Switcher Bar (Daily / Monthly Ranking + Date Picker) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-zinc-800/80">
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="inline-flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl border border-slate-200/50 dark:border-zinc-700/50">
+              <button id="btnPeriodDay" type="button" onclick="switchTrafficPeriod('day')" class="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center gap-1">
+                <span>📅</span><span>日排行</span>
+              </button>
+              <button id="btnPeriodMonth" type="button" onclick="switchTrafficPeriod('month')" class="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center gap-1">
+                <span>🗓️</span><span>月排行</span>
+              </button>
+            </div>
+            <select id="trafficPeriodSelect" onchange="onTrafficPeriodKeyChange(this.value)" class="px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+              <option value="">今日</option>
+            </select>
+          </div>
+          <span id="trafficPeriodHint" class="text-[11px] text-slate-400">按每日增量统计 · 重启不丢失累计</span>
         </div>
 
         <!-- Traffic Distribution Chart (Chart.js) -->
@@ -3181,6 +3199,11 @@
       nodeFilter: 'all',
       trafficChartCollapsed: localStorage.getItem('km_traffic_chart_collapsed') === '1',
       trafficChartInstance: null,
+      trafficTab: 'nic',
+      trafficPeriod: 'day',
+      trafficPeriodKey: '',
+      trafficRankingData: null,
+      trafficLastFetchTs: 0,
       ws: null,
       pollTimer: null,
       addServerUuid: '',
@@ -3340,6 +3363,7 @@
       }
 
       if (tabId === 'traffic') {
+        loadTrafficRankings(true);
         setTimeout(() => renderTrafficChart(), 40);
       }
 
@@ -3800,6 +3824,7 @@
     async function refreshData() {
       await Promise.allSettled([
         loadServers(),
+        loadTrafficRankings(true),
         loadNodes(),
         loadPingTasks(),
         loadUsers(),
@@ -3820,6 +3845,9 @@
         if (document.hidden) return;
         if (!liveTabs.has(state.activeTab)) return;
         loadServers(true);
+        if (state.activeTab === 'traffic' && (Date.now() - (state.trafficLastFetchTs || 0) >= 8000)) {
+          loadTrafficRankings(true);
+        }
       }, 3000);
       if (!window.__komariVisBound) {
         window.__komariVisBound = true;
@@ -3870,17 +3898,12 @@
       document.getElementById('statTotalTraffic').textContent = formatBytes(totalTrafficBytes);
 
       // Traffic tab stats
-      document.getElementById('trafficTotalMonth').textContent = formatBytes(totalTrafficBytes);
-      let totalDownBytes = servers.reduce((acc, s) => acc + (s.traffic_down || 0), 0);
-      let totalUpBytes = servers.reduce((acc, s) => acc + (s.traffic_up || 0), 0);
-      document.getElementById('trafficTotalDown').textContent = formatBytes(totalDownBytes);
-      document.getElementById('trafficTotalUp').textContent = formatBytes(totalUpBytes);
-
       state.totalTrafficBytes = totalTrafficBytes;
       state.totalNodeTrafficBytes = data.total_node_traffic || 0;
       if (data.users_traffic) {
         state.usersTraffic = data.users_traffic;
       }
+      updateTrafficOverviewCards();
       renderTrafficRanks();
     }
 
@@ -5139,38 +5162,167 @@
       }
     }
 
-    // 5. TRAFFIC RANKS & SWITCHER
+    // 5. TRAFFIC RANKS & SWITCHER (DAILY & MONTHLY)
+    function getTrafficPeriodLabel() {
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const rd = state.trafficRankingData;
+      const pkey = state.trafficPeriodKey || (rd && rd.period_key) || '';
+      const isCur = !rd || rd.period_type !== ptype || rd.is_current_period !== false;
+      if (ptype === 'day') return isCur ? '今日' : (pkey || '历史日');
+      return isCur ? '本月' : (pkey || '历史月');
+    }
+
+    function updateTrafficPeriodButtons() {
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const activeCls = 'px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center gap-1';
+      const inactiveCls = 'px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center gap-1';
+      const btnDay = document.getElementById('btnPeriodDay');
+      const btnMonth = document.getElementById('btnPeriodMonth');
+      if (btnDay) btnDay.className = ptype === 'day' ? activeCls : inactiveCls;
+      if (btnMonth) btnMonth.className = ptype === 'month' ? activeCls : inactiveCls;
+    }
+
+    function renderTrafficPeriodControls() {
+      updateTrafficPeriodButtons();
+      const rd = state.trafficRankingData;
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const sel = document.getElementById('trafficPeriodSelect');
+      const hint = document.getElementById('trafficPeriodHint');
+      if (sel && rd && rd.period_type === ptype) {
+        const list = ptype === 'day' ? (rd.available_days || []) : (rd.available_months || []);
+        const curKey = rd.period_key || list[0] || '';
+        sel.innerHTML = list.map((k, idx) => {
+          const suffix = idx === 0 ? (ptype === 'day' ? ' (今日)' : ' (本月)') : '';
+          return `<option value="${escapeHtml(k)}">${escapeHtml(k)}${suffix}</option>`;
+        }).join('');
+        if (curKey) sel.value = curKey;
+      }
+      if (hint) {
+        if (ptype === 'day') {
+          const k = (rd && rd.period_type === 'day' && rd.period_key) ? rd.period_key : '今日';
+          hint.textContent = `日榜周期: ${k} · 按每日 00:00 起增量累计`;
+        } else {
+          const k = (rd && rd.period_type === 'month' && rd.period_key) ? rd.period_key : '本月';
+          hint.textContent = `月榜周期: ${k} · 每月 1 号重置当月基线`;
+        }
+      }
+    }
+
+    function updateTrafficOverviewCards() {
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype) ? state.trafficRankingData : null;
+      const pLabel = getTrafficPeriodLabel();
+
+      const elTotLbl = document.getElementById('trafficSummaryTotalLabel');
+      const elSub = document.getElementById('trafficSummaryTotalSub');
+      const elSubMob = document.getElementById('trafficSummaryTotalSubMobile');
+      const elDnLbl = document.getElementById('trafficSummaryDownLabel');
+      const elUpLbl = document.getElementById('trafficSummaryUpLabel');
+      if (elTotLbl) elTotLbl.textContent = `${pLabel}全网网卡总流量`;
+      if (elDnLbl) elDnLbl.textContent = `${pLabel}总下行消耗`;
+      if (elUpLbl) elUpLbl.textContent = `${pLabel}总上行消耗`;
+      const subTxt = ptype === 'day' ? '按日增量统计 (00:00 起 · 重启不丢失)' : '每月 1 号重置周期统计';
+      if (elSub) elSub.textContent = subTxt;
+      if (elSubMob) elSubMob.textContent = ptype === 'day' ? '按日增量统计 (00:00 起)' : '每月 1 号重置周期统计';
+
+      const servers = state.servers || [];
+      let totalBytes = 0, downBytes = 0, upBytes = 0;
+      if (ptype === 'month' && (!rd || rd.is_current_period)) {
+        totalBytes = state.totalTrafficBytes || servers.reduce((acc, s) => acc + (s.traffic_total || 0), 0);
+        downBytes = servers.reduce((acc, s) => acc + (s.traffic_down || 0), 0);
+        upBytes = servers.reduce((acc, s) => acc + (s.traffic_up || 0), 0);
+      } else if (rd && rd.nic) {
+        totalBytes = rd.nic.total_bytes || 0;
+        downBytes = rd.nic.total_down || 0;
+        upBytes = rd.nic.total_up || 0;
+      }
+
+      const elTot = document.getElementById('trafficTotalMonth');
+      const elDn = document.getElementById('trafficTotalDown');
+      const elUp = document.getElementById('trafficTotalUp');
+      if (elTot) elTot.textContent = formatBytes(totalBytes);
+      if (elDn) elDn.textContent = formatBytes(downBytes);
+      if (elUp) elUp.textContent = formatBytes(upBytes);
+    }
+
+    async function loadTrafficRankings(quiet = false) {
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const pkey = state.trafficPeriodKey || '';
+      try {
+        const qs = new URLSearchParams({ period: ptype, _t: String(Date.now()) });
+        if (pkey) qs.set('date', pkey);
+        const resp = await fetch(`/api/node-mgr/traffic/rankings?${qs.toString()}`);
+        if (showLoginOverlayIfUnauthorized(resp)) return;
+        const res = await resp.json();
+        if (res && res.ok) {
+          state.trafficRankingData = res;
+          if (!state.trafficPeriodKey && res.period_key) {
+            state.trafficPeriodKey = res.period_key;
+          }
+          state.trafficLastFetchTs = Date.now();
+          renderTrafficPeriodControls();
+          updateTrafficOverviewCards();
+          renderTrafficSubtitle();
+          renderTrafficRanks();
+        }
+      } catch (e) {
+        if (!quiet) showToast('加载流量排行数据失败: ' + e.message, 'error');
+      }
+    }
+
+    function switchTrafficPeriod(period) {
+      state.trafficPeriod = period === 'month' ? 'month' : 'day';
+      state.trafficPeriodKey = '';
+      updateTrafficPeriodButtons();
+      updateTrafficOverviewCards();
+      renderTrafficSubtitle();
+      renderTrafficRanks();
+      loadTrafficRankings(false);
+    }
+
+    function onTrafficPeriodKeyChange(val) {
+      state.trafficPeriodKey = val || '';
+      loadTrafficRankings(false);
+    }
+
+    function renderTrafficSubtitle() {
+      const tab = state.trafficTab || 'nic';
+      const pLabel = getTrafficPeriodLabel();
+      const subTitle = document.getElementById('trafficRankingSubTitle');
+      if (!subTitle) return;
+      if (tab === 'nic') subTitle.textContent = `· 网卡物理总流量 (${pLabel})`;
+      else if (tab === 'node') subTitle.textContent = `· 经过各服务器节点的业务流量 (${pLabel})`;
+      else if (tab === 'user') subTitle.textContent = `· 订阅用户已消耗流量排行 (${pLabel})`;
+    }
+
     function switchTrafficTab(tab) {
       state.trafficTab = tab;
-      
+
       const activeCls = 'px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center justify-center gap-1';
       const inactiveCls = 'px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center justify-center gap-1';
-      
+
       const btnNic = document.getElementById('tabBtnTrafficNic');
       const btnNode = document.getElementById('tabBtnTrafficNode');
       const btnUser = document.getElementById('tabBtnTrafficUser');
       if (btnNic) btnNic.className = tab === 'nic' ? activeCls : inactiveCls;
       if (btnNode) btnNode.className = tab === 'node' ? activeCls : inactiveCls;
       if (btnUser) btnUser.className = tab === 'user' ? activeCls : inactiveCls;
-      
-      const subTitle = document.getElementById('trafficRankingSubTitle');
+
+      renderTrafficSubtitle();
       const actions = document.getElementById('trafficTabActions');
       if (tab === 'nic') {
-        if (subTitle) subTitle.textContent = '· 网卡物理总流量';
         if (actions) actions.innerHTML = `
           <button onclick="resetTrafficBaseline()" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 rounded-xl hover:bg-rose-100 transition btn-tap whitespace-nowrap">
             清零重置基线
           </button>
         `;
       } else if (tab === 'node') {
-        if (subTitle) subTitle.textContent = '· 经过各服务器节点的业务流量';
         if (actions) actions.innerHTML = `
-          <button onclick="loadServers(true)" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-purple-600 bg-purple-50 dark:bg-purple-950/30 rounded-xl hover:bg-purple-100 transition btn-tap flex items-center gap-1 whitespace-nowrap">
+          <button onclick="loadServers(true);loadTrafficRankings(true);" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-purple-600 bg-purple-50 dark:bg-purple-950/30 rounded-xl hover:bg-purple-100 transition btn-tap flex items-center gap-1 whitespace-nowrap">
             <span>🔄 刷新节点流量</span>
           </button>
         `;
       } else if (tab === 'user') {
-        if (subTitle) subTitle.textContent = '· 订阅用户已消耗流量排行';
         if (actions) actions.innerHTML = `
           <button onclick="switchTab('users')" class="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/30 rounded-xl hover:bg-amber-100 transition btn-tap flex items-center gap-1 whitespace-nowrap">
             <span>👥 管理用户订阅</span>
@@ -5185,7 +5337,7 @@
           }).catch(e => console.error('Load sub users for traffic rank error:', e));
         }
       }
-      
+
       renderTrafficRanks();
       renderTrafficChart();
     }
@@ -5217,33 +5369,34 @@
       }
 
       const tab = state.trafficTab || 'nic';
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const pLabel = getTrafficPeriodLabel();
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype) ? state.trafficRankingData : null;
       const servers = state.servers || [];
       let items = [];
       let chartType = 'doughnut';
       let hintText = '';
 
       if (tab === 'nic') {
-        hintText = 'Top 服务器网卡流量对比';
-        items = [...servers]
-          .map(s => ({ label: s.name || '服务器', bytes: s.traffic_total || 0 }))
-          .sort((a, b) => b.bytes - a.bytes)
-          .slice(0, 6);
+        hintText = `Top 服务器网卡流量对比 (${pLabel})`;
+        const src = (rd && rd.nic && Array.isArray(rd.nic.items))
+          ? rd.nic.items.map(x => ({ label: x.name || '服务器', bytes: x.total_bytes || 0 }))
+          : (ptype === 'month' ? servers.map(s => ({ label: s.name || '服务器', bytes: s.traffic_total || 0 })) : []);
+        items = src.filter(x => x.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 6);
         chartType = 'bar';
       } else if (tab === 'node') {
-        hintText = '各服务器代理流量占比';
-        items = [...servers]
-          .map(s => ({ label: s.name || '服务器', bytes: s.node_traffic_total || 0 }))
-          .filter(x => x.bytes > 0)
-          .sort((a, b) => b.bytes - a.bytes)
-          .slice(0, 7);
+        hintText = `各服务器代理流量占比 (${pLabel})`;
+        const src = (rd && rd.node && Array.isArray(rd.node.items))
+          ? rd.node.items.map(x => ({ label: x.name || '服务器', bytes: x.total_bytes || 0 }))
+          : (ptype === 'month' ? servers.map(s => ({ label: s.name || '服务器', bytes: s.node_traffic_total || 0 })) : []);
+        items = src.filter(x => x.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 7);
         chartType = 'doughnut';
       } else if (tab === 'user') {
-        hintText = 'Top 订阅用户消耗对比';
-        items = [...(state.usersTraffic || [])]
-          .map(u => ({ label: u.username || u.name || '用户', bytes: u.traffic_used_bytes || 0 }))
-          .filter(x => x.bytes > 0)
-          .sort((a, b) => b.bytes - a.bytes)
-          .slice(0, 7);
+        hintText = `Top 订阅用户消耗对比 (${pLabel})`;
+        const src = (rd && rd.user && Array.isArray(rd.user.items))
+          ? rd.user.items.map(x => ({ label: x.username || x.name || '用户', bytes: x.total_bytes || 0 }))
+          : (ptype === 'month' ? (state.usersTraffic || []).map(u => ({ label: u.username || u.name || '用户', bytes: u.traffic_used_bytes || 0 })) : []);
+        items = src.filter(x => x.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 7);
         chartType = 'bar';
       }
 
@@ -5349,18 +5502,56 @@
       const container = document.getElementById('trafficRankList');
       if (!container) return;
       const tab = state.trafficTab || 'nic';
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const pLabel = getTrafficPeriodLabel();
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype) ? state.trafficRankingData : null;
+      const isCurMonth = ptype === 'month' && (!rd || rd.is_current_period !== false);
+      const isCurPeriod = !rd || rd.is_current_period !== false;
       const servers = state.servers || [];
+      const liveSrvMap = Object.fromEntries(servers.map(s => [s.uuid, s]));
 
       if (tab === 'nic') {
-        const totalBytes = state.totalTrafficBytes || servers.reduce((acc, s) => acc + (s.traffic_total || 0), 0);
-        const sorted = [...servers].sort((a, b) => (b.traffic_total || 0) - (a.traffic_total || 0));
+        let sorted = [];
+        let totalBytes = 0;
+        if (rd && rd.nic && Array.isArray(rd.nic.items)) {
+          totalBytes = rd.nic.total_bytes || 0;
+          sorted = rd.nic.items.map(item => {
+            const live = liveSrvMap[item.id] || {};
+            return {
+              id: item.id,
+              name: item.name,
+              ip: item.ip || live.ipv4 || live.ipv6 || '',
+              total_bytes: isCurMonth ? (live.traffic_total ?? item.total_bytes ?? 0) : (item.total_bytes || 0),
+              down_bytes: isCurMonth ? (live.traffic_down ?? item.down_bytes ?? 0) : (item.down_bytes || 0),
+              up_bytes: isCurMonth ? (live.traffic_up ?? item.up_bytes ?? 0) : (item.up_bytes || 0),
+              in_rate: isCurPeriod ? (live.in_rate ?? item.in_rate ?? 0) : 0,
+              out_rate: isCurPeriod ? (live.out_rate ?? item.out_rate ?? 0) : 0,
+            };
+          }).sort((a, b) => b.total_bytes - a.total_bytes);
+          if (isCurMonth) {
+            totalBytes = sorted.reduce((acc, x) => acc + (x.total_bytes || 0), 0);
+          }
+        } else if (ptype === 'month') {
+          totalBytes = state.totalTrafficBytes || servers.reduce((acc, s) => acc + (s.traffic_total || 0), 0);
+          sorted = [...servers].map(s => ({
+            id: s.uuid,
+            name: s.name,
+            ip: s.ipv4 || s.ipv6 || '',
+            total_bytes: s.traffic_total || 0,
+            down_bytes: s.traffic_down || 0,
+            up_bytes: s.traffic_up || 0,
+            in_rate: s.in_rate || 0,
+            out_rate: s.out_rate || 0,
+          })).sort((a, b) => b.total_bytes - a.total_bytes);
+        }
+
         if (sorted.length === 0) {
-          container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">暂无服务器网卡流量数据</div>`;
+          container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">${rd ? `暂无 ${pLabel} 服务器网卡流量数据` : '正在加载日/月网卡流量统计...'}</div>`;
           renderTrafficChart();
           return;
         }
         container.innerHTML = sorted.map((s, idx) => {
-          const sTot = s.traffic_total || 0;
+          const sTot = s.total_bytes || 0;
           const pct = totalBytes > 0 ? (sTot / totalBytes * 100).toFixed(1) : 0;
           const rankBadge = renderTrafficRankBadge(idx);
           return `
@@ -5369,7 +5560,7 @@
                 <div class="flex items-center gap-2 min-w-0 flex-1">
                   ${rankBadge}
                   <span class="font-bold text-sm sm:text-xs text-slate-800 dark:text-slate-100 truncate">${escapeHtml(s.name)}</span>
-                  <span class="hidden sm:inline text-[10px] font-mono text-slate-400 font-normal shrink-0">${escapeHtml(s.ipv4 || s.ipv6 || '')}</span>
+                  <span class="hidden sm:inline text-[10px] font-mono text-slate-400 font-normal shrink-0">${escapeHtml(s.ip || '')}</span>
                 </div>
                 <div class="flex items-baseline gap-1.5 shrink-0 whitespace-nowrap">
                   <span class="font-mono text-sm sm:text-xs text-blue-600 dark:text-blue-400 font-bold">${formatBytes(sTot)}</span>
@@ -5380,28 +5571,54 @@
                 <div class="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full" style="width: ${pct}%"></div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] sm:text-[11px] text-slate-400">
-                <span class="whitespace-nowrap">↓ 入网: ${formatBytes(s.traffic_down || 0)} · ↑ 出网: ${formatBytes(s.traffic_up || 0)}</span>
-                <span class="whitespace-nowrap">实时: ↓${formatSpeed(s.in_rate || 0)} · ↑${formatSpeed(s.out_rate || 0)}</span>
+                <span class="whitespace-nowrap">↓ 入网: ${formatBytes(s.down_bytes || 0)} · ↑ 出网: ${formatBytes(s.up_bytes || 0)}</span>
+                <span class="whitespace-nowrap">${isCurPeriod ? `实时: ↓${formatSpeed(s.in_rate || 0)} · ↑${formatSpeed(s.out_rate || 0)}` : `统计周期: ${escapeHtml(pLabel)}`}</span>
               </div>
             </div>
           `;
         }).join('');
       } else if (tab === 'node') {
-        const totalNodeBytes = state.totalNodeTrafficBytes || servers.reduce((acc, s) => acc + (s.node_traffic_total || 0), 0);
-        const sorted = [...servers].sort((a, b) => (b.node_traffic_total || 0) - (a.node_traffic_total || 0));
+        let sorted = [];
+        let totalNodeBytes = 0;
+        if (rd && rd.node && Array.isArray(rd.node.items)) {
+          totalNodeBytes = rd.node.total_bytes || 0;
+          sorted = rd.node.items.map(item => {
+            const live = liveSrvMap[item.id] || {};
+            return {
+              uuid: item.uuid || item.id,
+              name: item.name,
+              total_bytes: isCurMonth ? Math.max(item.total_bytes || 0, live.node_traffic_total || 0) : (item.total_bytes || 0),
+              nodes_traffic: isCurMonth ? (live.nodes_traffic || item.nodes_traffic || []) : [],
+              node_count: item.node_count || (live.nodes_traffic || []).length,
+            };
+          }).sort((a, b) => b.total_bytes - a.total_bytes);
+          if (isCurMonth) {
+            totalNodeBytes = sorted.reduce((acc, x) => acc + (x.total_bytes || 0), 0);
+          }
+        } else if (ptype === 'month') {
+          totalNodeBytes = state.totalNodeTrafficBytes || servers.reduce((acc, s) => acc + (s.node_traffic_total || 0), 0);
+          sorted = [...servers].map(s => ({
+            uuid: s.uuid,
+            name: s.name,
+            total_bytes: s.node_traffic_total || 0,
+            nodes_traffic: s.nodes_traffic || [],
+            node_count: (s.nodes_traffic || []).length,
+          })).sort((a, b) => b.total_bytes - a.total_bytes);
+        }
+
         if (sorted.length === 0) {
-          container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">暂无节点业务流量数据</div>`;
+          container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">${rd ? `暂无 ${pLabel} 节点业务流量数据` : '正在加载节点流量排行...'}</div>`;
           renderTrafficChart();
           return;
         }
         container.innerHTML = sorted.map((s, idx) => {
-          const sNodeTot = s.node_traffic_total || 0;
+          const sNodeTot = s.total_bytes || 0;
           const pct = totalNodeBytes > 0 ? (sNodeTot / totalNodeBytes * 100).toFixed(1) : 0;
           const nodes = s.nodes_traffic || [];
           const rankBadge = renderTrafficRankBadge(idx);
-          
+
           let nodesHtml = '';
-          if (nodes.length > 0) {
+          if (isCurMonth && nodes.length > 0) {
             nodesHtml = `
               <div class="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
                 ${nodes.map(n => {
@@ -5429,8 +5646,10 @@
                 }).join('')}
               </div>
             `;
-          } else {
+          } else if (isCurMonth) {
             nodesHtml = `<div class="mt-1.5 text-[10px] text-slate-400">该服务器暂未创建代理节点</div>`;
+          } else {
+            nodesHtml = `<div class="mt-1.5 text-[10px] text-slate-400">${escapeHtml(pLabel)} 代理节点累计增量消耗: ${formatBytes(sNodeTot)}</div>`;
           }
 
           return `
@@ -5441,10 +5660,10 @@
                     ${rankBadge}
                     <span class="font-bold text-sm sm:text-xs text-slate-800 dark:text-slate-100 truncate">${escapeHtml(s.name)}</span>
                   </div>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 whitespace-nowrap shrink-0">${nodes.length} 个节点</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300 whitespace-nowrap shrink-0">${s.node_count || nodes.length} 个节点</span>
                 </div>
                 <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-7 sm:pl-0">
-                  <button type="button" onclick="openCalibrateTrafficModal('${escapeHtml(s.uuid)}')" class="px-2.5 py-1 sm:py-0.5 rounded-lg text-[11px] sm:text-[10px] font-semibold bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900/70 transition btn-tap whitespace-nowrap shrink-0">⚙️ 校准</button>
+                  ${isCurMonth ? `<button type="button" onclick="openCalibrateTrafficModal('${escapeHtml(s.uuid)}')" class="px-2.5 py-1 sm:py-0.5 rounded-lg text-[11px] sm:text-[10px] font-semibold bg-purple-100/80 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-900/70 transition btn-tap whitespace-nowrap shrink-0">⚙️ 校准</button>` : ''}
                   <div class="flex items-baseline gap-1 whitespace-nowrap">
                     <span class="font-mono text-sm sm:text-xs text-purple-600 dark:text-purple-400 font-bold">${formatBytes(sNodeTot)}</span>
                     <span class="text-[11px] text-slate-400 font-normal">(${pct}%)</span>
@@ -5459,30 +5678,53 @@
           `;
         }).join('');
       } else if (tab === 'user') {
-        const users = state.usersTraffic || [];
-        const sorted = [...users].sort((a, b) => (b.traffic_used_bytes || 0) - (a.traffic_used_bytes || 0));
-        const totalUserBytes = sorted.reduce((acc, u) => acc + (u.traffic_used_bytes || 0), 0);
+        let sorted = [];
+        let totalUserBytes = 0;
+        const liveUserMap = Object.fromEntries((state.usersTraffic || []).map(u => [String(u.id), u]));
+        if (rd && rd.user && Array.isArray(rd.user.items)) {
+          totalUserBytes = rd.user.total_bytes || 0;
+          sorted = rd.user.items.map(item => {
+            const live = liveUserMap[String(item.id)] || {};
+            const used = isCurMonth ? Math.max(item.total_bytes || 0, live.traffic_used_bytes || 0) : (item.total_bytes || 0);
+            return {
+              ...item,
+              total_bytes: used,
+              traffic_limit_bytes: item.traffic_limit_bytes || live.traffic_limit_bytes || 0,
+              expire_time: live.expire_time || '',
+            };
+          }).sort((a, b) => (b.total_bytes || 0) - (a.total_bytes || 0));
+          if (isCurMonth) {
+            totalUserBytes = sorted.reduce((acc, u) => acc + (u.total_bytes || 0), 0);
+          }
+        } else if (ptype === 'month') {
+          const users = state.usersTraffic || [];
+          sorted = [...users].map(u => ({ ...u, total_bytes: u.traffic_used_bytes || 0 })).sort((a, b) => b.total_bytes - a.total_bytes);
+          totalUserBytes = sorted.reduce((acc, u) => acc + (u.total_bytes || 0), 0);
+        }
+
         if (sorted.length === 0) {
-          container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">暂无用户流量数据</div>`;
+          container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">${rd ? `暂无 ${pLabel} 用户流量数据` : '正在加载用户流量排行...'}</div>`;
           renderTrafficChart();
           return;
         }
         container.innerHTML = sorted.map((u, idx) => {
-          const usedB = u.traffic_used_bytes || 0;
+          const usedB = u.total_bytes || 0;
           const limitB = u.traffic_limit_bytes || 0;
           const sharePct = totalUserBytes > 0 ? (usedB / totalUserBytes * 100).toFixed(1) : 0;
-          const quotaPct = limitB > 0 ? Math.min(100, (usedB / limitB * 100)).toFixed(1) : null;
+          const quotaPct = (isCurMonth && limitB > 0) ? Math.min(100, (usedB / limitB * 100)).toFixed(1) : null;
           const rankBadge = renderTrafficRankBadge(idx);
-          
+
           const isEnabled = u.enabled !== false;
-          const isExh = (limitB > 0 && usedB >= limitB);
-          const statusBadge = !isEnabled 
+          const isExh = (limitB > 0 && (isCurMonth ? usedB : (liveUserMap[String(u.id)]?.traffic_used_bytes || usedB)) >= limitB);
+          const statusBadge = !isEnabled
             ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 whitespace-nowrap shrink-0">已封禁</span>`
-            : isExh 
+            : isExh
             ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 whitespace-nowrap shrink-0">额度耗尽</span>`
             : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 whitespace-nowrap shrink-0">正常</span>`;
 
-          const quotaDesc = limitB > 0 ? `${formatBytes(usedB)} / ${formatBytes(limitB)} (${quotaPct}%)` : `${formatBytes(usedB)} (不限额)`;
+          const quotaDesc = isCurMonth
+            ? (limitB > 0 ? `${formatBytes(usedB)} / ${formatBytes(limitB)} (${quotaPct}%)` : `${formatBytes(usedB)} (不限额)`)
+            : `${formatBytes(usedB)} (${pLabel}消耗)`;
 
           return `
             <div class="p-3 sm:p-3.5 rounded-xl border border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/50 hover:border-amber-200 transition">
@@ -5497,7 +5739,7 @@
                 </div>
                 <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-7 sm:pl-0">
                   <span class="font-mono text-amber-600 dark:text-amber-400 font-bold whitespace-nowrap">${quotaDesc}</span>
-                  <span class="text-[11px] text-slate-400 font-normal whitespace-nowrap">全网占比 ${sharePct}%</span>
+                  <span class="text-[11px] text-slate-400 font-normal whitespace-nowrap">周期占比 ${sharePct}%</span>
                 </div>
               </div>
               <div class="w-full h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full overflow-hidden mb-1.5">
@@ -5505,7 +5747,7 @@
               </div>
               <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
                 <span class="whitespace-nowrap">到期: ${u.expire_time ? escapeHtml(u.expire_time) : '长期有效'}</span>
-                <span class="whitespace-nowrap">累计消耗: ${formatBytes(usedB)}</span>
+                <span class="whitespace-nowrap">${escapeHtml(pLabel)}消耗: ${formatBytes(usedB)}</span>
               </div>
             </div>
           `;

@@ -169,6 +169,25 @@ CREATE TABLE IF NOT EXISTS trusted_admin_devices (
     expires_at TIMESTAMP NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS traffic_period_usage (
+    period_type TEXT NOT NULL,
+    period_key TEXT NOT NULL,
+    scope_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    up_bytes INTEGER NOT NULL DEFAULT 0,
+    down_bytes INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (period_type, period_key, scope_type, entity_id)
+);
+
+CREATE TABLE IF NOT EXISTS server_nic_checkpoints (
+    server_uuid TEXT PRIMARY KEY,
+    last_raw_up INTEGER NOT NULL DEFAULT 0,
+    last_raw_down INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 高频查询优化索引
 CREATE INDEX IF NOT EXISTS idx_nodes_server_uuid ON nodes(server_uuid);
 CREATE INDEX IF NOT EXISTS idx_nodes_enabled ON nodes(enabled);
@@ -178,4 +197,5 @@ CREATE INDEX IF NOT EXISTS idx_sub_access_logs_created ON subscription_access_lo
 CREATE INDEX IF NOT EXISTS idx_sub_access_logs_token ON subscription_access_logs(token);
 CREATE INDEX IF NOT EXISTS idx_user_dev_sub_seen ON user_device_sessions(sub_id, last_seen);
 CREATE INDEX IF NOT EXISTS idx_trusted_dev_hash ON trusted_admin_devices(token_hash);
+CREATE INDEX IF NOT EXISTS idx_traffic_period_lookup ON traffic_period_usage(period_type, period_key, scope_type);
 

@@ -23,10 +23,79 @@ import html
 import gzip
 import hashlib
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import config
-from config import NODES_DB, _db_conn, _traffic_lock, invalidate_stats_cache
+from config import METRICS_DB, NODES_DB, _db_conn, _traffic_lock, invalidate_stats_cache
 from db_ops import get_active_users
+
+
+def _ensure_period_traffic_tables(conn):
+    c = conn.cursor()
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS traffic_period_usage (
+            period_type TEXT NOT NULL,
+            period_key TEXT NOT NULL,
+            scope_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            up_bytes INTEGER NOT NULL DEFAULT 0,
+            down_bytes INTEGER NOT NULL DEFAULT 0,
+            total_bytes INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (period_type, period_key, scope_type, entity_id)
+        )
+    ''')
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS server_nic_checkpoints (
+            server_uuid TEXT PRIMARY KEY,
+            last_raw_up INTEGER NOT NULL DEFAULT 0,
+            last_raw_down INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    c.execute("CREATE INDEX IF NOT EXISTS idx_traffic_period_lookup ON traffic_period_usage(period_type, period_key, scope_type)")
+
+
+def _add_period_traffic_rows(cur, scope_type, entity_id, up_delta=0, down_delta=0, total_delta=None, now_dt=None):
+    up_d = max(0, int(up_delta or 0))
+    dn_d = max(0, int(down_delta or 0))
+    tot_d = max(0, int(total_delta)) if total_delta is not None else (up_d + dn_d)
+    if tot_d <= 0 and up_d <= 0 and dn_d <= 0:
+        return
+    dt = now_dt or datetime.now()
+    day_key = dt.strftime("%Y-%m-%d")
+    month_key = dt.strftime("%Y-%m")
+    eid = str(entity_id)
+    for p_type, p_key in (("day", day_key), ("month", month_key)):
+        cur.execute(
+            """
+            INSERT INTO traffic_period_usage (period_type, period_key, scope_type, entity_id, up_bytes, down_bytes, total_bytes, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(period_type, period_key, scope_type, entity_id) DO UPDATE SET
+                up_bytes = up_bytes + excluded.up_bytes,
+                down_bytes = down_bytes + excluded.down_bytes,
+                total_bytes = total_bytes + excluded.total_bytes,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (p_type, p_key, scope_type, eid, up_d, dn_d, tot_d),
+        )
+
+
+def _set_period_traffic_row(cur, period_type, period_key, scope_type, entity_id, up_bytes=0, down_bytes=0, total_bytes=None):
+    up_v = max(0, int(up_bytes or 0))
+    dn_v = max(0, int(down_bytes or 0))
+    tot_v = max(0, int(total_bytes)) if total_bytes is not None else (up_v + dn_v)
+    cur.execute(
+        """
+        INSERT INTO traffic_period_usage (period_type, period_key, scope_type, entity_id, up_bytes, down_bytes, total_bytes, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(period_type, period_key, scope_type, entity_id) DO UPDATE SET
+            up_bytes = excluded.up_bytes,
+            down_bytes = excluded.down_bytes,
+            total_bytes = excluded.total_bytes,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (period_type, period_key, scope_type, str(entity_id), up_v, dn_v, tot_v),
+    )
 
 def record_user_traffic(traffic_dict):
     """
@@ -38,7 +107,9 @@ def record_user_traffic(traffic_dict):
     with _traffic_lock:
         try:
             conn = sqlite3.connect(NODES_DB)
+            _ensure_period_traffic_tables(conn)
             c = conn.cursor()
+            now_dt = datetime.now()
             quota_exceeded = False
             for sub_id, delta in traffic_dict.items():
                 try:
@@ -52,15 +123,20 @@ def record_user_traffic(traffic_dict):
                     "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = ?",
                     (delta_b, sid)
                 )
+                target_sid = sid
                 if c.rowcount == 0:
                     # Fallback to the first active subscription if sid not explicitly matched
-                    c.execute(
-                        "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = (SELECT id FROM subscriptions ORDER BY id ASC LIMIT 1)",
-                        (delta_b,)
-                    )
+                    row_fb = c.execute("SELECT id FROM subscriptions ORDER BY id ASC LIMIT 1").fetchone()
+                    if row_fb:
+                        target_sid = int(row_fb[0])
+                        c.execute(
+                            "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = ?",
+                            (delta_b, target_sid)
+                        )
                     c.execute("SELECT traffic_limit_bytes, traffic_used_bytes FROM subscriptions ORDER BY id ASC LIMIT 1")
                 else:
                     c.execute("SELECT traffic_limit_bytes, traffic_used_bytes FROM subscriptions WHERE id = ?", (sid,))
+                _add_period_traffic_rows(c, "user", str(target_sid), total_delta=delta_b, now_dt=now_dt)
                 row = c.fetchone()
                 if row and row[0] is not None and row[1] is not None:
                     limit_b = int(row[0] or 0)
@@ -82,7 +158,9 @@ def record_server_node_traffic(server_uuid, server_delta, node_deltas=None):
     with _traffic_lock:
         try:
             conn = sqlite3.connect(NODES_DB)
+            _ensure_period_traffic_tables(conn)
             c = conn.cursor()
+            now_dt = datetime.now()
             c.execute('''
                 CREATE TABLE IF NOT EXISTS server_node_traffic (
                     server_uuid TEXT PRIMARY KEY,
@@ -104,6 +182,7 @@ def record_server_node_traffic(server_uuid, server_delta, node_deltas=None):
                     traffic_used_bytes = traffic_used_bytes + excluded.traffic_used_bytes,
                     updated_at = CURRENT_TIMESTAMP
                 """, (server_uuid, server_delta))
+                _add_period_traffic_rows(c, "node", server_uuid, total_delta=server_delta, now_dt=now_dt)
 
             # 2. Update specific node traffic if reported
             updated_node_ids = set()
@@ -188,9 +267,333 @@ def calibrate_server_node_traffic(server_uuid, traffic_bytes):
                     active_map = {nid: per + (rem if i == 0 else 0) for i, nid in enumerate(active_ids)}
                     allocs = [(r[0], active_map.get(r[0], 0)) for r in rows]
                 c.executemany("UPDATE nodes SET traffic_used_bytes = ? WHERE id = ?", [(val, nid) for nid, val in allocs])
+            _ensure_period_traffic_tables(conn)
+            cur_ym = datetime.now().strftime("%Y-%m")
+            _set_period_traffic_row(c, "month", cur_ym, "node", server_uuid, total_bytes=target_bytes)
             conn.commit()
     invalidate_stats_cache()
     return target_bytes
+
+
+def _backfill_today_nic_from_metrics(server_uuids, start_ms):
+    """Best-effort calculation of today's NIC up/down delta from Komari metrics.db rollups."""
+    result = {}
+    if not server_uuids or not os.path.exists(METRICS_DB):
+        return result
+    try:
+        with _db_conn(METRICS_DB) as conn_m:
+            cm = conn_m.cursor()
+            placeholders = ",".join("?" * len(server_uuids))
+            rows = cm.execute(
+                f"""
+                SELECT s.entity_id, s.metric_name, r.resolution_id, r.bucket_milli, r.first_val, r.last_val
+                FROM metric_series s
+                JOIN metric_rollups r ON s.id = r.series_id
+                WHERE s.entity_id IN ({placeholders})
+                  AND s.metric_name IN ('net.total.up', 'net.total.down')
+                  AND r.bucket_milli >= ?
+                ORDER BY r.bucket_milli ASC
+                """,
+                (*server_uuids, int(start_ms)),
+            ).fetchall()
+    except Exception:
+        return result
+
+    grouped = {}
+    for eid, mname, res_id, b_ms, f_val, l_val in rows:
+        grouped.setdefault((eid, mname), {}).setdefault(int(res_id or 0), []).append((int(b_ms or 0), int(f_val or 0), int(l_val or 0)))
+
+    for (eid, mname), by_res in grouped.items():
+        # Pick resolution covering the earliest bucket today (fallback to finest if tied)
+        best_res = min(by_res.keys(), key=lambda r: (by_res[r][0][0], r))
+        pts = by_res[best_res]
+        inc = 0
+        prev_val = None
+        last_val = 0
+        for _b_ms, f_v, l_v in pts:
+            if prev_val is None:
+                prev_val = f_v
+            elif f_v < prev_val:
+                # Reboot counter reset between buckets
+                inc += max(0, f_v)
+                prev_val = f_v
+            if l_v >= prev_val:
+                inc += (l_v - prev_val)
+            else:
+                inc += max(0, l_v)
+            prev_val = l_v
+            last_val = l_v
+        result.setdefault(eid, {})[mname] = (max(0, inc), max(0, last_val))
+    return result
+
+
+def sample_nic_traffic_deltas(samples, now_dt=None):
+    """
+    Record reboot-safe incremental NIC traffic deltas into daily/monthly ledgers.
+    samples: list of (server_uuid, cur_raw_up, cur_raw_down, cur_cycle_up, cur_cycle_down)
+    """
+    if not samples:
+        return
+    dt = now_dt or datetime.now()
+    day_key = dt.strftime("%Y-%m-%d")
+    month_key = dt.strftime("%Y-%m")
+    start_of_day = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_ms = int(start_of_day.timestamp() * 1000)
+
+    with _traffic_lock:
+        try:
+            with _db_conn(NODES_DB) as conn:
+                _ensure_period_traffic_tables(conn)
+                c = conn.cursor()
+                existing_cp = {
+                    r[0]: (int(r[1] or 0), int(r[2] or 0))
+                    for r in c.execute("SELECT server_uuid, last_raw_up, last_raw_down FROM server_nic_checkpoints").fetchall()
+                }
+                missing_uuids = [str(s[0]) for s in samples if s[0] and str(s[0]) not in existing_cp]
+                backfill = _backfill_today_nic_from_metrics(missing_uuids, start_ms) if missing_uuids else {}
+
+                for suuid_raw, raw_up, raw_down, cyc_up, cyc_down in samples:
+                    suuid = str(suuid_raw or "").strip()
+                    if not suuid:
+                        continue
+                    r_up = max(0, int(raw_up or 0))
+                    r_dn = max(0, int(raw_down or 0))
+                    c_up = max(0, int(cyc_up or 0))
+                    c_dn = max(0, int(cyc_down or 0))
+
+                    if suuid not in existing_cp:
+                        # Initialize checkpoint & backfill today's NIC usage from metrics.db when available
+                        bf = backfill.get(suuid, {})
+                        up_bf_inc, up_bf_last = bf.get("net.total.up", (0, r_up))
+                        dn_bf_inc, dn_bf_last = bf.get("net.total.down", (0, r_dn))
+                        tail_up = (r_up - up_bf_last) if (bf and r_up >= up_bf_last) else (r_up if bf else 0)
+                        tail_dn = (r_dn - dn_bf_last) if (bf and r_dn >= dn_bf_last) else (r_dn if bf else 0)
+                        today_up = min(c_up, up_bf_inc + max(0, tail_up)) if c_up > 0 else (up_bf_inc + max(0, tail_up))
+                        today_dn = min(c_dn, dn_bf_inc + max(0, tail_dn)) if c_dn > 0 else (dn_bf_inc + max(0, tail_dn))
+
+                        existing_day = c.execute(
+                            "SELECT total_bytes FROM traffic_period_usage WHERE period_type='day' AND period_key=? AND scope_type='nic' AND entity_id=?",
+                            (day_key, suuid),
+                        ).fetchone()
+                        if not existing_day and (today_up > 0 or today_dn > 0):
+                            _set_period_traffic_row(c, "day", day_key, "nic", suuid, today_up, today_dn)
+
+                        existing_mon = c.execute(
+                            "SELECT total_bytes FROM traffic_period_usage WHERE period_type='month' AND period_key=? AND scope_type='nic' AND entity_id=?",
+                            (month_key, suuid),
+                        ).fetchone()
+                        if not existing_mon and (c_up > 0 or c_dn > 0):
+                            _set_period_traffic_row(c, "month", month_key, "nic", suuid, c_up, c_dn)
+
+                        c.execute(
+                            "INSERT OR REPLACE INTO server_nic_checkpoints (server_uuid, last_raw_up, last_raw_down, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+                            (suuid, r_up, r_dn),
+                        )
+                    else:
+                        last_u, last_d = existing_cp[suuid]
+                        # If probe momentarily reported 0/0 while offline, don't reset checkpoint downward!
+                        if r_up == 0 and r_dn == 0 and (last_u > 0 or last_d > 0):
+                            continue
+                        d_up = (r_up - last_u) if r_up >= last_u else r_up
+                        d_dn = (r_dn - last_d) if r_dn >= last_d else r_dn
+                        if d_up > 0 or d_dn > 0:
+                            _add_period_traffic_rows(c, "nic", suuid, up_delta=d_up, down_delta=d_dn, now_dt=dt)
+                        if r_up != last_u or r_dn != last_d:
+                            c.execute(
+                                "UPDATE server_nic_checkpoints SET last_raw_up = ?, last_raw_down = ?, updated_at = CURRENT_TIMESTAMP WHERE server_uuid = ?",
+                                (r_up, r_dn, suuid),
+                            )
+                conn.commit()
+        except Exception as e:
+            print(f"[Traffic] Failed to sample NIC period deltas: {e}")
+
+
+def reset_period_nic_month(target_uuid="all", now_dt=None):
+    """Reset current month NIC period traffic when admin resets traffic baselines."""
+    dt = now_dt or datetime.now()
+    month_key = dt.strftime("%Y-%m")
+    with _traffic_lock:
+        try:
+            with _db_conn(NODES_DB) as conn:
+                _ensure_period_traffic_tables(conn)
+                if target_uuid == "all" or not target_uuid:
+                    conn.execute(
+                        "DELETE FROM traffic_period_usage WHERE period_type='month' AND period_key=? AND scope_type='nic'",
+                        (month_key,),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM traffic_period_usage WHERE period_type='month' AND period_key=? AND scope_type='nic' AND entity_id=?",
+                        (month_key, str(target_uuid)),
+                    )
+                conn.commit()
+        except Exception as e:
+            print(f"[Traffic] Failed to reset period NIC month: {e}")
+
+
+def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, users_list=None, now_dt=None):
+    """Build daily or monthly traffic rankings across NIC, Node, and User scopes."""
+    dt = now_dt or datetime.now()
+    ptype = "month" if str(period_type or "").lower() == "month" else "day"
+    today_key = dt.strftime("%Y-%m-%d")
+    cur_month_key = dt.strftime("%Y-%m")
+    pkey = str(period_key or "").strip()
+    if ptype == "day":
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", pkey):
+            pkey = today_key
+        is_current = (pkey == today_key)
+    else:
+        if not re.match(r"^\d{4}-\d{2}$", pkey):
+            pkey = cur_month_key
+        is_current = (pkey == cur_month_key)
+
+    srv_map = {str(s.get("uuid")): s for s in (live_servers or []) if s.get("uuid")}
+    usr_map = {str(u.get("id")): u for u in (users_list or []) if u.get("id") is not None}
+
+    with _db_conn(NODES_DB) as conn:
+        _ensure_period_traffic_tables(conn)
+        c = conn.cursor()
+        rows = c.execute(
+            """
+            SELECT scope_type, entity_id, up_bytes, down_bytes, total_bytes
+            FROM traffic_period_usage
+            WHERE period_type = ? AND period_key = ?
+            """,
+            (ptype, pkey),
+        ).fetchall()
+        day_rows = c.execute(
+            "SELECT DISTINCT period_key FROM traffic_period_usage WHERE period_type = 'day' ORDER BY period_key DESC LIMIT 31"
+        ).fetchall()
+        month_rows = c.execute(
+            "SELECT DISTINCT period_key FROM traffic_period_usage WHERE period_type = 'month' ORDER BY period_key DESC LIMIT 12"
+        ).fetchall()
+
+    avail_days = sorted({today_key, *(r[0] for r in day_rows if r and r[0])}, reverse=True)[:31]
+    avail_months = sorted({cur_month_key, *(r[0] for r in month_rows if r and r[0])}, reverse=True)[:12]
+
+    ledger = {"nic": {}, "node": {}, "user": {}}
+    for stype, eid, up_b, dn_b, tot_b in rows:
+        if stype in ledger:
+            ledger[stype][str(eid)] = (int(up_b or 0), int(dn_b or 0), int(tot_b or 0))
+
+    # 1. NIC Ranking
+    nic_items = []
+    seen_nic = set()
+    for suuid, s in srv_map.items():
+        seen_nic.add(suuid)
+        l_up, l_dn, l_tot = ledger["nic"].get(suuid, (0, 0, 0))
+        if ptype == "month" and is_current:
+            up_b = int(s.get("traffic_up") or 0)
+            dn_b = int(s.get("traffic_down") or 0)
+            tot_b = int(s.get("traffic_total") or (up_b + dn_b))
+        else:
+            up_b, dn_b, tot_b = l_up, l_dn, l_tot
+        nic_items.append({
+            "id": suuid,
+            "name": s.get("name") or suuid[:8],
+            "ip": s.get("ipv4") or s.get("ipv6") or "",
+            "up_bytes": up_b,
+            "down_bytes": dn_b,
+            "total_bytes": tot_b,
+            "in_rate": int(s.get("in_rate") or 0) if is_current else 0,
+            "out_rate": int(s.get("out_rate") or 0) if is_current else 0,
+        })
+    for suuid, (up_b, dn_b, tot_b) in ledger["nic"].items():
+        if suuid not in seen_nic and tot_b > 0:
+            nic_items.append({
+                "id": suuid,
+                "name": f"已归档服务器 ({suuid[:8]})",
+                "ip": "",
+                "up_bytes": up_b,
+                "down_bytes": dn_b,
+                "total_bytes": tot_b,
+                "in_rate": 0,
+                "out_rate": 0,
+            })
+    nic_items.sort(key=lambda x: x["total_bytes"], reverse=True)
+
+    # 2. Node Proxy Ranking
+    node_items = []
+    seen_node = set()
+    for suuid, s in srv_map.items():
+        seen_node.add(suuid)
+        _, _, l_tot = ledger["node"].get(suuid, (0, 0, 0))
+        live_node_tot = int(s.get("node_traffic_total") or 0)
+        tot_b = max(l_tot, live_node_tot) if (ptype == "month" and is_current) else l_tot
+        node_items.append({
+            "id": suuid,
+            "uuid": suuid,
+            "name": s.get("name") or suuid[:8],
+            "ip": s.get("ipv4") or s.get("ipv6") or "",
+            "total_bytes": tot_b,
+            "nodes_traffic": (s.get("nodes_traffic") or []) if (ptype == "month" and is_current) else [],
+            "node_count": len(s.get("nodes_traffic") or []),
+        })
+    for suuid, (_, _, tot_b) in ledger["node"].items():
+        if suuid not in seen_node and tot_b > 0:
+            node_items.append({
+                "id": suuid,
+                "uuid": suuid,
+                "name": f"已归档服务器 ({suuid[:8]})",
+                "ip": "",
+                "total_bytes": tot_b,
+                "nodes_traffic": [],
+                "node_count": 0,
+            })
+    node_items.sort(key=lambda x: x["total_bytes"], reverse=True)
+
+    # 3. User Ranking
+    user_items = []
+    seen_user = set()
+    for uid_str, u in usr_map.items():
+        seen_user.add(uid_str)
+        _, _, l_tot = ledger["user"].get(uid_str, (0, 0, 0))
+        live_u_tot = int(u.get("traffic_used_bytes") or 0)
+        tot_b = max(l_tot, live_u_tot) if (ptype == "month" and is_current) else l_tot
+        user_items.append({
+            "id": u.get("id"),
+            "name": u.get("name") or u.get("username") or f"用户 {uid_str}",
+            "username": u.get("username") or "",
+            "remark": u.get("remark") or "",
+            "enabled": bool(u.get("enabled", True)),
+            "total_bytes": tot_b,
+            "traffic_limit_bytes": int(u.get("traffic_limit_bytes") or 0),
+        })
+    for uid_str, (_, _, tot_b) in ledger["user"].items():
+        if uid_str not in seen_user and tot_b > 0:
+            user_items.append({
+                "id": uid_str,
+                "name": f"已删除用户 #{uid_str}",
+                "username": "",
+                "remark": "",
+                "enabled": False,
+                "total_bytes": tot_b,
+                "traffic_limit_bytes": 0,
+            })
+    user_items.sort(key=lambda x: x["total_bytes"], reverse=True)
+
+    return {
+        "ok": True,
+        "period_type": ptype,
+        "period_key": pkey,
+        "is_current_period": is_current,
+        "available_days": avail_days,
+        "available_months": avail_months,
+        "nic": {
+            "total_bytes": sum(x["total_bytes"] for x in nic_items),
+            "total_up": sum(x["up_bytes"] for x in nic_items),
+            "total_down": sum(x["down_bytes"] for x in nic_items),
+            "items": nic_items,
+        },
+        "node": {
+            "total_bytes": sum(x["total_bytes"] for x in node_items),
+            "items": node_items,
+        },
+        "user": {
+            "total_bytes": sum(x["total_bytes"] for x in user_items),
+            "items": user_items,
+        },
+    }
 
 def terminate_clash_connections():
     try:

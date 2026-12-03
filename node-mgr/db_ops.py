@@ -633,6 +633,28 @@ def init_db():
         )
     ''')
     c.execute("CREATE INDEX IF NOT EXISTS idx_trusted_dev_hash ON trusted_admin_devices(token_hash)")
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS traffic_period_usage (
+            period_type TEXT NOT NULL,
+            period_key TEXT NOT NULL,
+            scope_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            up_bytes INTEGER NOT NULL DEFAULT 0,
+            down_bytes INTEGER NOT NULL DEFAULT 0,
+            total_bytes INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (period_type, period_key, scope_type, entity_id)
+        )
+    ''')
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS server_nic_checkpoints (
+            server_uuid TEXT PRIMARY KEY,
+            last_raw_up INTEGER NOT NULL DEFAULT 0,
+            last_raw_down INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    c.execute("CREATE INDEX IF NOT EXISTS idx_traffic_period_lookup ON traffic_period_usage(period_type, period_key, scope_type)")
     try:
         import ssh_ops
         ssh_ops.cleanup_stale_temp_keys()

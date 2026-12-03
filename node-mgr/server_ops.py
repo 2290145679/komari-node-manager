@@ -896,6 +896,7 @@ def get_servers_with_stats():
     online_count = 0
     total_traffic = 0
     total_raw_traffic = 0
+    nic_samples = []
 
     for row in clients:
         uuid_val = row["uuid"]
@@ -992,6 +993,7 @@ def get_servers_with_stats():
         delta_down = max(0, cur_down - base_down)
         delta_tot = delta_up + delta_down
         total_traffic += delta_tot
+        nic_samples.append((uuid_val, cur_up, cur_down, delta_up, delta_down))
 
         ip_flag = f" --ip {custom_ip}" if custom_ip else ""
         ipv6_flag = f" --ipv6 {custom_ipv6 or ip6}" if (custom_ipv6 or ip6) else ""
@@ -1079,6 +1081,12 @@ def get_servers_with_stats():
             "ssh_verified": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_verified", False)),
             "ssh_auto_repair": bool(ssh_meta_map.get(uuid_val, {}).get("ssh_auto_repair", False))
         })
+
+    try:
+        import traffic
+        traffic.sample_nic_traffic_deltas(nic_samples)
+    except Exception as e:
+        print(f"[ServerOps] NIC period sampling skipped: {e}")
 
     total_node_traffic = sum(s.get("node_traffic_total", 0) for s in servers)
     return {
