@@ -3203,6 +3203,8 @@
       trafficPeriod: 'day',
       trafficPeriodKey: '',
       trafficRankingData: null,
+      trafficRankingCache: {},
+      trafficReqSeq: 0,
       trafficLastFetchTs: 0,
       ws: null,
       pollTimer: null,
@@ -4703,32 +4705,34 @@
             </div>
 
             <!-- Actions -->
-            <div class="pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between gap-1.5 text-xs">
-              <button onclick="copyText('${escapeHtml(u.sub_url)}', '【${escapeHtml(u.name)}】专属订阅链接已复制！')" class="px-2.5 py-1.5 rounded-xl font-bold text-pink-700 bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 transition btn-tap flex items-center justify-center gap-1" title="复制专属订阅链接">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <div class="pt-2.5 border-t border-slate-100 dark:border-zinc-800/80 grid grid-cols-2 gap-2 text-xs">
+              <button onclick="copyText('${escapeHtml(u.sub_url)}', '【${escapeHtml(u.name)}】专属订阅链接已复制！')" class="h-8 px-3 rounded-xl font-bold text-pink-700 bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 transition btn-tap inline-flex items-center justify-center gap-1.5 whitespace-nowrap" title="复制专属订阅链接">
+                <i data-lucide="copy" class="w-3.5 h-3.5 shrink-0"></i>
                 <span>复制订阅</span>
               </button>
 
-              <button onclick="openEditUserModal(${u.id})" class="flex-1 py-1.5 rounded-xl font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap flex items-center justify-center gap-1" title="编辑账号密码、配额与有效期">
-                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+              <button onclick="openEditUserModal(${u.id})" class="h-8 px-3 rounded-xl font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 transition btn-tap inline-flex items-center justify-center gap-1.5 whitespace-nowrap" title="编辑账号密码、配额与有效期">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5 shrink-0"></i>
                 <span>编辑</span>
               </button>
 
-              <button onclick="resetUserTrafficDirect(${u.id})" class="px-2.5 py-1.5 rounded-xl font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 transition btn-tap flex items-center justify-center gap-1" title="清零该用户已用流量">
-                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                <span>清零</span>
-              </button>
-
-              <button onclick="resetUserSubscription(${u.id})" class="px-2.5 py-1.5 rounded-xl font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 transition btn-tap flex items-center justify-center gap-1 whitespace-nowrap" title="轮换重置订阅链接并彻底作废旧 UUID">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                <span>重置订阅</span>
-              </button>
-
-              ${!isDefault ? `
-                <button onclick="deleteUserSubscription(${u.id}, '${escapeHtml(u.name)}')" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition btn-tap" title="删除该用户">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+              <div class="col-span-2 flex items-center gap-2">
+                <button onclick="resetUserTrafficDirect(${u.id})" class="h-8 flex-1 px-2.5 rounded-xl font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 transition btn-tap inline-flex items-center justify-center gap-1 whitespace-nowrap" title="清零该用户已用流量">
+                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span>清零</span>
                 </button>
-              ` : ''}
+
+                <button onclick="resetUserSubscription(${u.id})" class="h-8 flex-1 px-2.5 rounded-xl font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 transition btn-tap inline-flex items-center justify-center gap-1 whitespace-nowrap" title="轮换重置订阅链接并彻底作废旧 UUID">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span>重置订阅</span>
+                </button>
+
+                ${!isDefault ? `
+                  <button onclick="deleteUserSubscription(${u.id}, '${escapeHtml(u.name)}')" class="h-8 w-8 shrink-0 rounded-xl text-slate-400 hover:text-rose-600 bg-slate-50 dark:bg-zinc-800/70 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition btn-tap inline-flex items-center justify-center" title="删除该用户">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                ` : ''}
+              </div>
             </div>
           </div>
         `;
@@ -5163,11 +5167,29 @@
     }
 
     // 5. TRAFFIC RANKS & SWITCHER (DAILY & MONTHLY)
+    function getCachedTrafficRanking(ptype, pkey) {
+      const cache = state.trafficRankingCache || {};
+      return pkey ? (cache[`${ptype}:${pkey}`] || null) : (cache[`${ptype}:__cur__`] || null);
+    }
+
+    function setCachedTrafficRanking(ptype, res) {
+      if (!res || !res.ok) return;
+      if (!state.trafficRankingCache) state.trafficRankingCache = {};
+      if (res.period_key) {
+        state.trafficRankingCache[`${ptype}:${res.period_key}`] = res;
+      }
+      if (res.is_current_period) {
+        state.trafficRankingCache[`${ptype}:__cur__`] = res;
+      }
+    }
+
     function getTrafficPeriodLabel() {
       const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
-      const rd = state.trafficRankingData;
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype)
+        ? state.trafficRankingData
+        : getCachedTrafficRanking(ptype, state.trafficPeriodKey);
       const pkey = state.trafficPeriodKey || (rd && rd.period_key) || '';
-      const isCur = !rd || rd.period_type !== ptype || rd.is_current_period !== false;
+      const isCur = !rd || rd.is_current_period !== false;
       if (ptype === 'day') return isCur ? '今日' : (pkey || '历史日');
       return isCur ? '本月' : (pkey || '历史月');
     }
@@ -5184,8 +5206,10 @@
 
     function renderTrafficPeriodControls() {
       updateTrafficPeriodButtons();
-      const rd = state.trafficRankingData;
       const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype)
+        ? state.trafficRankingData
+        : getCachedTrafficRanking(ptype, state.trafficPeriodKey);
       const sel = document.getElementById('trafficPeriodSelect');
       const hint = document.getElementById('trafficPeriodHint');
       if (sel && rd && rd.period_type === ptype) {
@@ -5210,7 +5234,9 @@
 
     function updateTrafficOverviewCards() {
       const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
-      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype) ? state.trafficRankingData : null;
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype)
+        ? state.trafficRankingData
+        : getCachedTrafficRanking(ptype, state.trafficPeriodKey);
       const pLabel = getTrafficPeriodLabel();
 
       const elTotLbl = document.getElementById('trafficSummaryTotalLabel');
@@ -5235,6 +5261,9 @@
         totalBytes = rd.nic.total_bytes || 0;
         downBytes = rd.nic.total_down || 0;
         upBytes = rd.nic.total_up || 0;
+      } else {
+        // Data not cached yet: avoid flashing 0 GB while background fetch is in flight
+        return;
       }
 
       const elTot = document.getElementById('trafficTotalMonth');
@@ -5245,9 +5274,23 @@
       if (elUp) elUp.textContent = formatBytes(upBytes);
     }
 
+    async function prefetchSiblingTrafficPeriod(curPtype) {
+      const other = curPtype === 'day' ? 'month' : 'day';
+      if (getCachedTrafficRanking(other, '')) return;
+      try {
+        const resp = await fetch(`/api/node-mgr/traffic/rankings?period=${other}&_t=${Date.now()}`);
+        if (!resp.ok) return;
+        const res = await resp.json();
+        setCachedTrafficRanking(other, res);
+      } catch (e) {}
+    }
+
     async function loadTrafficRankings(quiet = false) {
       const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
       const pkey = state.trafficPeriodKey || '';
+      const reqSeq = (state.trafficReqSeq || 0) + 1;
+      state.trafficReqSeq = reqSeq;
+      const listEl = document.getElementById('trafficRankList');
       try {
         const qs = new URLSearchParams({ period: ptype, _t: String(Date.now()) });
         if (pkey) qs.set('date', pkey);
@@ -5255,34 +5298,70 @@
         if (showLoginOverlayIfUnauthorized(resp)) return;
         const res = await resp.json();
         if (res && res.ok) {
+          setCachedTrafficRanking(ptype, res);
+          // Ignore stale response if user already switched period or date
+          if (state.trafficReqSeq !== reqSeq || state.trafficPeriod !== ptype) return;
           state.trafficRankingData = res;
           if (!state.trafficPeriodKey && res.period_key) {
             state.trafficPeriodKey = res.period_key;
           }
           state.trafficLastFetchTs = Date.now();
+          if (listEl) listEl.classList.remove('opacity-60');
           renderTrafficPeriodControls();
           updateTrafficOverviewCards();
           renderTrafficSubtitle();
           renderTrafficRanks();
+          prefetchSiblingTrafficPeriod(ptype);
         }
       } catch (e) {
+        if (listEl) listEl.classList.remove('opacity-60');
         if (!quiet) showToast('加载流量排行数据失败: ' + e.message, 'error');
       }
     }
 
     function switchTrafficPeriod(period) {
-      state.trafficPeriod = period === 'month' ? 'month' : 'day';
-      state.trafficPeriodKey = '';
-      updateTrafficPeriodButtons();
-      updateTrafficOverviewCards();
-      renderTrafficSubtitle();
-      renderTrafficRanks();
-      loadTrafficRankings(false);
+      const ptype = period === 'month' ? 'month' : 'day';
+      if (state.trafficPeriod === ptype && !state.trafficPeriodKey) return;
+      state.trafficPeriod = ptype;
+      const cached = getCachedTrafficRanking(ptype, '');
+      state.trafficPeriodKey = cached ? (cached.period_key || '') : '';
+      if (cached) {
+        state.trafficRankingData = cached;
+        renderTrafficPeriodControls();
+        updateTrafficOverviewCards();
+        renderTrafficSubtitle();
+        renderTrafficRanks();
+      } else {
+        updateTrafficPeriodButtons();
+        renderTrafficPeriodControls();
+        updateTrafficOverviewCards();
+        renderTrafficSubtitle();
+        const listEl = document.getElementById('trafficRankList');
+        if (listEl && listEl.children.length > 0 && ptype !== 'month') {
+          listEl.classList.add('opacity-60', 'transition-opacity');
+        } else {
+          renderTrafficRanks();
+        }
+      }
+      loadTrafficRankings(true);
     }
 
     function onTrafficPeriodKeyChange(val) {
       state.trafficPeriodKey = val || '';
-      loadTrafficRankings(false);
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const cached = getCachedTrafficRanking(ptype, state.trafficPeriodKey);
+      if (cached) {
+        state.trafficRankingData = cached;
+        renderTrafficPeriodControls();
+        updateTrafficOverviewCards();
+        renderTrafficSubtitle();
+        renderTrafficRanks();
+        loadTrafficRankings(true);
+      } else {
+        const listEl = document.getElementById('trafficRankList');
+        if (listEl && listEl.children.length > 0) listEl.classList.add('opacity-60', 'transition-opacity');
+        loadTrafficRankings(false);
+      }
     }
 
     function renderTrafficSubtitle() {
@@ -5401,6 +5480,9 @@
       }
 
       if (hint) hint.textContent = hintText;
+      if (!rd && ptype === 'day' && !card.classList.contains('hidden')) {
+        return;
+      }
       if (items.length === 0 || items.every(i => i.bytes === 0)) {
         card.classList.add('hidden');
         return;
