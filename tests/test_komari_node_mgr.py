@@ -846,7 +846,7 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         try:
             sync_script = self.srv_mod.build_node_sync_script(f"http://127.0.0.1:{self.port}", "agent-tok-1")
             import re as _re, subprocess as _sub, tempfile as _tf
-            m = _re.search(r"python3 -c '\n([\s\S]*?)\n' \"\$MASTER_URL\" \"\$TOKEN\"", sync_script)
+            m = _re.search(r"python3 - \"\$MASTER_URL\" \"\$TOKEN\" << 'PY_TRAFFIC_EOF' >/dev/null 2>&1 \|\| true\n([\s\S]*?)\nPY_TRAFFIC_EOF", sync_script)
             self.assertIsNotNone(m, "Could not extract agent python collector snippet")
             tmp_state = os.path.join(self.tmpdir, "agent_sb_state.json")
             py_code = m.group(1).replace("http://127.0.0.1:9090", f"http://127.0.0.1:{clash_port}").replace("/tmp/sb_traffic_state.json", tmp_state)
@@ -2139,6 +2139,35 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             "/api/node-mgr/traffic/rankings",
         ):
             self.assertIn(token, html)
+
+
+    def test_agent_sync_script_bash_and_python_syntax_valid(self):
+        import ast
+        import subprocess
+        from agent_script import build_node_sync_script
+
+        sync_sh = build_node_sync_script("https://example.com", "agent-tok-1")
+        self.assertIn("komari-pro-node-sync", sync_sh)
+        self.assertIn("PY_TRAFFIC_EOF", sync_sh)
+
+        # Verify generated shell script passes bash -n syntax validation
+        res = subprocess.run(["bash", "-n"], input=sync_sh, text=True, capture_output=True)
+        self.assertEqual(res.returncode, 0, f"bash -n failed: {res.stderr}")
+
+        # Verify embedded Python traffic reporter parses cleanly without SyntaxError
+        marker = "<< 'PY_TRAFFIC_EOF' >/dev/null 2>&1 || true\n"
+        self.assertIn(marker, sync_sh)
+        py_src = sync_sh.split(marker, 1)[1].split("\nPY_TRAFFIC_EOF\n", 1)[0]
+        ast.parse(py_src)
+
+        # Verify live /api/node-mgr/agent/sync-script endpoint returns the valid script
+        st, _, raw = self._request(
+            "GET",
+            "/api/node-mgr/agent/sync-script",
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+        self.assertEqual(st, 200)
+        self.assertIn(b"PY_TRAFFIC_EOF", raw)
 
 
 if __name__ == "__main__":
