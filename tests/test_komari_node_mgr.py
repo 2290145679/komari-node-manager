@@ -2035,5 +2035,111 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             conn_k.close()
 
 
+    def test_traffic_period_rankings_ledger_nic_reboot_and_api(self):
+        import traffic
+        from datetime import datetime, timedelta
+
+        now_dt = datetime(2026, 12, 3, 14, 30, 0)
+        yest_dt = now_dt - timedelta(days=1)
+        prev_month_dt = datetime(2026, 11, 20, 10, 0, 0)
+        today_key = now_dt.strftime("%Y-%m-%d")
+        yest_key = yest_dt.strftime("%Y-%m-%d")
+        month_key = now_dt.strftime("%Y-%m")
+        prev_month_key = prev_month_dt.strftime("%Y-%m")
+
+        conn = sqlite3.connect(self.srv_mod.NODES_DB)
+        try:
+            traffic._ensure_period_traffic_tables(conn)
+            c = conn.cursor()
+            # Clean slate for period tables during test
+            c.execute("DELETE FROM traffic_period_usage")
+            c.execute("DELETE FROM server_nic_checkpoints")
+            # Seed yesterday and previous-month user/node/nic entries
+            traffic._add_period_traffic_rows(c, "user", "1", total_delta=5000, now_dt=yest_dt)
+            traffic._add_period_traffic_rows(c, "node", "srv-uuid-2", total_delta=9000, now_dt=yest_dt)
+            traffic._add_period_traffic_rows(c, "nic", "srv-uuid-1", up_delta=1000, down_delta=2000, now_dt=prev_month_dt)
+            # Pre-seed an existing NIC checkpoint for srv-uuid-1 so deltas are incremental from last_raw
+            c.execute(
+                "INSERT OR REPLACE INTO server_nic_checkpoints (server_uuid, last_raw_up, last_raw_down) VALUES (?, ?, ?)",
+                ("srv-uuid-1", 10000, 20000),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # 1. NIC sampling: normal increase (+1500 up, +2500 down)
+        traffic.sample_nic_traffic_deltas([("srv-uuid-1", 11500, 22500, 11500, 22500)], now_dt=now_dt)
+        # 2. Probe glitch 0/0 while offline should NOT reset checkpoint downward
+        traffic.sample_nic_traffic_deltas([("srv-uuid-1", 0, 0, 0, 0)], now_dt=now_dt)
+        # 3. Simulated reboot reset (cur < last_raw): adds cur raw as new delta (+400 up, +600 down)
+        traffic.sample_nic_traffic_deltas([("srv-uuid-1", 400, 600, 11900, 23100)], now_dt=now_dt)
+
+        # Verify today's NIC delta for srv-uuid-1 = (1500+400) + (2500+600) = 5000 bytes
+        conn = sqlite3.connect(self.srv_mod.NODES_DB)
+        try:
+            row_day = conn.execute(
+                "SELECT up_bytes, down_bytes, total_bytes FROM traffic_period_usage WHERE period_type='day' AND period_key=? AND scope_type='nic' AND entity_id='srv-uuid-1'",
+                (today_key,),
+            ).fetchone()
+            self.assertEqual(row_day, (1900, 3100, 5000))
+        finally:
+            conn.close()
+
+        # Check yesterday's ranking isolation
+        r_yest = traffic.get_traffic_rankings(
+            period_type="day",
+            period_key=yest_key,
+            live_servers=[
+                {"uuid": "srv-uuid-1", "name": "Test-SG", "traffic_total": 999999, "node_traffic_total": 100},
+                {"uuid": "srv-uuid-2", "name": "Test-HK", "traffic_total": 0, "node_traffic_total": 0},
+            ],
+            users_list=[{"id": 1, "name": "u1", "username": "u1", "traffic_used_bytes": 999999, "traffic_limit_bytes": 0}],
+            now_dt=now_dt,
+        )
+        self.assertEqual(r_yest["period_key"], yest_key)
+        self.assertFalse(r_yest["is_current_period"])
+        self.assertEqual(r_yest["node"]["total_bytes"], 9000)
+        self.assertEqual(r_yest["user"]["total_bytes"], 5000)
+        self.assertIn(today_key, r_yest["available_days"])
+        self.assertIn(yest_key, r_yest["available_days"])
+        self.assertIn(prev_month_key, r_yest["available_months"])
+        self.assertIn(month_key, r_yest["available_months"])
+
+        # API enforcement & payload check
+        st_unauth, _, _ = self._request(
+            "GET",
+            "/api/node-mgr/traffic/rankings?period=day",
+            headers={"X-Forwarded-For": "203.0.113.99"},
+        )
+        self.assertEqual(st_unauth, 401)
+
+        admin_hdrs = {"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key}
+        for ptype in ("day", "month"):
+            st_ok, _, raw_ok = self._request("GET", f"/api/node-mgr/traffic/rankings?period={ptype}", headers=admin_hdrs)
+            self.assertEqual(st_ok, 200)
+            data = json.loads(raw_ok.decode("utf-8"))
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["period_type"], ptype)
+            self.assertIn("nic", data)
+            self.assertIn("node", data)
+            self.assertIn("user", data)
+            self.assertIsInstance(data["available_days"], list)
+            self.assertIsInstance(data["available_months"], list)
+
+    def test_frontend_contains_traffic_period_ranking_controls(self):
+        html_path = os.path.join(REPO_ROOT, "admin-spa", "index.html")
+        with open(html_path, "r", encoding="utf-8") as f:
+            html = f.read()
+        for token in (
+            'id="btnPeriodDay"',
+            'id="btnPeriodMonth"',
+            'id="trafficPeriodSelect"',
+            "function switchTrafficPeriod",
+            "async function loadTrafficRankings",
+            "/api/node-mgr/traffic/rankings",
+        ):
+            self.assertIn(token, html)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -794,6 +794,19 @@ rules:
             self._send_json(servers_data)
             return
 
+        if path in ["/api/traffic/rankings", "/api/node-mgr/traffic/rankings"]:
+            period = (query.get("period", ["day"])[0] or "day").strip().lower()
+            date_key = (query.get("date", [""])[0] or "").strip()
+            servers_data = get_cached_servers_with_stats()
+            rankings = get_traffic_rankings(
+                period_type=period,
+                period_key=date_key,
+                live_servers=servers_data.get("servers", []),
+                users_list=servers_data.get("users_traffic", []),
+            )
+            self._send_json(rankings)
+            return
+
         if path in ["/api/bbr/status", "/api/node-mgr/bbr/status"]:
             try:
                 res = subprocess.run(["sysctl", "-n", "net.ipv4.tcp_congestion_control"], capture_output=True, text=True, timeout=2)
@@ -2385,6 +2398,7 @@ rules:
                                (target_uuid, int(vals.get('net.total.up', 0)), int(vals.get('net.total.down', 0))))
             conn_b.commit()
             conn_b.close()
+            reset_period_nic_month(target_uuid or "all")
             invalidate_stats_cache()
             self._send_json({"ok": True, "msg": "流量统计已重置归零"})
             return
