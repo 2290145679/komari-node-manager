@@ -636,10 +636,10 @@ while true; do
   TICK=$((TICK + 1))
   if [ $TICK -ge 300 ]; then TICK=1; fi
 
-  # 1. Fast Traffic Reporting Loop (Runs EVERY 2 seconds)
+  # 1. Fast Traffic Reporting Loop (Runs EVERY 5 seconds)
   if curl -s -m 2 http://127.0.0.1:9090/connections >/dev/null 2>&1; then
     if command -v python3 >/dev/null 2>&1; then
-      python3 -c '
+      python3 - "$MASTER_URL" "$TOKEN" << 'PY_TRAFFIC_EOF' >/dev/null 2>&1 || true
 import urllib.request, urllib.parse, json, sys, os, re, time, ssl
 
 STATE_FILE = "/tmp/sb_traffic_state.json"
@@ -929,7 +929,7 @@ if deltas or node_deltas or tot_d > 0 or active_clients:
                         except Exception:
                             pass
     except Exception: pass
-' "$MASTER_URL" "$TOKEN" >/dev/null 2>&1 || true
+PY_TRAFFIC_EOF
     fi
   fi
 
@@ -1171,15 +1171,19 @@ REOF
   # 3. Auto-update Sync Script Check (every 60s, i.e., TICK % 12 == 0)
   if [ $((TICK % 12)) -eq 0 ]; then
     NEW_SYNC=$(curl -s -m 10 -H "X-Agent-Token: $TOKEN" "$MASTER_URL/api/node-mgr/agent/sync-script" 2>/dev/null || true)
-    if [ -n "$NEW_SYNC" ] && echo "$NEW_SYNC" | grep -q 'komari-pro-node-sync'; then
-      SYNC_MD5=$(echo "$NEW_SYNC" | md5sum | awk '{print $1}')
+    if [[ "$NEW_SYNC" == *"komari-pro-node-sync"* ]]; then
+      SYNC_MD5=$(printf '%s\n' "$NEW_SYNC" | md5sum | awk '{print $1}')
       CUR_MD5=$(md5sum /usr/local/bin/komari-pro-node-sync.sh 2>/dev/null | awk '{print $1}')
       if [ "$SYNC_MD5" != "$CUR_MD5" ]; then
-        echo "$NEW_SYNC" > /usr/local/bin/komari-pro-node-sync.sh.new
-        chmod +x /usr/local/bin/komari-pro-node-sync.sh.new
-        mv /usr/local/bin/komari-pro-node-sync.sh.new /usr/local/bin/komari-pro-node-sync.sh
-        echo "[NodeSync] Sync script updated to latest version. Executing new version in-place..."
-        exec /bin/bash /usr/local/bin/komari-pro-node-sync.sh
+        printf '%s\n' "$NEW_SYNC" > /usr/local/bin/komari-pro-node-sync.sh.new
+        if bash -n /usr/local/bin/komari-pro-node-sync.sh.new >/dev/null 2>&1; then
+          chmod +x /usr/local/bin/komari-pro-node-sync.sh.new
+          mv /usr/local/bin/komari-pro-node-sync.sh.new /usr/local/bin/komari-pro-node-sync.sh
+          echo "[NodeSync] Sync script updated to latest version. Executing new version in-place..."
+          exec /bin/bash /usr/local/bin/komari-pro-node-sync.sh
+        else
+          rm -f /usr/local/bin/komari-pro-node-sync.sh.new
+        fi
       fi
     fi
   fi
