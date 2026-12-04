@@ -1,236 +1,212 @@
 ================================================================================
-           KOMARI MONITOR & NODE MANAGER - 项目状态与重要信息归档文档
+           KOMARI MONITOR & NODE MANAGER - 项目全量交接与归档文档
                        (Project State Archive & Handover)
-                           归档时间: 2026-12-01
+                           更新日期: 2026-12-04
+                       仓库最新版本: v1.1.0 (Commit 502fb8b)
 ================================================================================
 
 【说明】
-本文档用于记录当前项目的核心架构、服务器连接凭据、数据库位置、已实现功能、
-近期修复的关键问题以及运维指令，便于新窗口快速恢复全部上下文。
+本文档为 Komari Monitor & Node Manager 项目的完整技术交接档案，涵盖：
+1. 生产面板服务器连接与运行环境详情；
+2. 仓库代码结构、模块职责、开发测试规范与发布部署流程；
+3. 生产数据库表结构与当前服务器/节点/订阅快照（已脱敏）；
+4. 从早期至 2026-12-04 的全部核心功能、安全加固与故障排查记录；
+5. 常用运维排查与排错指令备忘。
+注：本文档不包含任何明文密码、SSH 私钥内容、API Token 或 TOTP 密钥。
 
 --------------------------------------------------------------------------------
-一、生产服务器与连接信息 (Production Server Credentials)
+一、面板主控服务器与生产环境信息 (Production Master Server)
 --------------------------------------------------------------------------------
 1. 主控端 VPS (Oracle Cloud - 甲骨文2):
+   - 节点名称 / UUID: 甲骨文2 / 3ee03b34-419a-406a-86c0-48d02f38efc7
    - 公网 IPv4: 161.118.196.134
-   - 绑定域名: https://jgw2.yohoo.xyz
+   - 绑定域名: https://jgw2.yohoo.xyz (HTTPS + Cloudflare 代理)
    - SSH 端口: 22
-   - SSH 用户: ubuntu
-   - SSH 私钥路径: /tmp/oracle_test.key
+   - SSH 登录用户: ubuntu (免密 sudo，运维需加 sudo)
+   - 本地环境 SSH 私钥路径: /tmp/oracle_test.key
    - SSH 快速直连命令:
-     ssh -i /tmp/oracle_test.key -p 22 -o StrictHostKeyChecking=no ubuntu@161.118.196.134
+     ssh -i /tmp/oracle_test.key -p 22 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no ubuntu@161.118.196.134
+   - 注意: 远程执行 journalctl 务必加 `--no-pager -n <行数>`，避免交互分页卡死 SSH。
 
-2. 核心服务运行端口与路径:
-   - 主控 API 服务 (Node Manager): 127.0.0.1:25775 (系统服务: komari-node-mgr.service)
-     文件路径: /opt/komari/node-mgr/server.py
-   - 探针核心服务 (Komari Go Core): 0.0.0.0:25774 (系统服务: komari.service)
-     文件路径: /opt/komari/komari
-   - 节点代理核心 (Sing-box 1.14.4):
-     程序路径: /usr/local/bin/sing-box
-     配置文件: /etc/sing-box/config.json
-     Clash API 本地控制台: http://127.0.0.1:9090 (监听 connections/traffic)
-     系统服务: sing-box.service
-   - 节点配置同步脚本:
-     文件路径: /usr/local/bin/komari-node-sync.sh (每 5-10 秒与主控同步配置并上报流量)
+2. 主控核心系统服务与监听端口 (均已验证 active):
+   - komari.service (Komari Go 探针核心):
+     * 监听地址: 127.0.0.1:25774 (仅回环监听，通过 Nginx 反代暴露，禁止外网直连)
+     * 二进制路径: /opt/komari/komari
+     * 启动参数: `/opt/komari/komari server -l 127.0.0.1:25774`
+     * systemd 文件: /etc/systemd/system/komari.service (仓库模板: conf/komari.service)
+   - komari-node-mgr.service (Node Manager 主控后端):
+     * 监听地址: 127.0.0.1:25775
+     * 代码目录: /opt/komari/node-mgr/ (入口: /opt/komari/node-mgr/server.py)
+     * systemd 文件: /etc/systemd/system/komari-node-mgr.service
+   - sing-box.service (主控本机代理节点服务):
+     * 二进制路径: /usr/local/bin/sing-box (v1.14.4)
+     * 配置文件: /etc/sing-box/config.json
+     * Clash API 本地控制器: 127.0.0.1:9090 (供实时连接监控与配额硬断流)
+   - komari-node-sync.service (本机节点配置同步与流量上报守护):
+     * 脚本路径: /usr/local/bin/komari-pro-node-sync.sh
+     * 每 5 秒采集一次流量并通过 /api/node-mgr/agent/report-traffic 上报，每 30 秒同步配置，每 60 秒访问 /api/node-mgr/agent/sync-script 自动热更新。
+   - nginx (前端入口、HTTPS 终止、反代与登录限流):
+     * 监听端口: 80 (301 跳转 HTTPS), 443 (Let's Encrypt TLS)
+     * 主站点配置: /etc/nginx/sites-available/komari.conf (仓库备份: conf/nginx-komari.conf)
+     * 登录限流区配置: /etc/nginx/conf.d/komari-ratelimit.conf (仓库模板: conf/komari-ratelimit.conf，10r/m)
+     * Cloudflare 真实 IP 还原: conf/cloudflare-realip.conf
 
-3. 生产数据库路径:
-   - 节点与订阅数据库 (NODES_DB):
-     /opt/komari-pro/data/nodes.db (软链/回退: /opt/komari/data/nodes.db)
-     核心表: subscriptions (订阅用户), nodes (节点列表), servers (服务器列表),
-            subscription_rules (分流规则), notification_rules (告警规则)
-   - 探针与客户端数据库 (KOMARI_DB):
-     /opt/komari-pro/data/komari.db (软链/回退: /opt/komari/data/komari.db)
-     核心表: clients (探针上报的所有 VPS 实例与 Token), users (管理员用户)
+3. 生产关键文件与数据库路径:
+   - 主运行根目录: /opt/komari/ (代码兼容 /opt/komari-pro 回退到 /opt/komari)
+   - 数据目录: /opt/komari/data/
+     * 业务主库 (NODES_DB): /opt/komari/data/nodes.db
+       全部 20 张表:
+         agent_heartbeats, node_agents, nodes, notification_channels,
+         notification_logs, notification_rules, notification_states,
+         realm_heartbeats, server_nic_checkpoints, server_node_traffic,
+         server_realm_configs, server_ssh_credentials, server_traffic_baselines,
+         sqlite_sequence, subscription_access_logs, subscription_rules,
+         subscriptions, traffic_period_usage, trusted_admin_devices,
+         user_device_sessions
+     * 探针主库 (KOMARI_DB): /opt/komari/data/komari.db
+       核心表: clients (服务器列表与 Agent Token), users (管理员账号与 two_factor),
+               sessions (Komari 会话), ping_tasks (延迟探测任务)
+     * 时序指标库 (METRICS_DB): /opt/komari/data/metrics.db
+       核心表: metric_series, metric_rollups (含 net.total.up/down, connections.tcp/udp 等 ~24h 数据)
+     * SSH 凭据加密主密钥: /opt/komari/data/.ssh_master.key (权限 0600，AES/Fernet 加密保存服务器密码/私钥/口令)
+     * 节点二进制缓存目录: /opt/komari/data/dl/ (用于 IPv6-only 或 GitHub 受限节点拉取 sing-box / realm / komari-agent)
+     * 自动备份目录: /opt/komari/backups/
+   - 前端发布路径 (部署管理端前端需同时覆盖以下两处):
+     * /opt/komari/admin-spa/index.html
+     * /opt/komari/data/plugin/node-manager/panel/index.html
+     * 用户自助门户: /opt/komari/user-portal/index.html 及 /opt/komari/user-portal/assets/
 
-4. 关键 Web 访问路径:
-   - 管理后台 (SPA 单页系统): https://jgw2.yohoo.xyz/pro/ (别名: /komari-pro/、/admin/)
-   - 用户中心门户 (User Portal): https://jgw2.yohoo.xyz/user/
-   - 探针监控大屏: https://jgw2.yohoo.xyz/
-   - 节点一键部署脚本入口: https://jgw2.yohoo.xyz/install-node.sh
-   - 本地静态资源路径 (30天强缓存 + CF HIT): https://jgw2.yohoo.xyz/user/assets/
-   - 订阅拉取入口: https://jgw2.yohoo.xyz/sub/{token}
-     (支持参数: ?format=clash, ?format=singbox, 或直接作为 Clash/Shadowrocket 订阅链接)
-
---------------------------------------------------------------------------------
-二、当前节点与订阅资产清单 (2026-12-01 数据库实盘快照)
---------------------------------------------------------------------------------
-1. 当前核心节点 (nodes.db):
-   - ID 1:  🇸🇬 新加坡 01 | AMD         (甲骨文2 161.118.196.134, 端口 20082)
-   - ID 26: 🇸🇬 新加坡 03 | ARM         (甲骨文ARM 138.2.70.183, 端口 40148)
-   - ID 29: 🇸🇬 新加坡 04 | 三网优化    (懒猫SG-GM 103.26.8.197, 端口 11101)
-   - ID 43: 🇸🇬 新加坡 06 | AWS 优质直连 (AWS SG 18.136.66.215, 端口 23583)
-   - ID 64: 🇸🇬 新加坡 05 | 甲骨文1 [直连] (甲骨文1 129.221.157.126)
-   - ID 66: 🇭🇰 香港 01 | HKL [直连]    (HKL 195.58.144.53, 端口 22662)
-   - ID 67: 🇭🇰 香港 02 | HKL [直连]    (HKL 195.58.144.53, 端口 32563)
-   - ID 68: 🇭🇰 香港 03 | Akike-番茄特供 [直连] (Akike-番茄特供 156.226.168.128)
-   - ID 69: 🇭🇰 香港 04 | Akike-番茄特供 [IPv6] [直连] (Akike-番茄特供)
-
-2. 当前订阅用户 (subscriptions):
-   - ID 1: 'default' (无限制流量)
-   - ID 3: 'user1'
-   - ID 6: 'huahua'
-   (注: 具体 Token 与凭据已脱敏，请直接从主控机 /opt/komari/data/nodes.db 查询)
-
---------------------------------------------------------------------------------
-三、最近完成的核心功能与问题修复记录 (Completed Features & Bugfixes)
---------------------------------------------------------------------------------
-1. 【修复】Alpine Linux 节点上 sing-box 进程被高频杀掉重启导致节点断连/测速间歇性超时 (BusyBox pgrep -x 误判自愈死循环):
-   - 解决问题: 在 HKL 服务器 (Alpine Linux v3.23) 等 NAT/普通节点上，用户使用 NekoBox 导入面板创建的节点测试延时或连接时，经常出现有时候通、有时候超时丢包的现象；而直接使用一键脚本安装的节点却稳定连接。
-   - 根本原因排查:
-     1) 深入排查 HKL (`193.142.18.208`) 的系统日志 `/var/log/messages`，发现 `supervise-daemon` 记录了高频的 `sing-box terminated by signal 9` (SIGKILL)，平均每 5 秒被强制杀掉重启一次！
-     2) 定位到 `komari-pro-node-sync.sh` 中的健康巡检自愈逻辑 (AutoHeal):
-        原代码使用 `pgrep -x sing-box` 检测进程是否存在；
-     3) 严重兼容性问题: Alpine Linux 默认搭载 BusyBox 工具链，其内置的 `pgrep -x` 对进程名称匹配存在缺陷（无论进程是否存活均恒定返回 exit code 1）；
-     4) 结果导致 `komari-pro-node-sync.sh` 在每个巡检周期（每 5 秒）都误认为 sing-box 崩溃了，从而疯狂执行 `restart_sing_box` (`killall -9 sing-box && rc-service sing-box restart`)；
-     5) 当客户端发起 ping/延时测速时，若请求刚好落在进程被 kill 重启的 1~2 秒窗口期内即发生超时丢包，若落在重启后的 2~3 秒内则响应正常，直接导致“抽风式”不稳定；同理 `pgrep -x realm` 亦存在相同陷阱。
-   - 修复方案与实施:
-     1) 封装跨平台通用的进程存活检测函数 `is_process_running()`:
-        `pidof "$1" >/dev/null 2>&1 || killall -0 "$1" >/dev/null 2>&1 || pgrep -x "$1" >/dev/null 2>&1`
-        经实测，`pidof` 在 Alpine BusyBox 与 Debian/Ubuntu procps 环境下均 100% 准确判定进程 PID，彻底消除误杀；
-     2) 优化 OpenRC 服务定义: 为 `sing-box`、`komari-pro-node-sync`、`realm` 的 OpenRC 启动脚本注入 `supervise_daemon_args="--respawn-max 0 --respawn-delay 5"`，防止被系统限制重试次数；
-     3) 优化 OpenRC 重启流程: 优先由 OpenRC 守护进程安全平滑重启，避免并发发送 `killall -9` 导致 supervisor 状态脱节；
-     4) 将修复同步至 `node-mgr/server.py` (包含安装脚本模板与 sync-script 热更新接口) 及 `komari-node-sync.sh`；
-     5) 在生产环境 HKL 服务器上实机部署验证，连续监控 30+ 秒 sing-box PID 始终锁定保持恒定，系统日志再无 signal 9 异常，端口 11101 与 Clash API 监听及连接持续稳定。
-
-2. 【修复】高并发与 Speedtest 测速短连接流量严重少算缺陷 (Speedtest Traffic Accounting):
-   - 解决问题: 用户进行真实的 Speedtest 带宽测速或大文件下载几十/上百兆流量，后台及订阅仅显示 1MB 左右。
-   - 根本原因:
-     1) 节点采集脚本此前采样周期长达 6~8 秒，测速时频繁创建与断开的短切片连接在两次轮询间隙直接关闭并被丢弃；
-     2) 连接信息中缺失对 `metadata.user` 及顶层 `user` 字段的提取，导致大量连接 `sub_id` 匹配失败；
-     3) 全局补偿机制中若当前活跃连接数为 0 且 `last_sub` 为空，未分配的全局增量字节直接被丢弃并刷新基线；
-     4) 节点配置更新或 Sing-box 重启时导致全局计数器重置断层；
-     5) 默认 UUID 认证的连接未路由至订阅用户标签。
-   - 修复与重构:
-     1) 扩展 `extract_sub_id` 兼容 `metadata.user`、`user`、`chains`、`rule`、`rulePayload`，并支持 `default` 用户回退至主用户；
-     2) 将节点采集周期缩短至 2 秒高灵敏采样（配置检查解耦至 10 秒），捕获测速并发连接；
-     3) 完善全局未对齐增量（`unaccounted`）的动态比例分流分配，当连接瞬时全部关闭时基于最近 300 秒活跃记录及默认用户兜底归属，确保 0 丢包；
-     4) 处理 Sing-box 核心重载与重启断层自愈；
-     5) 新增 `/api/node-mgr/agent/sync-script` 自动化热更新接口，节点每 60 秒自动平滑拉取同步脚本更新。
-
-2. 【核心】实时流量统计与秒级配额硬断流机制 (Real-time Traffic & Hard Cutoff):
-   - 解决问题: 用户测速跑流后后台与用户中心始终显示 0B 流量，导致盗刷风险。
-   - 核心机制:
-     1) Sing-box 核心配置中动态为每位订阅用户分配 auth_user: ["sub_{id}"] 路由规则，
-        出站映射至独立 direct 标签 out-sub-{id}，并启动 experimental.clash_api (127.0.0.1:9090)。
-     2) 主控后台运行 TrafficCollector 线程 (每 2 秒一次)，精准比对长连接增量及全局瞬时闭合连接增量，
-        将实时字节数累加回写至 SQLite 的 subscriptions.traffic_used_bytes 字段。
-     3) 节点端 komari-node-sync.sh 内置轻量 Python 采集模块，定期向主控 POST /api/node-mgr/agent/report-traffic 上报分布式流量。
-     4) 强配额熔断: 一旦 traffic_used_bytes >= traffic_limit_bytes，系统立即触发 Clash API
-        DELETE /connections 斩断当前所有活跃长连接，并在下次节点配置同步中彻底剔除该用户 UUID。
-   - 验证结果: 生产环境使用“朋友A”进行 500KB 真实代理请求压测，流量从 0B 准确增加至 500,444 字节 (488.71 KB)，
-     用户中心与后台管理页面秒级同步。
-
-2. 【修复】服务器删除时中转节点级联清理 (Cascade Delete for Relays):
-   - 解决问题: 用户删除了 HKcloudx 服务器，但残留了中转落地节点导致脏数据。
-   - 修复内容: 在 delete_server_fully() 中增加级联删除逻辑:
-     server_uuid = ? OR (is_relay = 1 AND relay_server_uuid = ?)
-     无论该机器是目标落地机还是中转中继机，关联节点一并彻底清理并重定向规则。
-
-3. 【功能】用户中心改造成账号密码登录体系 (User Portal Username/Password Login):
-   - 废除只认 token 登录的形式，支持 用户名/密码 登录与鉴权。
-   - 用户登录后可在列表查看节点，节点服务器 IP 默认打码脱敏，支持点击眼睛切换显示。
-   - 剥离用户管理的冗余复制订阅功能，收敛至用户中心与节点管理。
-
-4. 【功能】部署指令一键切换免 sudo 选项 (Install Command Sudo Switcher):
-   - 在后台生成一键部署脚本指令弹窗中，增加“带 sudo”与“去除 sudo”单选切换，
-     解决部分精简环境或无 sudo 命令设备复制报错的问题。
-
-5. 【UI】探针离线红色高亮特效 (Probe Offline Visual Highlight):
-   - 探针总览页面中，对于心跳超时的离线服务器节点（如懒猫JPL），
-     增加了明显的红框和红色高亮离线特效标识。
-
-6. 【核心架构】自建节点三合一与落地节点纯底座化改造 (Landing Base & Relay-Landing Architecture):
-   - 架构重构: 新建节点重构为三合一架构: 直连节点 (Direct)、落地底座 (Landing)、中转接落地 (Relay)；
-   - 落地底座严格私有化隔离: 标记为 is_landing = 1 或名称含 [落地] 的节点作为私有出网底座运行，在客户端订阅 (/sub/<token>) 与用户中心中严格隐藏，杜绝被墙或误连；
-   - 关联落地严格校验: 中转接落地表单中的“关联已有落地节点”下拉菜单严格仅展示落地底座节点，直连节点彻底排除；
-   - 移动端手势防误触: 底部抽屉 (Bottom Sheet) 拖动收回事件严格限制在顶部小横条 (.sheet-drag-handle)，彻底解决滑动表单或点击输入框时误收回模态框的问题。
-
-7. 【新功能】公网端口连通性与 NAT 映射实时诊断探测 (Real-time Port Reachability Detection):
-   - 解决问题: 用户在创建节点时，经常不知道所选端口是否已经在光猫、路由器或云厂商安全组中成功映射，导致建好后连不上。
-   - 底层探针原理:
-     1) 主控 VPS 直接对目标服务器 IP 与端口发送 TCP 握手探测，支持 IPv4 / IPv6 双栈；
-     2) 智能判定底层响应:
-        - listening: 收到 TCP SYN-ACK，三次握手成功，端口通畅且已有服务在监听；
-        - reachable_idle: 收到目标主机系统内核主动返回的 TCP RST (Connection Refused)，铁证证明光猫/路由器 NAT 端口映射与云安全组畅通，端口空闲可分配！
-        - timeout_blocked: 2 秒连接超时丢包，精准判定未做端口映射或被安全组 DROP；
-        - firewall_rejected: ICMP 拒绝 (No route to host)，提示主机本地防火墙拦截。
-     3) 前端 UI 集成: 在直连端口、中转端口、已选落地节点卡片提供一键 [⚡ 测端口通不通] 按钮与可视化延迟反馈。
-
-8. 【修复与防护】中转机端口冲突双向互斥拦截与 OpenRC 架构 Realm 守护自动安装加速:
-   - 解决问题: 狮城中转至日本 BigLobe 节点提示连不上。
-   - 根本排查: 登录 SG-GM (178.94.15.19) 发现直连节点与中转节点在该机器上均配置了 11103 端口。Sing-box 抢先霸占了 TCP 11103，导致 Realm 绑定 TCP 失败；客户端发起连接时被打到 Sing-box，因 Reality 密钥不匹配被强制丢弃。
-   - 修复方案与实施:
-     1) 前端与后端加入双向排他互斥锁: 同一台主机上直连节点与中转节点端口绝对禁止重复；
-     2) OpenRC (Alpine Linux) 适配优化: 修复了未勾选 --with-realm 安装的主机缺少 /etc/init.d/realm 守护脚本的问题，改为自动生成并注册开机自启；
-     3) 主控端 Realm 镜像加速: 主控 VPS 挂载 realm-x86_64 和 realm-aarch64 预编译二进制镜像，彻底解决节点由于 GitHub 重定向或限速导致下载失败的问题；
-     4) 实机验证: 清理冲突后 Realm 独占 11103，真实客户端连接出网成功验证为日本原生 BigLobe 家宽 IP (61.193.51.9)。
-
-9. 【UI精简与全库通用化重构】全面清理代码库中的私人机器名、特定IP与个性化提示词 (Purge Non-generic & Hardcoded Names):
-   - 彻底移除模态框顶部模式说明提示框 (#createModeHintBox)，避免不必要的模式概念赘述，大幅提升移动端有效垂直空间；
-   - 全库排查并清理所有硬编码名称（如懒猫JPL、HKL、SG-GM、AWS、BigLobe、甲骨文、朋友A/B、真实公网IP等）；
-   - 修复城市识别与国旗匹配函数（移除对特定机器名和 oracle 硬编码新加坡的绑定，改为标准城市与国家正则）；
-   - 统一所有表单 placeholder 为标准通用说明（如“节点名称”、“公网 IP / 域名 (留空自动识别)”等），杜绝任何私人专属文案渗入公共代码库。
-
-10. 【诊断与定性】节点离线诊断与宿主机上游 DDoS 空路由分析 (JPL Node Network Blackhole & DDoS Diagnostic):
-    - 解决问题: 用户反馈 23.249.25.140:53265 节点在探针与后台面板中持续显示离线状态。
-    - 排查过程与实机取证:
-      1) SSH 直连该节点，主机内部组件运行状态完全正常：komari-agent (1.5.11) 进程健康、sing-box 进程健康、定时同步任务 komari-node-sync.sh 正常调度执行；
-      2) 容器与宿主机内网网关 (10.88.0.1) 连通性极佳，ping 延迟仅 0.11ms 且 0% 丢包；
-      3) 节点向外出网路由全阻断: traceroute / ping 无论到公网 1.1.1.1、8.8.8.8 还是主控端 161.118.196.134，均在第 2 跳离开容器宿主机后全部丢包 (100% packet loss)，网络出口被强行阻断；
-      4) 结论定性: 绝非 komari 程序崩溃或配置异常，而是该节点宿主机（母鸡）或机房上游遭遇大流量 DDoS 攻击，触发机房上游 Null-routing（空路由黑洞清洗）牵引策略，导致节点所有公网入站与出站通信完全中断。等待机房攻击清洗或母鸡恢复后即可自动恢复连接。
-
-11. 【2026-11 ~ 2026-12-01 新增里程碑优化与修复归档】
-    - 可切换分流方案 (2524316): 集成 AIsouler/MyClash 全量版与精简版，支持与原版经典分流动态切换及 YAML 实时预览。
-    - 模块化拆分与安全加固 (3fe367d, 09bf97e, 60963da): 后端拆分为 node-mgr/ (config, db_ops, agent_script, traffic, sub_builder, server_ops, notifications, themes, server)；修复代理鉴权、Agent Token、Session 过期、Zip-Slip、路径穿越、SSRF、PBKDF2 密码哈希、登录限流、请求体上限与脚本校验。
-    - 流量上报彻底排障 (ed7f45b, 8b59b6b):
-      1) 修复短连接测速增量丢包 (has_prev_global、target="1" 保底、tot_d) 与上报后立即 invalidate_stats_cache()；
-      2) 定位并修复 Cloudflare Error 1010 (HTTP 403) 拦截 Python-urllib 默认 User-Agent 的问题（加入 "User-Agent": "komari-node-sync/1.0"）；
-      3) 修复 install-node.sh [4/5] 探针脚本波动中止退出与 realm .tar.gz 误覆盖二进制的故障，并在甲骨文2与懒猫SG-GM (Alpine) 实机修复验证。
-    - 手机端与全站 UI/UX 及加载速度优化 (20a9df5, 9a59601, 1c5e07f):
-      1) 修复暗黑模式无效类名 dark:bg-zinc-850、缺失 .no-scrollbar、全卡 hover 误浮；
-      2) 重构「流量统计」手机端防断字折行布局、接入 Chart.js 分布图、探针与节点快捷筛选条、骨架屏、全面屏安全区与弹窗锁滚；
-      3) 修复 Nginx /user/assets/ 无缓存负优化：拆分 location ^~ /user/assets/ 为 30 天强缓存 + Cloudflare HIT + 非阻塞 defer，同时托管本地 chart.umd.min.js 与 qrcode-lib.min.js (修复原 qrcode@1.5.3 404)。
-    - 国旗与地区识别修复 (5ae045c): 支持识别 Unicode Regional Indicator 成对国旗符号 (🇸🇬/🇭🇰 等) 并反解为标准国家码与中文地区名；已更正 nodes.db 中节点 64/68/69 为标准国旗前缀。
+4. 关键 Web 访问入口:
+   - 管理后台 SPA: https://jgw2.yohoo.xyz/admin/ (别名: /pro/、/komari-pro/)
+   - 用户自助门户: https://jgw2.yohoo.xyz/user/
+   - Komari 探针主页: https://jgw2.yohoo.xyz/
+   - 一键部署脚本入口: https://jgw2.yohoo.xyz/install-node.sh
+   - 订阅拉取地址: https://jgw2.yohoo.xyz/sub/{token} (支持 ?format=clash / ?format=singbox)
 
 --------------------------------------------------------------------------------
-四、常用运维与管理命令备忘 (Ops Cheat Sheet)
+二、仓库结构与模块职责 (Codebase Architecture)
 --------------------------------------------------------------------------------
-1. 查看与重启主控端 Node Manager:
-   sudo systemctl status komari-node-mgr.service --no-pager
-   sudo systemctl restart komari-node-mgr.service
-   sudo journalctl -u komari-node-mgr.service -n 50 --no-pager
+Git 仓库: https://github.com/2290145679/komari-node-manager.git (分支: main)
+本地工作区: /workspaces/komari-node-manager
 
-2. 查看与重启 Sing-box 服务:
-   sudo systemctl status sing-box.service --no-pager
-   sudo systemctl restart sing-box.service
-   sudo journalctl -u sing-box.service -n 50 --no-pager
+1. 后端核心包 node-mgr/:
+   - config.py         : 全局路径 (NODES_DB/KOMARI_DB/METRICS_DB)、域名解析、SQLite 30s 超时封装、统计缓存与锁。
+   - schema.sql        : nodes.db 初始化建表语句（与 db_ops.py 保持一致）。
+   - db_ops.py         : 数据库迁移/初始化 (init_db)、配置读写、活跃用户缓存、订阅与通知渠道 CRUD。
+   - server.py         : HTTP/WebSocket 主服务入口（do_GET/do_POST/管理员 2FA 登录/可信设备免密凭证/用户登录/订阅下发/Agent 心跳与流量上报/日榜月榜 API/SSH 接口等）。
+   - server_ops.py     : 服务器状态聚合 (get_servers_with_stats / get_cached_servers_with_stats)、探针存活判定、月度流量基线、网卡增量采样调用 (sample_nic_traffic_deltas)、PingTaskManager 同步、服务器删除级联清理。
+   - traffic.py        : 实时用户/节点流量记账 (record_user_traffic / record_server_node_traffic)、手动校准 (calibrate_server_node_traffic)、防重启网卡增量检查点 (sample_nic_traffic_deltas)、metrics.db 当日回填 (_backfill_today_nic_from_metrics)、日/月排行查询 (get_traffic_rankings)、Clash API Collector 与配额硬断流。
+   - agent_script.py   : 一键安装脚本模板 (install-node.sh) 与节点守护脚本生成器 (build_node_sync_script -> /api/node-mgr/agent/sync-script)，内置防引号断裂的 PY_TRAFFIC_EOF heredoc 上报块、IPv6-only 主控镜像回退、OpenRC/systemd 兼容与设备踢下线。
+   - sub_builder.py    : 多协议节点配置生成、Sing-box 服务端 config 生成、Clash/Sing-box 客户端订阅输出（Classic / MyClash Full / MyClash Lite 分流规则）。
+   - ssh_ops.py        : SSH 凭据加密存储与校验 (.ssh_master.key)、基于 WebSocket 的 xterm.js Web SSH 控制台、SSH 一键安装/重装探针与组件定向自动修复（兼容 OpenSSH 9.x ssh-rsa 与私钥口令）。
+   - notifications.py  : Telegram 告警推送、离线/CPU/内存/月度流量自动重置与配额事件巡检。
+   - themes.py         : Komari 主题列表与主题市场导入/安装管理（含 Zip-Slip 防护）。
 
-3. 查看本地 Sing-box Clash API 连接状态:
-   curl -s http://127.0.0.1:9090/connections | jq .
+2. 前端与同步规范 (非常重要):
+   - 管理端单页源码: admin-spa/index.html
+   - 插件面板副本  : plugin/node-manager/panel/index.html
+   - 强制规则: 每次修改 admin-spa/index.html 后，必须执行:
+     python3 scripts/sync_frontend.py
+     单元测试 test_frontend_files_are_in_sync 会严格校验这两个文件完全一致！
+   - 用户门户源码: user-portal/index.html 与 user-portal/assets/ (tailwind.js, lucide.min.js, chart.umd.min.js, qrcode-lib.min.js)。
 
-4. 查询用户流量使用情况:
+3. 运维/部署/测试辅助文件:
+   - tests/test_komari_node_mgr.py : 全量自动化回归测试套件（当前共 28 项 unittest）。
+   - conf/                         : systemd 与 nginx 生产配置模板。
+   - install-hub.sh                : 主控端全量部署与更新安装脚本。
+   - version.json                  : 版本元数据 (v1.1.0)。
+
+--------------------------------------------------------------------------------
+三、生产环境资产快照 (2026-12-04 实盘核查，已脱敏)
+--------------------------------------------------------------------------------
+1. 监控中的服务器 (komari.db -> clients):
+   - 66f6f8e5-151d-428b-aaa6-2db8836b09cf | HKL       | 195.58.144.53 (双栈 IPv6) | 🇭🇰 | Alpine Linux v3.23
+   - c6183e68-adf1-4665-b49b-67b071880d45 | 懒猫SG-GM | 103.26.8.197              | 🇸🇬 | Alpine Linux v3.23
+   - 6d3290c6-c99a-49c0-ad54-dbd1fb391d90 | 甲骨文1   | 129.221.157.126           | 🇸🇬 | Ubuntu 24.04.5 LTS
+   - 3ee03b34-419a-406a-86c0-48d02f38efc7 | 甲骨文2   | 161.118.196.134 (主控本机)| 🇸🇬 | Ubuntu 24.04.5 LTS
+   - 7fe5760b-59ee-4b3b-998a-982f12d0bc91 | 甲骨文ARM | 138.2.70.183              | 🇸🇬 | Ubuntu 24.04.5 LTS
+   注: HKL、懒猫SG-GM、甲骨文2 运行可自动更新的 komari-pro-node-sync.sh；甲骨文1 与甲骨文ARM 仍为更早期未带 sync-script 自更新逻辑的旧同步脚本（如需上报精确用户/节点流量，可在后台「探针管理」点一次 SSH 部署/修复升级脚本）。
+
+2. 当前生效代理节点 (nodes.db -> nodes):
+   - ID 1  : 🇸🇬 新加坡 01 | AMD              -> 甲骨文2   (:20082, vless_reality)
+   - ID 26 : 🇸🇬 新加坡 03 | ARM              -> 甲骨文ARM (:40148, vless_reality)
+   - ID 66 : 🇭🇰 香港 01 | HKL [直连]         -> HKL       (:22662, vless_reality)
+   - ID 72 : 🇸🇬 新加坡 06 | 懒猫SG-GM [直连]  -> 懒猫SG-GM (:11102, vless_reality)
+
+3. 订阅与管理员安全状态:
+   - subscriptions 现有账号: ID 1 (default), ID 3 (user1, 1GB 限额), ID 6 (huahua), ID 10 (yufen)。
+   - komari.db 管理员账号: admin (已开启 TOTP 2FA 验证，two_factor=1)。
+   - 普通订阅用户 (/user/) 仅用账号/密码登录，不走管理员 2FA 流程。
+
+--------------------------------------------------------------------------------
+四、完整功能演进与近期重点修复记录 (至 2026-12-04)
+--------------------------------------------------------------------------------
+1. 【安全与认证体系强化】(fdcd8a2, 5ec1346, 5eefcaa, 6c7c2b6, c84139e)
+   - Komari Core 强制绑定 127.0.0.1:25774，切断非本机直接探测。
+   - Nginx 引入 `komari_login_limit` (10r/m) 限流；后端 `/api/node-mgr/admin/login` 叠加应用层 429 暴力破解拦截。
+   - 管理员密码校验不再本地硬写或回退，完全委托本地 Komari Core 校验，不改用户现有密码；登录弹窗集成 TOTP 6 位动态码输入 (#login2faCode) 及 /api/admin/2fa/* 管理入口。
+   - 可信设备 30 天免 2FA 通行证: 勾选「信任此设备 30 天」（默认不勾选）完成一次 2FA 后，下发 HttpOnly + SameSite=Lax 的 `komari_trusted_device` Cookie，服务端 `trusted_admin_devices` 表仅存 SHA-256 哈希；支持在安全设置页查看/吊销可信设备。
+
+2. 【SSH 凭据加密、Web SSH 终端与一键部署修复】(9216b1f, 0706b30, d2e6cd1, 26118ea, f9b998e)
+   - 支持保存服务器 SSH 密码或私钥（加密存储于 `server_ssh_credentials`，密钥在 `.ssh_master.key`），支持文件选择/拖拽导入私钥、加密私钥口令 (`passphrase`) 与 OpenSSH 9.x `ssh-rsa` 兼容性。
+   - 内置基于 WebSocket + xterm.js 的 Web SSH 终端与一次性票据鉴权。
+   - 一键部署/重装节点与组件精准自动修复（仅对已验证可连接的服务器生效），并支持 IPv6-only 主机从主控 `/api/node-mgr/dl/` 缓存拉取二进制包。
+
+3. 【流量统计日/月排行体系与 UI 优化】(ea5f098, b5d7db5)
+   - 新增 `traffic_period_usage`（按 `day`/`month` + `nic`/`node`/`user` 三维度累计）与 `server_nic_checkpoints`（防服务器重启计数器归零丢账）。
+   - 首次采样自动从 `metrics.db` (`metric_rollups`) 回填当天已有网卡增量。
+   - 后端新增 `GET /api/node-mgr/traffic/rankings?period=day|month&date=...`；重置基线时联动 `reset_period_nic_month()`。
+   - 前端新增「📅 日排行 / 🗓️ 月排行」切换与历史日期下拉选择，采用 `state.trafficRankingCache` 分周期缓存与后台静默预热 (`prefetchSiblingTrafficPeriod`)，切换零闪屏、不塌缩高度。
+   - 重构「用户订阅」卡片底部操作栏为规整双行网格布局（`h-8` + `whitespace-nowrap`），解决手机与多列窄卡片按钮被拉长折行问题。
+
+4. 【关键 Bug 修复: 节点流量上报 Bash 单引号截断】(502fb8b)
+   - 排查现象: 2026-12-01 20:21 后，节点（如 SG-GM 测速）不再上报 `POST /api/node-mgr/agent/report-traffic`。
+   - 根本原因: `agent_script.py` 在 `python3 -c '...'` 中写入 `safe=''`，Bash 把 `''` 解释为闭合再重开单引号，导致传给 Python 的语句变成语法错误 `safe=` 并在 `>/dev/null 2>&1 || true` 下静默退出。
+   - 彻底修复: 改为 `python3 - "$MASTER_URL" "$TOKEN" << 'PY_TRAFFIC_EOF' >/dev/null 2>&1 || true` 单引号 heredoc，同步消除自更新管道 `Broken pipe` 并增加更新前 `bash -n` 校验；新增单元测试同时校检 `bash -n` 与 `ast.parse`。上线 1 分钟内 SG-GM 等节点已自动拉取新版恢复每 5 秒上报。
+
+5. 【历史已完成的核心基座功能（保留兼容）】
+   - Alpine/OpenRC `is_process_running()` (`pidof`/`killall -0`) 修复 BusyBox `pgrep -x` 误杀 sing-box 死循环。
+   - Sing-box 2s/5s Clash API 短连接增量补偿 + 配额耗尽秒级 `DELETE /connections` 硬断流。
+   - 服务器删除时中转节点级联清理；直连/落地/中转三合一架构与 `[落地]` 私有出网隔离；实时 TCP 端口可达性诊断（区分 `listening` / `reachable_idle` / `timeout_blocked` / `firewall_rejected`）；端口冲突双向互斥锁。
+   - Ping 任务同步后调用 Komari Core JSON-RPC 热重载 PingTaskManager，防止探针误报离线。
+   - Classic / MyClash 全量 / MyClash 精简分流规则动态切换；本地静态资源 30 天强缓存；Unicode 国旗与地区智能识别。
+
+--------------------------------------------------------------------------------
+五、日常开发验证、上线部署与排障指令备忘
+--------------------------------------------------------------------------------
+1. 本地验证规范（每次修改代码后必跑）:
+   python3 scripts/sync_frontend.py
+   python3 -m py_compile node-mgr/*.py tests/test_komari_node_mgr.py
+   python3 -c "import re; h=open('admin-spa/index.html').read(); s=re.findall(r'<script>(.*?)</script>', h, re.S)[-1]; open('/tmp/komari_check.js','w').write(s)" && node --check /tmp/komari_check.js && rm -f /tmp/komari_check.js
+   python3 -m unittest tests/test_komari_node_mgr.py -v
+
+2. 生产部署常用命令（仅传改动文件并平滑重启）:
+   # 前端部署（需覆盖两份路径）:
+   scp -i /tmp/oracle_test.key admin-spa/index.html ubuntu@161.118.196.134:/tmp/deploy_admin.html
+   ssh -i /tmp/oracle_test.key ubuntu@161.118.196.134 "sudo install -m 644 /tmp/deploy_admin.html /opt/komari/admin-spa/index.html && sudo install -m 644 /tmp/deploy_admin.html /opt/komari/data/plugin/node-manager/panel/index.html && rm -f /tmp/deploy_admin.html"
+   # 后端部署:
+   scp -i /tmp/oracle_test.key node-mgr/<file>.py ubuntu@161.118.196.134:/tmp/<file>.py
+   ssh -i /tmp/oracle_test.key ubuntu@161.118.196.134 "sudo install -m 644 /tmp/<file>.py /opt/komari/node-mgr/<file>.py && rm -f /tmp/<file>.py && sudo systemctl restart komari-node-mgr && sudo systemctl is-active komari-node-mgr"
+
+3. 生产服务状态与实时排查指令:
+   # 查看所有服务状态与最近日志:
+   sudo systemctl is-active komari komari-node-mgr komari-node-sync sing-box nginx
+   sudo journalctl -u komari-node-mgr -n 50 --no-pager
+   # 检查节点是否正常上报流量:
+   sudo grep 'report-traffic' /var/log/nginx/access.log | tail -n 20
+   # 查看本机 Clash API 实时连接与全局计数:
+   curl -s http://127.0.0.1:9090/connections
+   # 查询某台服务器实时指标与 TCP/UDP 连接数（例: 懒猫SG-GM）:
+   curl -s http://127.0.0.1:25774/api/recent/c6183e68-adf1-4665-b49b-67b071880d45
+   # 只读查询各维度日榜/月榜与用户额度:
    sudo python3 -c '
    import sqlite3
-   conn = sqlite3.connect("/opt/komari-pro/data/nodes.db")
-   c = conn.cursor()
-   c.execute("SELECT id, username, traffic_limit_bytes, traffic_used_bytes FROM subscriptions")
-   for r in c.fetchall(): print(r)
+   conn = sqlite3.connect("file:/opt/komari/data/nodes.db?mode=ro", uri=True)
+   print("subs:", conn.execute("SELECT id, username, traffic_limit_bytes, traffic_used_bytes FROM subscriptions").fetchall())
+   print("period:", conn.execute("SELECT period_type, period_key, scope_type, entity_id, total_bytes FROM traffic_period_usage ORDER BY updated_at DESC LIMIT 20").fetchall())
    '
 
-5. 重置指定用户流量为 0:
-   sudo python3 -c '
-   import sqlite3
-   conn = sqlite3.connect("/opt/komari-pro/data/nodes.db")
-   c = conn.cursor()
-   c.execute("UPDATE subscriptions SET traffic_used_bytes = 0 WHERE id = 3")
-   conn.commit()
-   print("User 3 traffic reset to 0")
-   '
-
---------------------------------------------------------------------------------
-五、Git 仓库状态 (Repository Status)
---------------------------------------------------------------------------------
-- 远程仓库: https://github.com/2290145679/komari-node-manager.git
-- 当前分支: main
-- 推送提示: 截至 2026-12-01 本地 .git/config 中的 GitHub PAT 已过期，本地提交尚在 main 分支未 push 至 origin/main，更换有效 PAT 后执行 git push origin main 即可同步。
+4. Git 同步状态:
+   - 本地 main 分支已与 origin/main 保持同步（最新功能提交 502fb8b，推送顺畅）。
+   - 修改并测试完成后常规推送: git add ... && git commit -m "..." && git push origin main
 ================================================================================
