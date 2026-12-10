@@ -570,10 +570,14 @@ if [ "$INSTALL_SINGBOX" -eq 1 ] || [ "$INSTALL_REALM" -eq 1 ]; then
   echo "[5/5] Installing Node Configuration Sync Daemon..."
   if [ "$INIT_SYSTEM" = "openrc" ]; then
     rc-service komari-pro-node-sync stop >/dev/null 2>&1 || true
-    rc-service komari-pro-node-sync stop >/dev/null 2>&1 || true
+    rc-service komari-node-sync stop >/dev/null 2>&1 || true
+    rc-update del komari-node-sync default >/dev/null 2>&1 || true
+    rm -f /etc/init.d/komari-node-sync /usr/local/bin/komari-node-sync.sh
   else
     systemctl stop komari-pro-node-sync.service >/dev/null 2>&1 || true
-    systemctl stop komari-pro-node-sync.service >/dev/null 2>&1 || true
+    systemctl stop komari-node-sync.service >/dev/null 2>&1 || true
+    systemctl disable komari-node-sync.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/komari-node-sync.service /usr/local/bin/komari-node-sync.sh
   fi
   pkill -f komari-pro-node-sync.sh >/dev/null 2>&1 || true
   pkill -f komari-node-sync.sh >/dev/null 2>&1 || true
