@@ -7,3 +7,6 @@ Thumbs.db
 *.db
 __pycache__/
 *.pyc
+PROJECT_STATE_ARCHIVE.txt
+komari-handover-*.zip
+*.key
