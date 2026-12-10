@@ -2169,6 +2169,53 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertIn(b"PY_TRAFFIC_EOF", raw)
 
+    def test_probe_freshness_timestamp_validation(self):
+        import server_ops
+        from datetime import datetime, timezone, timedelta
+
+        now_dt = datetime.now(timezone.utc)
+        fresh_iso = (now_dt - timedelta(seconds=10)).isoformat().replace("+00:00", "Z")
+        stale_iso = (now_dt - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+
+        def _fake_urlopen(req, timeout=1):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if "srv-uuid-1" in url:
+                payload = {"data": [{"updated_at": fresh_iso, "network": {"up": 1200, "down": 3400, "totalUp": 50000, "totalDown": 60000}}]}
+            elif "srv-uuid-2" in url:
+                payload = {"data": [{"updated_at": stale_iso, "network": {"up": 999, "down": 888, "totalUp": 70000, "totalDown": 80000}}]}
+            else:
+                payload = {"data": []}
+            m = mock.MagicMock()
+            m.read.return_value = json.dumps(payload).encode("utf-8")
+            m.__enter__.return_value = m
+            m.__exit__.return_value = False
+            return m
+
+        conn_hb = sqlite3.connect(self.srv_mod.NODES_DB)
+        old_hb = conn_hb.execute("SELECT last_seen FROM agent_heartbeats WHERE token = 'agent-tok-2'").fetchone()
+        conn_hb.execute("DELETE FROM agent_heartbeats WHERE token = 'agent-tok-2'")
+        conn_hb.commit()
+        conn_hb.close()
+        try:
+            with mock.patch.object(server_ops.urllib.request, "urlopen", side_effect=_fake_urlopen):
+                res = server_ops.get_servers_with_stats()
+
+            by_uuid = {s["uuid"]: s for s in res.get("servers", [])}
+            self.assertTrue(by_uuid["srv-uuid-1"]["probe_online"])
+            self.assertEqual(by_uuid["srv-uuid-1"]["in_rate"], 3400)
+            self.assertEqual(by_uuid["srv-uuid-1"]["out_rate"], 1200)
+
+            self.assertFalse(by_uuid["srv-uuid-2"]["probe_online"])
+            self.assertFalse(by_uuid["srv-uuid-2"]["server_online"])
+            self.assertEqual(by_uuid["srv-uuid-2"]["in_rate"], 0)
+            self.assertEqual(by_uuid["srv-uuid-2"]["out_rate"], 0)
+        finally:
+            if old_hb:
+                conn_hb = sqlite3.connect(self.srv_mod.NODES_DB)
+                conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES ('agent-tok-2', ?)", (old_hb[0],))
+                conn_hb.commit()
+                conn_hb.close()
+
 
 if __name__ == "__main__":
     unittest.main()

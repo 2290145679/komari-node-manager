@@ -3004,9 +3004,9 @@ rules:
             res = ssh_ops.test_ssh_connection(
                 server_uuid=suuid,
                 host=host,
-                port=body.get("port", 22),
-                username=body.get("username", "root"),
-                auth_type=body.get("auth_type", "password"),
+                port=body.get("port") if body.get("port") not in (None, "") else None,
+                username=body.get("username") if body.get("username") not in (None, "") else None,
+                auth_type=body.get("auth_type") if body.get("auth_type") not in (None, "") else None,
                 secret=body.get("secret"),
                 passphrase=body.get("passphrase"),
             )

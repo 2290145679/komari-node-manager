@@ -923,7 +923,15 @@ def get_servers_with_stats():
         region = row.get("region") or ""
 
         rec = recent_metrics.get(uuid_val)
-        is_probe_online = bool(rec and len(rec) > 0)
+        rec_ts = parse_iso_or_ts(rec.get("updated_at")) if (isinstance(rec, dict) and len(rec) > 0) else 0
+        cli_ts = parse_iso_or_ts(updated_at)
+        eff_ts = rec_ts or cli_ts
+        # Require probe telemetry timestamp to be fresh (<= 90s) when available
+        is_probe_online = bool(
+            rec
+            and len(rec) > 0
+            and (eff_ts <= 0 or (now - eff_ts) <= 90)
+        )
 
         last_seen = heartbeats.get(token, 0)
         is_online = (now - last_seen) <= 75 if last_seen > 0 else False
@@ -969,8 +977,8 @@ def get_servers_with_stats():
             cur_up = int(net.get("totalUp", 0))
             cur_down = int(net.get("totalDown", 0))
             # Komari: net.down is download rate, net.up is upload rate
-            in_rate = int(net.get("down", 0))
-            out_rate = int(net.get("up", 0))
+            in_rate = int(net.get("down", 0)) if is_probe_online else 0
+            out_rate = int(net.get("up", 0)) if is_probe_online else 0
             rec_updated = rec.get("updated_at") or updated_at
         else:
             cur_up = 0
