@@ -138,6 +138,13 @@
               </button>
             </div>
           </div>
+          <div id="loginCaptchaBox" class="hidden">
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">安全图形验证码</label>
+            <div class="flex items-center gap-2">
+              <input type="text" id="loginCaptchaInput" maxlength="6" placeholder="输入右侧 4 位字符" class="flex-1 min-w-0 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs sm:text-sm font-mono uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-pink-500/30 transition" onkeydown="if(event.key==='Enter') handleLoginSubmit()">
+              <img id="loginCaptchaImg" onclick="refreshPortalCaptcha('login')" alt="图形验证码" title="点击刷新验证码" class="h-[42px] w-[132px] rounded-xl border border-slate-200 dark:border-zinc-700 cursor-pointer shrink-0 bg-slate-50">
+            </div>
+          </div>
           <button onclick="handleLoginSubmit()" class="w-full py-3 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-pink-600 via-purple-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 shadow-md shadow-pink-500/20 btn-tap flex items-center justify-center gap-2 mt-2">
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
             <span>立即登录</span>
@@ -155,6 +162,13 @@
               <span id="regWhitelistHint" class="hidden text-[10px] text-purple-600 dark:text-purple-400 font-semibold"></span>
             </div>
             <input type="email" id="regEmailInput" placeholder="请输入有效电子邮箱" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-pink-500/30 transition">
+          </div>
+          <div id="regCaptchaRow">
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">图形验证码</label>
+            <div class="flex items-center gap-2">
+              <input type="text" id="regCaptchaInput" maxlength="6" placeholder="输入右侧字符后发信" class="flex-1 min-w-0 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs sm:text-sm font-mono uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-pink-500/30 transition">
+              <img id="regCaptchaImg" onclick="refreshPortalCaptcha('register')" alt="图形验证码" title="点击刷新验证码" class="h-[42px] w-[132px] rounded-xl border border-slate-200 dark:border-zinc-700 cursor-pointer shrink-0 bg-slate-50">
+            </div>
           </div>
           <div id="regEmailCodeRow">
             <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">邮箱验证码</label>
@@ -1097,8 +1111,15 @@
     async function handleLoginSubmit() {
       const username = (document.getElementById('usernameInput')?.value || '').trim();
       const password = (document.getElementById('passwordInput')?.value || '').trim();
+      const capBox = document.getElementById('loginCaptchaBox');
+      const capRequiredVisible = capBox && !capBox.classList.contains('hidden');
+      const capCode = (document.getElementById('loginCaptchaInput')?.value || '').trim();
       if (!username || !password) {
         showToast('请输入用户名和密码', 'error');
+        return;
+      }
+      if (capRequiredVisible && !capCode) {
+        showToast('请输入安全图形验证码', 'error');
         return;
       }
       try {
@@ -1106,7 +1127,13 @@
         const res = await fetch('/api/node-mgr/user/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Device-Id': getPortalDeviceId() },
-          body: JSON.stringify({ username, password, device_id: getPortalDeviceId() })
+          body: JSON.stringify({
+            username,
+            password,
+            device_id: getPortalDeviceId(),
+            captcha_id: portalCaptchaIds.login || '',
+            captcha_code: capCode,
+          })
         }).then(r => r.json()).catch(() => null);
 
         if (res && res.ok && res.user) {
@@ -1115,6 +1142,11 @@
           renderDashboard(res.user, res.nodes || []);
           showToast(`欢迎回来，${res.user.name || res.user.username}！`, 'success');
           return;
+        }
+
+        if (res && res.require_captcha) {
+          if (capBox) capBox.classList.remove('hidden');
+          refreshPortalCaptcha('login');
         }
 
         // 2. If user login failed, check if it's the Admin
@@ -1138,8 +1170,22 @@
       }
     }
 
-    let registerPolicyConfig = { registration_enabled: false, require_email_verify: true, email_whitelist: '' };
+    let registerPolicyConfig = { registration_enabled: false, require_email_verify: true, register_captcha_enabled: true, login_captcha_mode: 'adaptive', email_whitelist: '' };
     let regCodeCooldownTimer = null;
+    let portalCaptchaIds = { login: '', register: '' };
+
+    async function refreshPortalCaptcha(target = 'register') {
+      try {
+        const res = await fetch('/api/node-mgr/user/captcha').then(r => r.json());
+        if (res && res.ok) {
+          portalCaptchaIds[target] = res.captcha_id || '';
+          const imgEl = document.getElementById(target === 'login' ? 'loginCaptchaImg' : 'regCaptchaImg');
+          const inpEl = document.getElementById(target === 'login' ? 'loginCaptchaInput' : 'regCaptchaInput');
+          if (imgEl && res.image_data) imgEl.src = res.image_data;
+          if (inpEl) inpEl.value = '';
+        }
+      } catch (e) {}
+    }
 
     async function loadRegisterConfig() {
       try {
@@ -1148,9 +1194,16 @@
           registerPolicyConfig = res;
           const tabs = document.getElementById('authModeTabs');
           const codeRow = document.getElementById('regEmailCodeRow');
+          const capRow = document.getElementById('regCaptchaRow');
+          const loginCapBox = document.getElementById('loginCaptchaBox');
           const wlHint = document.getElementById('regWhitelistHint');
           if (tabs) tabs.classList.toggle('hidden', !res.registration_enabled);
           if (codeRow) codeRow.classList.toggle('hidden', res.require_email_verify === false);
+          if (capRow) capRow.classList.toggle('hidden', res.register_captcha_enabled === false || res.require_email_verify === false);
+          if (loginCapBox && res.login_captcha_mode === 'always') {
+            loginCapBox.classList.remove('hidden');
+            refreshPortalCaptcha('login');
+          }
           if (wlHint) {
             const wl = String(res.email_whitelist || '').trim();
             wlHint.textContent = wl ? `仅限: ${wl}` : '';
@@ -1179,6 +1232,9 @@
       if (descEl) descEl.textContent = isReg
         ? '完成邮箱验证后即可自动开通专属节点订阅'
         : '输入您的账号和密码，即可查询流量明细并一键导入客户端';
+      if (isReg && registerPolicyConfig.register_captcha_enabled !== false && registerPolicyConfig.require_email_verify !== false && !portalCaptchaIds.register) {
+        refreshPortalCaptcha('register');
+      }
       initLucide();
     }
 
@@ -1204,8 +1260,14 @@
 
     async function sendRegisterEmailCode() {
       const email = (document.getElementById('regEmailInput')?.value || '').trim();
+      const capNeed = registerPolicyConfig.register_captcha_enabled !== false;
+      const captchaCode = (document.getElementById('regCaptchaInput')?.value || '').trim();
       if (!email) {
         showToast('请先输入电子邮箱地址', 'error');
+        return;
+      }
+      if (capNeed && !captchaCode) {
+        showToast('请先输入右侧图形验证码', 'error');
         return;
       }
       const btn = document.getElementById('btnSendRegCode');
@@ -1214,7 +1276,11 @@
         const res = await fetch('/api/node-mgr/user/register/send-code', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
+          body: JSON.stringify({
+            email,
+            captcha_id: portalCaptchaIds.register || '',
+            captcha_code: captchaCode,
+          })
         }).then(r => r.json());
         if (res && res.ok) {
           showToast(res.message || '验证码已发送，请查收邮件！', 'success');
@@ -1225,6 +1291,7 @@
           } else if (btn) {
             btn.disabled = false;
           }
+          if (capNeed) refreshPortalCaptcha('register');
           showToast((res && res.error) || '验证码发送失败', 'error');
         }
       } catch (err) {

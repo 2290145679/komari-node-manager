@@ -2787,7 +2787,8 @@ class KomariNodeManagerTestCase(unittest.TestCase):
                 "text": text_body,
             })
 
-        with patch.object(self.srv_mod.email_ops, "send_smtp_email", side_effect=fake_send_smtp):
+        with patch.object(self.srv_mod.email_ops, "send_smtp_email", side_effect=fake_send_smtp), \
+             patch.object(self.srv_mod.security_ops, "generate_captcha_code", return_value="A7K9"):
             # Admin test email works with selected template
             st_te, _, raw_te = self._request(
                 "POST",
@@ -2800,20 +2801,33 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertIn("VERIFICATION CODE", sent_mails[-1]["html"])
             self.assertIn("888888", sent_mails[-1]["html"])
 
-            # Public config rejects disallowed domain
+            # Missing SVG captcha is rejected before sending verification email
+            st_nocap, _, _ = self._request(
+                "POST",
+                "/api/node-mgr/user/register/send-code",
+                body={"email": "Alice@example.com"},
+                headers=pub_hdrs,
+            )
+            self.assertEqual(st_nocap, 400)
+
+            def _get_cap():
+                _, _, cr = self._request("GET", "/api/node-mgr/user/captcha", headers=pub_hdrs)
+                return json.loads(cr.decode("utf-8"))["captcha_id"]
+
+            # Public config rejects disallowed domain even with valid SVG captcha
             st_bad_dom, _, _ = self._request(
                 "POST",
                 "/api/node-mgr/user/register/send-code",
-                body={"email": "outsider@other.org"},
+                body={"email": "outsider@other.org", "captcha_id": _get_cap(), "captcha_code": "a7k9"},
                 headers=pub_hdrs,
             )
             self.assertEqual(st_bad_dom, 400)
 
-            # Valid domain sends verification email rendered with sakura template
+            # Valid domain + valid SVG captcha sends verification email rendered with sakura template
             st_sc, _, raw_sc = self._request(
                 "POST",
                 "/api/node-mgr/user/register/send-code",
-                body={"email": "Alice@example.com"},
+                body={"email": "Alice@example.com", "captcha_id": _get_cap(), "captcha_code": "A7K9"},
                 headers=pub_hdrs,
             )
             self.assertEqual(st_sc, 200)
@@ -2829,7 +2843,7 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             st_cd, _, raw_cd = self._request(
                 "POST",
                 "/api/node-mgr/user/register/send-code",
-                body={"email": "alice@example.com"},
+                body={"email": "alice@example.com", "captcha_id": _get_cap(), "captcha_code": "A7K9"},
                 headers=pub_hdrs,
             )
             self.assertEqual(st_cd, 429)
@@ -2904,6 +2918,163 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             "function loadRegisterConfig",
             "function sendRegisterEmailCode",
             "function handleRegisterSubmit",
+        ):
+            self.assertIn(token, portal_html)
+
+    def test_anti_bruteforce_svg_captcha_disposable_email_hourly_cap_and_account_lock(self):
+        from unittest.mock import patch
+
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+        pub_hdrs = {"X-Forwarded-For": "198.51.100.130"}
+
+        # 1. Offline SVG Captcha endpoint returns data URI & is strictly single-use
+        st_cap, _, raw_cap = self._request("GET", "/api/node-mgr/user/captcha", headers=pub_hdrs)
+        self.assertEqual(st_cap, 200)
+        cap_json = json.loads(raw_cap.decode("utf-8"))
+        self.assertTrue(cap_json["captcha_id"])
+        self.assertTrue(cap_json["image_data"].startswith("data:image/svg+xml;base64,"))
+
+        with patch.object(self.srv_mod.security_ops, "generate_captcha_code", return_value="Z9M3"):
+            _, _, raw_c2 = self._request("GET", "/api/node-mgr/user/captcha", headers=pub_hdrs)
+            cid2 = json.loads(raw_c2.decode("utf-8"))["captcha_id"]
+            # Wrong guess consumes the challenge (prevents guessing the same image twice)
+            ok1, _ = self.srv_mod.security_ops.verify_and_consume_captcha(cid2, "XXXX")
+            self.assertFalse(ok1)
+            ok2, _ = self.srv_mod.security_ops.verify_and_consume_captcha(cid2, "Z9M3")
+            self.assertFalse(ok2)
+
+        # 2. Disposable email rejection + global hourly SMTP melt-breaker
+        self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={
+                "registration_enabled": True,
+                "register_require_email_verify": True,
+                "register_captcha_enabled": True,
+                "register_block_disposable_email": True,
+                "register_email_whitelist": "",
+                "register_smtp_hourly_limit": 2,
+                "smtp_host": "smtp.example.com",
+                "smtp_port": 465,
+                "smtp_security": "ssl",
+                "smtp_user": "noreply@example.com",
+                "smtp_pass": "Secret123!",
+            },
+            headers=adm_hdrs,
+        )
+        # Clear any prior test send logs before testing hourly quota=2
+        with sqlite3.connect(self.srv_mod.NODES_DB) as conn:
+            self.srv_mod.security_ops.ensure_security_tables(conn)
+            conn.execute("DELETE FROM email_send_events")
+            conn.commit()
+
+        with patch.object(self.srv_mod.email_ops, "send_smtp_email", return_value=None), \
+             patch.object(self.srv_mod.security_ops, "generate_captcha_code", return_value="W4P8"):
+            def _cap():
+                _, _, r = self._request("GET", "/api/node-mgr/user/captcha", headers=pub_hdrs)
+                return json.loads(r.decode("utf-8"))["captcha_id"]
+
+            # Disposable email domains must be rejected cleanly
+            for throwaway in ("bot1@yopmail.com", "bot2@sub.tempmail.plus"):
+                st_disp, _, _ = self._request(
+                    "POST",
+                    "/api/node-mgr/user/register/send-code",
+                    body={"email": throwaway, "captcha_id": _cap(), "captcha_code": "W4P8"},
+                    headers=pub_hdrs,
+                )
+                self.assertEqual(st_disp, 400)
+
+            # Two valid emails succeed; third trips global hourly SMTP cap (429)
+            for idx in (1, 2):
+                st_ok_e, _, _ = self._request(
+                    "POST",
+                    "/api/node-mgr/user/register/send-code",
+                    body={"email": f"real{idx}@gmail.com", "captcha_id": _cap(), "captcha_code": "W4P8"},
+                    headers=pub_hdrs,
+                )
+                self.assertEqual(st_ok_e, 200)
+
+            st_cap_hit, _, _ = self._request(
+                "POST",
+                "/api/node-mgr/user/register/send-code",
+                body={"email": "real3@gmail.com", "captcha_id": _cap(), "captcha_code": "W4P8"},
+                headers=pub_hdrs,
+            )
+            self.assertEqual(st_cap_hit, 429)
+
+        # 3. Cross-IP per-account brute-force protection & adaptive captcha on /api/node-mgr/user/login
+        self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={"name": "lock_target", "username": "lock_target", "password": "RealStrongPassword9!"},
+            headers=adm_hdrs,
+        )
+        # Attacker rotates 4 different IPs: after 2 failures, captcha is required even for right password!
+        for i, fake_ip in enumerate(["198.51.100.141", "198.51.100.142", "198.51.100.143"]):
+            st_f, _, raw_f = self._request(
+                "POST",
+                "/api/node-mgr/user/login",
+                body={"username": "lock_target", "password": "wrong_guess"},
+                headers={"X-Forwarded-For": fake_ip},
+            )
+            self.assertEqual(st_f, 401)
+            if i >= 1:
+                self.assertTrue(json.loads(raw_f.decode("utf-8")).get("require_captcha"))
+
+        # Even if a rotated IP guesses the RIGHT password now, missing SVG captcha blocks it (401)
+        st_right_nocap, _, raw_rn = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "lock_target", "password": "RealStrongPassword9!"},
+            headers={"X-Forwarded-For": "198.51.100.144"},
+        )
+        self.assertEqual(st_right_nocap, 401)
+        self.assertTrue(json.loads(raw_rn.decode("utf-8")).get("require_captcha"))
+
+        # Accumulate up to 10 total failures across rotating IPs -> 11th IP hits account-level 429 lock!
+        for k in range(6):
+            self._request(
+                "POST",
+                "/api/node-mgr/user/login",
+                body={"username": "lock_target", "password": "wrong"},
+                headers={"X-Forwarded-For": f"198.51.100.{150 + k}"},
+            )
+        st_acct_429, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "lock_target", "password": "RealStrongPassword9!"},
+            headers={"X-Forwarded-For": "198.51.100.250"},
+        )
+        self.assertEqual(st_acct_429, 429)
+
+        # Reset configs back cleanly
+        self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"registration_enabled": False, "register_smtp_hourly_limit": 50},
+            headers=adm_hdrs,
+        )
+
+        # Verify Admin SPA & User Portal UI include anti-bruteforce controls
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            adm_html = f.read()
+        for token in (
+            'id="cfgRegCaptchaEnabled"',
+            'id="cfgBlockDisposableEmail"',
+            'id="cfgLoginCaptchaMode"',
+            'id="cfgSmtpHourlyLimit"',
+            'id="cfgAuthLockoutMinutes"',
+        ):
+            self.assertIn(token, adm_html)
+
+        with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
+            portal_html = f.read()
+        for token in (
+            'id="loginCaptchaBox"',
+            'id="loginCaptchaImg"',
+            'id="regCaptchaRow"',
+            'id="regCaptchaImg"',
+            "function refreshPortalCaptcha",
         ):
             self.assertIn(token, portal_html)
 

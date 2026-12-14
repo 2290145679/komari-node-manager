@@ -59,6 +59,8 @@ import notifications
 from notifications import *  # noqa: F401,F403
 import email_ops
 from email_ops import *  # noqa: F401,F403
+import security_ops
+from security_ops import *  # noqa: F401,F403
 
 _DL_CACHE_LOCK = threading.Lock()
 _ADMIN_AUTH_LOCK = threading.Lock()
@@ -1433,6 +1435,12 @@ rules:
             self._send_json({"ok": True, "token": token, "sub_url": f"{req_proto}://{req_dom}/sub/{token}{frag}", "profile_title": base_title})
             return
 
+        # Public Offline SVG Captcha Generator
+        if path in ["/api/user/captcha", "/api/node-mgr/user/captcha"]:
+            cap = security_ops.issue_svg_captcha(client_ip=self.get_client_ip() or "")
+            self._send_json({"ok": True, **cap})
+            return
+
         # Public User Portal Registration Config Endpoint
         if path in ["/api/user/register-config", "/api/node-mgr/user/register-config"]:
             reg_cfg = email_ops.get_registration_configs()
@@ -1440,6 +1448,9 @@ rules:
                 "ok": True,
                 "registration_enabled": bool(reg_cfg["registration_enabled"]),
                 "require_email_verify": bool(reg_cfg["register_require_email_verify"]),
+                "register_captcha_enabled": bool(reg_cfg["register_captcha_enabled"]),
+                "login_captcha_mode": reg_cfg["login_captcha_mode"],
+                "block_disposable_email": bool(reg_cfg["register_block_disposable_email"]),
                 "smtp_ready": email_ops.is_smtp_configured(reg_cfg),
                 "email_whitelist": reg_cfg["register_email_whitelist"],
             })
@@ -1852,13 +1863,6 @@ rules:
         if path in ["/api/admin/login", "/api/node-mgr/admin/login"]:
             client_ip = self.get_client_ip() or "unknown"
             now_ts = time.time()
-            with _ADMIN_LOGIN_LOCK:
-                recent_fails = [t for t in _ADMIN_LOGIN_FAILS.get(client_ip, []) if now_ts - t < 60]
-                _ADMIN_LOGIN_FAILS[client_ip] = recent_fails
-                if len(recent_fails) >= 10:
-                    self._send_json({"ok": False, "error": "登录尝试过于频繁，请 1 分钟后再试"}, 429)
-                    return
-
             username = str(body.get("username") or "").strip()
             password = str(body.get("password") or "")
             code_2fa = str(body.get("2fa_code") or "").strip()
@@ -1866,6 +1870,23 @@ rules:
             device_label = str(body.get("device_label") or "").strip()
             ua = (self.headers.get("User-Agent") or "")[:300]
             is_https = (self.get_req_proto() == "https")
+            reg_sec_cfg = email_ops.get_registration_configs()
+            lockout_sec = max(60, int(reg_sec_cfg.get("auth_lockout_minutes") or 15) * 60)
+
+            with _ADMIN_LOGIN_LOCK:
+                recent_fails = [t for t in _ADMIN_LOGIN_FAILS.get(client_ip, []) if now_ts - t < 60]
+                _ADMIN_LOGIN_FAILS[client_ip] = recent_fails
+                if len(recent_fails) >= 10:
+                    self._send_json({"ok": False, "error": "登录尝试过于频繁，请 1 分钟后再试"}, 429)
+                    return
+
+            adm_blk, adm_retry, _, _ = security_ops.check_login_rate_state(
+                "admin", client_ip, username=username, window_seconds=900, max_attempts=10
+            )
+            if adm_blk:
+                wait_m = max(1, (adm_retry + 59) // 60)
+                self._send_json({"ok": False, "error": f"管理员登录失败次数过多，请 {wait_m} 分钟后再试", "retry_after": adm_retry}, 429)
+                return
 
             def _record_admin_login_fail():
                 if client_ip and client_ip not in ("127.0.0.1", "::1", "unknown"):
@@ -1873,6 +1894,11 @@ rules:
                         fls = [t for t in _ADMIN_LOGIN_FAILS.get(client_ip, []) if now_ts - t < 60]
                         fls.append(now_ts)
                         _ADMIN_LOGIN_FAILS[client_ip] = fls
+                fails_hi, _ = security_ops.record_login_failure(
+                    "admin", client_ip, username=username, window_seconds=900, max_attempts=10, lockout_seconds=lockout_sec
+                )
+                if fails_hi >= 25 and client_ip not in ("127.0.0.1", "::1", "unknown"):
+                    block_ip_permanently(client_ip)
 
             if not username or not password:
                 self._send_json({"ok": False, "error": "请输入用户名和密码"}, 400)
@@ -1932,6 +1958,7 @@ rules:
                         )
                         with _ADMIN_LOGIN_LOCK:
                             _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+                        security_ops.clear_login_failures("admin", client_ip, username=username)
                         self._send_json(
                             {"ok": True, "trusted_bypass_2fa": True, "device_id": trusted["device_id"], "device_label": trusted["label"]},
                             200,
@@ -1960,6 +1987,7 @@ rules:
                             return
                         with _ADMIN_LOGIN_LOCK:
                             _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+                        security_ops.clear_login_failures("admin", client_ip, username=username)
                         set_cookies = [build_cookie_header("session_token", sess_tok, max_age=max_age, is_https=is_https)]
                         self._send_json(
                             {
@@ -1986,6 +2014,7 @@ rules:
 
             with _ADMIN_LOGIN_LOCK:
                 _ADMIN_LOGIN_FAILS.pop(client_ip, None)
+            security_ops.clear_login_failures("admin", client_ip, username=username)
 
             trusted_meta = None
             if trust_device and user_meta:
@@ -2137,18 +2166,52 @@ rules:
         if path in ["/api/user/login", "/api/node-mgr/user/login"]:
             client_ip = self.get_client_ip() or "unknown"
             now_ts = time.time()
+            username = str(body.get("username") or "").strip()
+            password = str(body.get("password") or "").strip()
+            captcha_id = str(body.get("captcha_id") or "").strip()
+            captcha_code = str(body.get("captcha_code") or "").strip()
+            reg_cfg = email_ops.get_registration_configs()
+            lockout_sec = max(60, int(reg_cfg.get("auth_lockout_minutes") or 15) * 60)
+
             with _user_login_lock:
                 recent_fails = [t for t in _user_login_fails.get(client_ip, []) if now_ts - t < 60]
                 _user_login_fails[client_ip] = recent_fails
                 if len(recent_fails) >= 10:
-                    self._send_json({"ok": False, "error": "登录尝试过于频繁，请 1 分钟后再试"}, 429)
+                    self._send_json({"ok": False, "error": "登录尝试过于频繁，请 1 分钟后再试", "require_captcha": True}, 429)
                     return
 
-            username = str(body.get("username") or "").strip()
-            password = str(body.get("password") or "").strip()
+            blk, retry_after, req_cap_state, _ = security_ops.check_login_rate_state(
+                "user", client_ip, username=username, window_seconds=900, max_attempts=10
+            )
+            if blk:
+                wait_m = max(1, (retry_after + 59) // 60)
+                self._send_json({"ok": False, "error": f"登录失败次数过多，已锁定（请 {wait_m} 分钟后再试）", "retry_after": retry_after, "require_captcha": True}, 429)
+                return
+
             if not username or not password:
                 self._send_json({"ok": False, "error": "请输入用户名和密码"}, 400)
                 return
+
+            def _record_user_fail():
+                with _user_login_lock:
+                    fails = [t for t in _user_login_fails.get(client_ip, []) if now_ts - t < 60]
+                    fails.append(now_ts)
+                    _user_login_fails[client_ip] = fails
+                fails_hi, _ = security_ops.record_login_failure(
+                    "user", client_ip, username=username, window_seconds=900, max_attempts=10, lockout_seconds=lockout_sec
+                )
+                if fails_hi >= 25 and client_ip not in ("127.0.0.1", "::1", "unknown"):
+                    block_ip_permanently(client_ip)
+                return fails_hi
+
+            cap_mode = reg_cfg.get("login_captcha_mode", "adaptive")
+            need_captcha = (cap_mode == "always") or (cap_mode == "adaptive" and req_cap_state)
+            if need_captcha:
+                ok_cap, cap_err = security_ops.verify_and_consume_captcha(captcha_id, captcha_code)
+                if not ok_cap:
+                    _record_user_fail()
+                    self._send_json({"ok": False, "error": cap_err or "请先完成图形验证码校验", "require_captcha": True}, 401)
+                    return
 
             matched_sub_id = None
             row = None
@@ -2172,15 +2235,14 @@ rules:
                                 conn.commit()
 
             if not row:
-                with _user_login_lock:
-                    fails = [t for t in _user_login_fails.get(client_ip, []) if now_ts - t < 60]
-                    fails.append(now_ts)
-                    _user_login_fails[client_ip] = fails
-                self._send_json({"ok": False, "error": "用户名或密码错误"}, 401)
+                fails_hi = _record_user_fail()
+                next_need_cap = (cap_mode == "always") or (cap_mode == "adaptive" and fails_hi >= 2)
+                self._send_json({"ok": False, "error": "用户名或密码错误", "require_captcha": bool(next_need_cap)}, 401)
                 return
 
             with _user_login_lock:
                 _user_login_fails.pop(client_ip, None)
+            security_ops.clear_login_failures("user", client_ip, username=username)
 
             device_key = extract_portal_device_key(self, body=body, query=query)
             dev_res = check_and_register_portal_device(matched_sub_id, device_key, client_ip=client_ip)
@@ -2217,15 +2279,31 @@ rules:
                 self._send_json({"ok": False, "error": "当前无需邮箱验证码，可直接提交注册"}, 400)
                 return
 
+            if reg_cfg["register_captcha_enabled"]:
+                captcha_id = str(body.get("captcha_id") or "").strip()
+                captcha_code = str(body.get("captcha_code") or "").strip()
+                ok_cap, cap_err = security_ops.verify_and_consume_captcha(captcha_id, captcha_code)
+                if not ok_cap:
+                    self._send_json({"ok": False, "error": cap_err, "require_captcha": True}, 400)
+                    return
+
             email = str(body.get("email") or "").strip().lower()
             if not email_ops.is_valid_email(email):
                 self._send_json({"ok": False, "error": "请输入有效的电子邮箱地址"}, 400)
+                return
+            if reg_cfg["register_block_disposable_email"] and security_ops.is_disposable_email(email):
+                self._send_json({"ok": False, "error": "不支持一次性或临时邮箱，请使用常用正规邮箱注册"}, 400)
                 return
             if not email_ops.is_email_domain_allowed(email, reg_cfg["register_email_whitelist"]):
                 self._send_json({"ok": False, "error": f"当前仅允许以下邮箱后缀注册：{reg_cfg['register_email_whitelist']}"}, 400)
                 return
             if not email_ops.is_smtp_configured(reg_cfg):
                 self._send_json({"ok": False, "error": "发信邮箱尚未配置完成，请联系管理员"}, 503)
+                return
+
+            quota_exceeded, _ = security_ops.is_smtp_hourly_quota_exceeded(reg_cfg["register_smtp_hourly_limit"])
+            if quota_exceeded:
+                self._send_json({"ok": False, "error": "当前站点发信频率已达每小时上限，请稍后再试"}, 429)
                 return
 
             with _db_conn(NODES_DB) as conn:
@@ -2254,6 +2332,7 @@ rules:
             )
             try:
                 email_ops.send_smtp_email(smtp_cfg, email, rendered["subject"], rendered["html"], rendered["text"])
+                security_ops.record_smtp_send_event(email, client_ip=client_ip)
             except Exception as ex:
                 try:
                     with _db_conn(NODES_DB) as conn:
@@ -2277,6 +2356,12 @@ rules:
 
             client_ip = self.get_client_ip() or "unknown"
             now_ts = time.time()
+            reg_blk, reg_retry, _, _ = security_ops.check_login_rate_state(
+                "reg", client_ip, window_seconds=300, max_attempts=10
+            )
+            if reg_blk:
+                self._send_json({"ok": False, "error": "注册操作过于频繁，请 5 分钟后再试", "retry_after": reg_retry}, 429)
+                return
             with _USER_REG_LOCK:
                 recent_regs = [t for t in _USER_REG_FAILS.get(client_ip, []) if now_ts - t < 300]
                 _USER_REG_FAILS[client_ip] = recent_regs
@@ -2284,6 +2369,7 @@ rules:
                     self._send_json({"ok": False, "error": "注册操作过于频繁，请 5 分钟后再试"}, 429)
                     return
                 recent_regs.append(now_ts)
+            security_ops.record_login_failure("reg", client_ip, window_seconds=300, max_attempts=10, lockout_seconds=300)
 
             username = str(body.get("username") or "").strip()
             password = str(body.get("password") or "").strip()
@@ -2298,6 +2384,9 @@ rules:
                 return
             if not email_ops.is_valid_email(email):
                 self._send_json({"ok": False, "error": "请输入有效的电子邮箱地址"}, 400)
+                return
+            if reg_cfg["register_block_disposable_email"] and security_ops.is_disposable_email(email):
+                self._send_json({"ok": False, "error": "不支持一次性或临时邮箱，请使用常用正规邮箱注册"}, 400)
                 return
             if not email_ops.is_email_domain_allowed(email, reg_cfg["register_email_whitelist"]):
                 self._send_json({"ok": False, "error": f"当前仅允许以下邮箱后缀注册：{reg_cfg['register_email_whitelist']}"}, 400)
@@ -3424,8 +3513,21 @@ rules:
                         v = sanitize_panel_logo(v)
                     elif k == "register_email_template":
                         v = email_ops.sanitize_email_template_id(v)
-                    elif k in ("registration_enabled", "register_require_email_verify"):
-                        v = email_ops._as_bool(v, k == "register_require_email_verify")
+                    elif k in ("registration_enabled", "register_require_email_verify", "register_captcha_enabled", "register_block_disposable_email"):
+                        v = email_ops._as_bool(v, k != "registration_enabled")
+                    elif k == "login_captcha_mode":
+                        lm = str(v or "adaptive").strip().lower()
+                        v = lm if lm in ("adaptive", "always", "off") else "adaptive"
+                    elif k == "register_smtp_hourly_limit":
+                        try:
+                            v = max(0, min(10000, int(v or 0)))
+                        except (TypeError, ValueError):
+                            v = 50
+                    elif k == "auth_lockout_minutes":
+                        try:
+                            v = max(1, min(1440, int(v or 15)))
+                        except (TypeError, ValueError):
+                            v = 15
                     elif k == "register_default_traffic_gb":
                         try:
                             v = max(0.0, float(v or 0))
@@ -3745,7 +3847,7 @@ rules:
 
                     # 2. Update backend modules safely with syntax validation
                     mkdir -p /tmp/node_mgr_upd
-                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py ssh_ops.py server.py; do
+                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py ssh_ops.py server.py; do
                         curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/node-mgr/${{mod_f}}" -o "/tmp/node_mgr_upd/${{mod_f}}"
                     done
                     if python3 -m py_compile /tmp/node_mgr_upd/*.py >/dev/null 2>&1; then

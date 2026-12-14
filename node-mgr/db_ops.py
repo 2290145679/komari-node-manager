@@ -453,6 +453,39 @@ def init_db():
         pass
 
     c.execute('''
+        CREATE TABLE IF NOT EXISTS captcha_challenges (
+            captcha_id TEXT PRIMARY KEY,
+            code_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            client_ip TEXT DEFAULT '',
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            used INTEGER DEFAULT 0
+        )
+    ''')
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS auth_rate_limits (
+            bucket_key TEXT PRIMARY KEY,
+            fail_count INTEGER DEFAULT 0,
+            first_fail_ts INTEGER DEFAULT 0,
+            last_fail_ts INTEGER DEFAULT 0,
+            locked_until INTEGER DEFAULT 0
+        )
+    ''')
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS email_send_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT DEFAULT '',
+            client_ip TEXT DEFAULT '',
+            sent_at INTEGER NOT NULL
+        )
+    ''')
+    try:
+        c.execute("CREATE INDEX IF NOT EXISTS idx_email_send_events_ts ON email_send_events(sent_at)")
+    except Exception:
+        pass
+
+    c.execute('''
         CREATE TABLE IF NOT EXISTS agent_heartbeats (
             token TEXT PRIMARY KEY,
             last_seen INTEGER

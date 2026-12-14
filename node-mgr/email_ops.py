@@ -144,9 +144,27 @@ def get_registration_configs():
     if sec not in ("ssl", "starttls", "none"):
         sec = "ssl"
 
+    try:
+        smtp_hourly_limit = max(0, min(10000, int(raw.get("register_smtp_hourly_limit", 50) or 0)))
+    except (TypeError, ValueError):
+        smtp_hourly_limit = 50
+    try:
+        lockout_minutes = max(1, min(1440, int(raw.get("auth_lockout_minutes", 15) or 15)))
+    except (TypeError, ValueError):
+        lockout_minutes = 15
+
+    login_cap_mode = str(raw.get("login_captcha_mode") or "adaptive").strip().lower()
+    if login_cap_mode not in ("adaptive", "always", "off"):
+        login_cap_mode = "adaptive"
+
     return {
         "registration_enabled": _as_bool(raw.get("registration_enabled"), False),
         "register_require_email_verify": _as_bool(raw.get("register_require_email_verify"), True),
+        "register_captcha_enabled": _as_bool(raw.get("register_captcha_enabled"), True),
+        "register_block_disposable_email": _as_bool(raw.get("register_block_disposable_email"), True),
+        "register_smtp_hourly_limit": smtp_hourly_limit,
+        "login_captcha_mode": login_cap_mode,
+        "auth_lockout_minutes": lockout_minutes,
         "register_default_traffic_gb": default_traffic_gb,
         "register_default_expire_days": default_expire_days,
         "register_default_max_devices": default_max_devices,
