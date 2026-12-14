@@ -482,6 +482,17 @@ def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, 
         month_rows = c.execute(
             "SELECT DISTINCT period_key FROM traffic_period_usage WHERE period_type = 'month' ORDER BY period_key DESC LIMIT 12"
         ).fetchall()
+        trend_start = (dt - timedelta(days=13)).strftime("%Y-%m-%d")
+        trend_rows = c.execute(
+            """
+            SELECT period_key, scope_type, COALESCE(SUM(up_bytes), 0), COALESCE(SUM(down_bytes), 0), COALESCE(SUM(total_bytes), 0)
+            FROM traffic_period_usage
+            WHERE period_type = 'day' AND period_key >= ? AND period_key <= ?
+            GROUP BY period_key, scope_type
+            ORDER BY period_key ASC
+            """,
+            (trend_start, today_key),
+        ).fetchall()
 
     avail_days = sorted({today_key, *(r[0] for r in day_rows if r and r[0])}, reverse=True)[:31]
     avail_months = sorted({cur_month_key, *(r[0] for r in month_rows if r and r[0])}, reverse=True)[:12]
@@ -573,6 +584,13 @@ def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, 
             "enabled": bool(u.get("enabled", True)),
             "total_bytes": tot_b,
             "traffic_limit_bytes": int(u.get("traffic_limit_bytes") or 0),
+            "is_online": bool(u.get("is_online", False)),
+            "online_proxy_devices": int(u.get("online_proxy_devices") or 0),
+            "online_portal_devices": int(u.get("online_portal_devices") or 0),
+            "last_seen": int(u.get("last_seen") or 0),
+            "last_seen_ago": u.get("last_seen_ago"),
+            "last_seen_ip": u.get("last_seen_ip") or "",
+            "last_seen_server_name": u.get("last_seen_server_name") or "",
         })
     for uid_str, (_, _, tot_b) in ledger["user"].items():
         if uid_str not in seen_user and tot_b > 0:
@@ -584,8 +602,125 @@ def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, 
                 "enabled": False,
                 "total_bytes": tot_b,
                 "traffic_limit_bytes": 0,
+                "is_online": False,
+                "online_proxy_devices": 0,
+                "online_portal_devices": 0,
+                "last_seen": 0,
+                "last_seen_ago": None,
+                "last_seen_ip": "",
+                "last_seen_server_name": "",
             })
     user_items.sort(key=lambda x: x["total_bytes"], reverse=True)
+
+    # 4. 14-day Daily Traffic Trend (oldest -> today)
+    trend_map = {}
+    for pk, stype, u_b, d_b, t_b in trend_rows:
+        bucket = trend_map.setdefault(str(pk), {"nic_bytes": 0, "nic_up": 0, "nic_down": 0, "node_bytes": 0, "user_bytes": 0})
+        if stype == "nic":
+            bucket["nic_bytes"] += int(t_b or 0)
+            bucket["nic_up"] += int(u_b or 0)
+            bucket["nic_down"] += int(d_b or 0)
+        elif stype == "node":
+            bucket["node_bytes"] += int(t_b or 0)
+        elif stype == "user":
+            bucket["user_bytes"] += int(t_b or 0)
+
+    daily_trend = []
+    for offset in range(13, -1, -1):
+        d_str = (dt - timedelta(days=offset)).strftime("%Y-%m-%d")
+        b = trend_map.get(d_str, {})
+        daily_trend.append({
+            "date": d_str,
+            "label": d_str[5:],
+            "nic_bytes": int(b.get("nic_bytes", 0)),
+            "nic_up": int(b.get("nic_up", 0)),
+            "nic_down": int(b.get("nic_down", 0)),
+            "node_bytes": int(b.get("node_bytes", 0)),
+            "user_bytes": int(b.get("user_bytes", 0)),
+        })
+
+    # 5. Activity Highlights (Most Active User & Busiest Server)
+    online_users_cnt = sum(1 for u in user_items if u.get("is_online"))
+    online_devs_cnt = sum(int(u.get("online_proxy_devices") or 0) for u in user_items)
+    active_user_candidates = [
+        u for u in user_items
+        if u.get("is_online") or int(u.get("total_bytes") or 0) > 0 or int(u.get("last_seen") or 0) > 0
+    ]
+    most_active_user = None
+    if active_user_candidates:
+        best_u = max(
+            active_user_candidates,
+            key=lambda u: (
+                1 if u.get("is_online") else 0,
+                int(u.get("online_proxy_devices") or 0),
+                int(u.get("total_bytes") or 0),
+                int(u.get("last_seen") or 0),
+            ),
+        )
+        most_active_user = {
+            "id": best_u.get("id"),
+            "name": best_u.get("name"),
+            "username": best_u.get("username"),
+            "is_online": bool(best_u.get("is_online")),
+            "online_proxy_devices": int(best_u.get("online_proxy_devices") or 0),
+            "total_bytes": int(best_u.get("total_bytes") or 0),
+            "last_seen": int(best_u.get("last_seen") or 0),
+            "last_seen_ago": best_u.get("last_seen_ago"),
+            "last_seen_server_name": best_u.get("last_seen_server_name") or "",
+        }
+
+    nic_by_id = {x["id"]: x["total_bytes"] for x in nic_items}
+    node_by_id = {x["id"]: x["total_bytes"] for x in node_items}
+    server_candidates = []
+    for s in (live_servers or []):
+        suuid = str(s.get("uuid") or "")
+        if not suuid:
+            continue
+        in_r = int(s.get("in_rate") or 0)
+        out_r = int(s.get("out_rate") or 0)
+        n_b = int(node_by_id.get(suuid, 0))
+        c_b = int(nic_by_id.get(suuid, 0))
+        server_candidates.append({
+            "uuid": suuid,
+            "name": s.get("name") or suuid[:8],
+            "ip": s.get("ipv4") or s.get("ipv6") or "",
+            "server_online": bool(s.get("server_online") or s.get("probe_online") or s.get("singbox_online")),
+            "in_rate": in_r,
+            "out_rate": out_r,
+            "rate_total": in_r + out_r,
+            "cpu_usage": round(float(s.get("cpu_usage") or 0), 1),
+            "ram_pct": round(float(s.get("ram_pct") or 0), 1),
+            "nic_bytes": c_b,
+            "node_bytes": n_b,
+        })
+    if not server_candidates and nic_items:
+        for ni in nic_items:
+            suuid = str(ni.get("id") or "")
+            server_candidates.append({
+                "uuid": suuid,
+                "name": ni.get("name") or suuid[:8],
+                "ip": ni.get("ip") or "",
+                "server_online": True,
+                "in_rate": int(ni.get("in_rate") or 0),
+                "out_rate": int(ni.get("out_rate") or 0),
+                "rate_total": int(ni.get("in_rate") or 0) + int(ni.get("out_rate") or 0),
+                "cpu_usage": 0.0,
+                "ram_pct": 0.0,
+                "nic_bytes": int(ni.get("total_bytes") or 0),
+                "node_bytes": int(node_by_id.get(suuid, 0)),
+            })
+    busiest_server = None
+    if server_candidates:
+        busiest_server = max(
+            server_candidates,
+            key=lambda s: (
+                1 if s["server_online"] else 0,
+                1 if s["rate_total"] > 0 else 0,
+                s["rate_total"],
+                max(s["node_bytes"], s["nic_bytes"]),
+                s["cpu_usage"],
+            ),
+        )
 
     return {
         "ok": True,
@@ -594,6 +729,13 @@ def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, 
         "is_current_period": is_current,
         "available_days": avail_days,
         "available_months": avail_months,
+        "daily_trend": daily_trend,
+        "highlights": {
+            "online_user_count": online_users_cnt,
+            "online_device_count": online_devs_cnt,
+            "most_active_user": most_active_user,
+            "busiest_server": busiest_server,
+        },
         "nic": {
             "total_bytes": sum(x["total_bytes"] for x in nic_items),
             "total_up": sum(x["up_bytes"] for x in nic_items),

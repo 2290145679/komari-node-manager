@@ -2407,6 +2407,64 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         ):
             self.assertIn(token, html)
 
+    def test_traffic_home_default_tab_trend_and_highlights(self):
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key}
+        # Seed active user session + traffic so highlights & trend populate cleanly
+        st_c, _, raw_c = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={"username": "top_home_u", "name": "TopHomeUser", "password": "StrongUserPass!77", "max_devices": 3},
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st_c, 200)
+        uid = json.loads(raw_c.decode("utf-8"))["user"]["id"]
+        self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={
+                "traffic": {str(uid): 8192},
+                "node_traffic": {"1": 8192},
+                "server_traffic": 8192,
+                "active_clients": {str(uid): ["203.0.113.77"]},
+            },
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+
+        st_r, _, raw_r = self._request("GET", "/api/node-mgr/traffic/rankings?period=day", headers=adm_hdrs)
+        self.assertEqual(st_r, 200)
+        data = json.loads(raw_r.decode("utf-8"))
+        self.assertTrue(data["ok"])
+        self.assertIn("daily_trend", data)
+        self.assertEqual(len(data["daily_trend"]), 14)
+        self.assertIn("nic_bytes", data["daily_trend"][-1])
+        self.assertIn("node_bytes", data["daily_trend"][-1])
+        self.assertIn("user_bytes", data["daily_trend"][-1])
+
+        self.assertIn("highlights", data)
+        hl = data["highlights"]
+        self.assertGreaterEqual(hl["online_user_count"], 1)
+        self.assertGreaterEqual(hl["online_device_count"], 1)
+        self.assertIsNotNone(hl["most_active_user"])
+        self.assertEqual(hl["most_active_user"]["id"], uid)
+        self.assertIsNotNone(hl["busiest_server"])
+        self.assertTrue(bool(hl["busiest_server"]["name"]))
+
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        for token in (
+            "activeTab: 'traffic'",
+            "switchTab('traffic')",
+            'id="homeMostActiveUserCard"',
+            'id="homeBusiestServerCard"',
+            'id="dailyTrendCanvas"',
+            'id="homeUserRankList"',
+            'id="homeServerRankList"',
+            "function renderDailyTrendChart",
+            "function renderTrafficHighlights",
+            "function renderHomeDualRankings",
+        ):
+            self.assertIn(token, html)
+
 
 if __name__ == "__main__":
     unittest.main()

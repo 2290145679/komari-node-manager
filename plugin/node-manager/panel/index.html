@@ -227,6 +227,14 @@
 
     <!-- Navigation Items -->
     <nav class="flex-1 overflow-y-auto px-3.5 py-4 space-y-1.5" id="desktopNav">
+      <button onclick="switchTab('traffic')" data-tab="traffic" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition group btn-tap">
+        <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        </div>
+        <span class="flex-1 text-left">流量统计</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">主页</span>
+      </button>
+
       <button onclick="switchTab('probe')" data-tab="probe" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition group btn-tap">
         <div class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition">
           <i data-lucide="activity" class="w-4 h-4"></i>
@@ -272,13 +280,6 @@
           <i data-lucide="git-fork" class="w-4 h-4"></i>
         </div>
         <span class="flex-1 text-left">分流配置</span>
-      </button>
-
-      <button onclick="switchTab('traffic')" data-tab="traffic" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition group btn-tap">
-        <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition">
-          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
-        </div>
-        <span class="flex-1 text-left">流量统计</span>
       </button>
 
       <button onclick="switchTab('alerts')" data-tab="alerts" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition group btn-tap">
@@ -982,8 +983,31 @@
       </div>
     </section>
 
-    <!-- TAB 5: 📈 流量统计 (TRAFFIC ANALYTICS) -->
-    <section id="tab-traffic" class="tab-panel space-y-4 sm:space-y-6 hidden">
+    <!-- TAB 5: 📈 流量统计主页 (TRAFFIC ANALYTICS HOME) -->
+    <section id="tab-traffic" class="tab-panel space-y-4 sm:space-y-5 hidden">
+      <!-- Period Switcher Header Bar -->
+      <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white via-emerald-50/30 to-blue-50/30 dark:from-zinc-900 dark:to-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-base sm:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <span>📊 全网流量与活跃监控主页</span>
+            <span id="trafficPeriodHint" class="text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">按每日增量统计</span>
+          </h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl border border-slate-200/50 dark:border-zinc-700/50">
+            <button id="btnPeriodDay" type="button" onclick="switchTrafficPeriod('day')" class="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center gap-1">
+              <span>📅</span><span>日排行</span>
+            </button>
+            <button id="btnPeriodMonth" type="button" onclick="switchTrafficPeriod('month')" class="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center gap-1">
+              <span>🗓️</span><span>月排行</span>
+            </button>
+          </div>
+          <select id="trafficPeriodSelect" onchange="onTrafficPeriodKeyChange(this.value)" class="px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="">今日</option>
+          </select>
+        </div>
+      </div>
+
       <!-- Traffic Overview Bento -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
         <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-blue-50/50 dark:from-zinc-900 dark:to-blue-950/20 flex items-center justify-between sm:block gap-3">
@@ -1012,12 +1036,92 @@
         </div>
       </div>
 
-      <!-- Server Ranking List -->
+      <!-- Highlights Row: Most Active User & Busiest Server -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        <div id="homeMostActiveUserCard" class="bento-card p-4 sm:p-5 bg-gradient-to-br from-white to-amber-50/50 dark:from-zinc-900 dark:to-amber-950/20 border-amber-100/80 dark:border-amber-900/30 flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">🔥 最活跃用户</span>
+            <button type="button" onclick="switchTab('users')" class="text-[11px] font-semibold text-amber-600 hover:underline">查看用户 →</button>
+          </div>
+          <div class="text-xs text-slate-400 py-2">正在分析活跃用户...</div>
+        </div>
+        <div id="homeBusiestServerCard" class="bento-card p-4 sm:p-5 bg-gradient-to-br from-white to-indigo-50/50 dark:from-zinc-900 dark:to-indigo-950/20 border-indigo-100/80 dark:border-indigo-900/30 flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">⚡ 最繁忙服务器</span>
+            <button type="button" onclick="switchTab('probe')" class="text-[11px] font-semibold text-indigo-600 hover:underline">查看探针 →</button>
+          </div>
+          <div class="text-xs text-slate-400 py-2">正在分析节点负载...</div>
+        </div>
+      </div>
+
+      <!-- Charts Row: 14-Day Daily Consumption Trend + Current Period Distribution -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+        <div id="dailyTrendCard" class="lg:col-span-7 bento-card p-3.5 sm:p-5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">📈 每日流量消耗趋势</span>
+              <span class="text-[10px] text-slate-400 truncate">近 14 天 (网卡总流量 vs 代理节点流量)</span>
+            </div>
+          </div>
+          <div class="relative h-48 sm:h-56 w-full">
+            <canvas id="dailyTrendCanvas"></canvas>
+          </div>
+        </div>
+
+        <div id="trafficChartCard" class="lg:col-span-5 bento-card p-3.5 sm:p-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0">
+              <span class="whitespace-nowrap">📊 当期分布对比</span>
+              <span id="trafficChartHint" class="text-[10px] font-normal text-slate-400 truncate"></span>
+            </span>
+            <button type="button" id="btnToggleTrafficChart" onclick="toggleTrafficChart()" class="text-[11px] font-semibold text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 px-2 py-0.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap shrink-0">
+              收起图表
+            </button>
+          </div>
+          <div id="trafficChartWrap" class="relative h-48 sm:h-56 w-full">
+            <canvas id="trafficChartCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side-by-Side Rankings: User Consumption Ranking & Server Traffic Ranking -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+        <div class="bento-card p-3.5 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-baseline gap-2 min-w-0">
+              <h2 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">👥 用户消耗排行</h2>
+              <span id="homeUserRankPeriodTag" class="text-[11px] text-slate-400 truncate"></span>
+            </div>
+            <button type="button" onclick="switchTab('users')" class="px-2.5 py-1 text-[11px] font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/30 rounded-lg hover:bg-amber-100 transition btn-tap whitespace-nowrap">全部用户</button>
+          </div>
+          <div id="homeUserRankList" class="space-y-2.5">
+            <div class="py-6 text-center text-xs text-slate-400">正在加载用户消耗排行...</div>
+          </div>
+        </div>
+
+        <div class="bento-card p-3.5 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-baseline gap-2 min-w-0">
+              <h2 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">🖥️ 服务器流量排行</h2>
+              <span id="homeServerRankPeriodTag" class="text-[11px] text-slate-400 truncate"></span>
+            </div>
+            <div class="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg text-[10px] font-bold shrink-0">
+              <button type="button" id="btnHomeSrvNic" onclick="switchHomeServerMetric('nic')" class="px-2 py-1 rounded-md bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm">网卡</button>
+              <button type="button" id="btnHomeSrvNode" onclick="switchHomeServerMetric('node')" class="px-2 py-1 rounded-md text-slate-500 dark:text-slate-300">节点</button>
+            </div>
+          </div>
+          <div id="homeServerRankList" class="space-y-2.5">
+            <div class="py-6 text-center text-xs text-slate-400">正在加载服务器流量排行...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detailed Dimension Breakdown List (NIC / Node Sub-nodes / User Quota) -->
       <div class="bento-card p-3.5 sm:p-6 space-y-3.5 sm:space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex items-start sm:items-center justify-between gap-2 lg:contents">
             <div class="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2 min-w-0">
-              <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap" id="trafficRankingTitle">流量消耗占比排行</h2>
+              <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap" id="trafficRankingTitle">流量明细与校准</h2>
               <span class="text-xs text-slate-400 font-normal truncate" id="trafficRankingSubTitle">· 网卡物理总流量 (今日)</span>
             </div>
 
@@ -1040,40 +1144,6 @@
             <button id="tabBtnTrafficUser" onclick="switchTrafficTab('user')" class="px-1.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center justify-center gap-1">
               <span>👥</span><span>用户流量排行</span>
             </button>
-          </div>
-        </div>
-
-        <!-- Period Switcher Bar (Daily / Monthly Ranking + Date Picker) -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-zinc-800/80">
-          <div class="flex items-center gap-2 flex-wrap">
-            <div class="inline-flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl border border-slate-200/50 dark:border-zinc-700/50">
-              <button id="btnPeriodDay" type="button" onclick="switchTrafficPeriod('day')" class="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm whitespace-nowrap flex items-center gap-1">
-                <span>📅</span><span>日排行</span>
-              </button>
-              <button id="btnPeriodMonth" type="button" onclick="switchTrafficPeriod('month')" class="px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold rounded-lg transition-all text-slate-600 dark:text-slate-300 hover:text-blue-600 whitespace-nowrap flex items-center gap-1">
-                <span>🗓️</span><span>月排行</span>
-              </button>
-            </div>
-            <select id="trafficPeriodSelect" onchange="onTrafficPeriodKeyChange(this.value)" class="px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
-              <option value="">今日</option>
-            </select>
-          </div>
-          <span id="trafficPeriodHint" class="text-[11px] text-slate-400">按每日增量统计 · 重启不丢失累计</span>
-        </div>
-
-        <!-- Traffic Distribution Chart (Chart.js) -->
-        <div id="trafficChartCard" class="p-3 sm:p-4 rounded-2xl bg-slate-50/80 dark:bg-zinc-800/40 border border-slate-200/70 dark:border-zinc-800">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-              <span>📊 流量分布可视化</span>
-              <span id="trafficChartHint" class="text-[10px] font-normal text-slate-400"></span>
-            </span>
-            <button type="button" id="btnToggleTrafficChart" onclick="toggleTrafficChart()" class="text-[11px] font-semibold text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 px-2 py-0.5 rounded-lg hover:bg-white dark:hover:bg-zinc-800 transition btn-tap">
-              收起图表
-            </button>
-          </div>
-          <div id="trafficChartWrap" class="relative h-48 sm:h-56 w-full">
-            <canvas id="trafficChartCanvas"></canvas>
           </div>
         </div>
 
@@ -1501,6 +1571,10 @@
   <!-- 5. MOBILE FLOATING BOTTOM DOCK (< 768px)                       -->
   <!-- ============================================================== -->
   <nav class="md:hidden fixed safe-dock inset-x-3 max-w-md mx-auto h-16 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xl rounded-2xl shadow-dock border border-slate-200/90 dark:border-zinc-800 flex items-center justify-around px-2 z-40 select-none">
+    <button onclick="switchTab('traffic')" data-mobile-tab="traffic" class="mobile-dock-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
+      <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+      <span class="text-[10px] font-semibold mt-1">流量</span>
+    </button>
     <button onclick="switchTab('probe')" data-mobile-tab="probe" class="mobile-dock-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
       <i data-lucide="activity" class="w-5 h-5"></i>
       <span class="text-[10px] font-semibold mt-1">探针</span>
@@ -1508,10 +1582,6 @@
     <button onclick="switchTab('nodes')" data-mobile-tab="nodes" class="mobile-dock-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
       <i data-lucide="layers" class="w-5 h-5"></i>
       <span class="text-[10px] font-semibold mt-1">节点</span>
-    </button>
-    <button onclick="switchTab('ping')" data-mobile-tab="ping" class="mobile-dock-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
-      <i data-lucide="radio" class="w-5 h-5"></i>
-      <span class="text-[10px] font-semibold mt-1">延迟</span>
     </button>
     <button onclick="switchTab('users')" data-mobile-tab="users" class="mobile-dock-btn flex-1 flex flex-col items-center justify-center py-1 text-slate-400 hover:text-purple-600 transition btn-tap">
       <i data-lucide="users" class="w-5 h-5"></i>
@@ -3118,9 +3188,9 @@
           <i data-lucide="git-fork" class="w-6 h-6"></i>
           <span class="text-xs font-bold">分流配置</span>
         </button>
-        <button onclick="switchTab('traffic'); closeModal('sheetMore')" class="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 flex flex-col items-center gap-2 btn-tap">
-          <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
-          <span class="text-xs font-bold">流量统计</span>
+        <button onclick="switchTab('ping'); closeModal('sheetMore')" class="p-3 rounded-2xl bg-teal-50 dark:bg-teal-950/20 text-teal-600 flex flex-col items-center gap-2 btn-tap">
+          <i data-lucide="radio" class="w-6 h-6"></i>
+          <span class="text-xs font-bold">延迟设置</span>
         </button>
         <button onclick="switchTab('alerts'); closeModal('sheetMore')" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/20 text-amber-600 flex flex-col items-center gap-2 btn-tap">
           <i data-lucide="bell" class="w-6 h-6"></i>
@@ -3225,7 +3295,7 @@
       installedThemes: [],
       marketThemes: [],
       selectedThemeFile: null,
-      activeTab: 'probe',
+      activeTab: 'traffic',
       probeFilter: 'all',
       nodeFilter: 'all',
       usersFilter: 'all',
@@ -3235,6 +3305,8 @@
       expandedUserDevices: {},
       trafficChartCollapsed: localStorage.getItem('km_traffic_chart_collapsed') === '1',
       trafficChartInstance: null,
+      dailyTrendChartInstance: null,
+      homeServerMetric: 'nic',
       trafficTab: 'nic',
       trafficPeriod: 'day',
       trafficPeriodKey: '',
@@ -3267,7 +3339,7 @@
       if (['probe', 'nodes', 'ping', 'users', 'theme', 'rules', 'traffic', 'alerts', 'settings'].includes(hash)) {
         switchTab(hash);
       } else {
-        switchTab('probe');
+        switchTab('traffic');
       }
       await checkAuthAndLoad();
       startRealtimePolling();
@@ -3340,7 +3412,7 @@
       });
 
       // Update Mobile Dock styles (highlight "More" when on secondary modules)
-      const primaryTabs = ['probe', 'nodes', 'ping', 'users'];
+      const primaryTabs = ['traffic', 'probe', 'nodes', 'users'];
       document.querySelectorAll('.mobile-dock-btn').forEach(btn => {
         const isCur = btn.getAttribute('data-mobile-tab') === tabId;
         btn.classList.toggle('text-purple-600', isCur);
@@ -3402,7 +3474,12 @@
 
       if (tabId === 'traffic') {
         loadTrafficRankings(true);
-        setTimeout(() => renderTrafficChart(), 40);
+        setTimeout(() => {
+          renderTrafficHighlights();
+          renderHomeDualRankings();
+          renderDailyTrendChart();
+          renderTrafficChart();
+        }, 40);
       }
 
       if (tabId === 'users') {
@@ -5625,7 +5702,329 @@
       }
 
       renderTrafficRanks();
+      renderTrafficHighlights();
+      renderHomeDualRankings();
+      renderDailyTrendChart();
       renderTrafficChart();
+    }
+
+    function switchHomeServerMetric(metric) {
+      state.homeServerMetric = metric === 'node' ? 'node' : 'nic';
+      const activeCls = 'px-2 py-1 rounded-md bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm';
+      const inactiveCls = 'px-2 py-1 rounded-md text-slate-500 dark:text-slate-300';
+      const bNic = document.getElementById('btnHomeSrvNic');
+      const bNode = document.getElementById('btnHomeSrvNode');
+      if (bNic) bNic.className = state.homeServerMetric === 'nic' ? activeCls : inactiveCls;
+      if (bNode) bNode.className = state.homeServerMetric === 'node' ? activeCls : inactiveCls;
+      renderHomeDualRankings();
+    }
+
+    function renderTrafficHighlights() {
+      const userCard = document.getElementById('homeMostActiveUserCard');
+      const srvCard = document.getElementById('homeBusiestServerCard');
+      const rd = state.trafficRankingData;
+      const pLabel = getTrafficPeriodLabel();
+
+      if (userCard) {
+        const hl = rd && rd.highlights ? rd.highlights : null;
+        const mu = hl && hl.most_active_user ? hl.most_active_user : null;
+        const onCnt = hl ? Number(hl.online_user_count || 0) : (state.users || []).filter(u => u.is_online).length;
+        const devCnt = hl ? Number(hl.online_device_count || 0) : (state.users || []).reduce((a, u) => a + Number(u.online_proxy_devices || 0), 0);
+        if (mu) {
+          const onlinePill = mu.is_online
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>在线 ${mu.online_proxy_devices || 1}台</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">离线</span>`;
+          const lastDesc = mu.is_online
+            ? (mu.last_seen_server_name ? `正在使用 @ ${escapeHtml(mu.last_seen_server_name)}` : '当前正在代理加速')
+            : (mu.last_seen > 0 ? `上次活跃: ${formatAgoShort(mu.last_seen_ago)}` : '暂无最近连接');
+          userCard.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">🔥 最活跃用户</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">${onCnt} 人在线 · ${devCnt} 台设备</span>
+                <button type="button" onclick="switchTab('users')" class="text-[11px] font-semibold text-amber-600 hover:underline">查看 →</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 truncate">${escapeHtml(mu.username || mu.name || '用户')}</span>
+                  ${onlinePill}
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 truncate">${lastDesc}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-base sm:text-xl font-black font-mono text-amber-600 dark:text-amber-400">${formatBytes(mu.total_bytes || 0)}</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(pLabel)}消耗</div>
+              </div>
+            </div>
+          `;
+        } else {
+          userCard.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-700 dark:text-amber-300">🔥 最活跃用户</span>
+              <button type="button" onclick="switchTab('users')" class="text-[11px] font-semibold text-amber-600 hover:underline">查看 →</button>
+            </div>
+            <div class="text-xs text-slate-400 py-2">当前暂无活跃用户流量记录</div>
+          `;
+        }
+      }
+
+      if (srvCard) {
+        const bs = (rd && rd.highlights && rd.highlights.busiest_server) ? rd.highlights.busiest_server : null;
+        if (bs) {
+          srvCard.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">⚡ 最繁忙服务器</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-mono text-slate-500">CPU ${Number(bs.cpu_usage || 0).toFixed(1)}% · 内存 ${Number(bs.ram_pct || 0).toFixed(0)}%</span>
+                <button type="button" onclick="switchTab('probe')" class="text-[11px] font-semibold text-indigo-600 hover:underline">探针 →</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 truncate">${escapeHtml(bs.name || '服务器')}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${bs.server_online ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 text-slate-400'}">${bs.server_online ? '运行中' : '离线'}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 font-mono truncate">实时: ↓${formatSpeed(bs.in_rate || 0)} · ↑${formatSpeed(bs.out_rate || 0)}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-base sm:text-xl font-black font-mono text-indigo-600 dark:text-indigo-400">${formatBytes(bs.nic_bytes || bs.node_bytes || 0)}</div>
+                <div class="text-[10px] text-slate-400">代理 ${formatBytes(bs.node_bytes || 0)}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          srvCard.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300">⚡ 最繁忙服务器</span>
+              <button type="button" onclick="switchTab('probe')" class="text-[11px] font-semibold text-indigo-600 hover:underline">探针 →</button>
+            </div>
+            <div class="text-xs text-slate-400 py-2">正在等待服务器数据...</div>
+          `;
+        }
+      }
+    }
+
+    function renderHomeDualRankings() {
+      const userEl = document.getElementById('homeUserRankList');
+      const srvEl = document.getElementById('homeServerRankList');
+      const uTag = document.getElementById('homeUserRankPeriodTag');
+      const sTag = document.getElementById('homeServerRankPeriodTag');
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const pLabel = getTrafficPeriodLabel();
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype) ? state.trafficRankingData : null;
+      const isCurMonth = ptype === 'month' && (!rd || rd.is_current_period !== false);
+      const isCurPeriod = !rd || rd.is_current_period !== false;
+      if (uTag) uTag.textContent = `· ${pLabel}`;
+      if (sTag) sTag.textContent = `· ${state.homeServerMetric === 'node' ? '代理节点' : '网卡物理'} (${pLabel})`;
+
+      if (userEl) {
+        const liveUserMap = Object.fromEntries((state.usersTraffic || []).map(u => [String(u.id), u]));
+        let uList = [];
+        if (rd && rd.user && Array.isArray(rd.user.items)) {
+          uList = rd.user.items.map(item => {
+            const live = liveUserMap[String(item.id)] || {};
+            const used = isCurMonth ? Math.max(item.total_bytes || 0, live.traffic_used_bytes || 0) : (item.total_bytes || 0);
+            return { ...item, total_bytes: used, is_online: item.is_online || live.is_online, online_proxy_devices: item.online_proxy_devices || live.online_proxy_devices || 0 };
+          }).sort((a, b) => (b.total_bytes || 0) - (a.total_bytes || 0));
+        } else if (state.usersTraffic && state.usersTraffic.length > 0 && ptype === 'month') {
+          uList = [...state.usersTraffic].map(u => ({ ...u, total_bytes: u.traffic_used_bytes || 0 })).sort((a, b) => b.total_bytes - a.total_bytes);
+        }
+        const totU = uList.reduce((acc, u) => acc + (u.total_bytes || 0), 0);
+        const topU = uList.slice(0, 6);
+        if (topU.length === 0) {
+          userEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">暂无 ${escapeHtml(pLabel)} 用户流量记录</div>`;
+        } else {
+          userEl.innerHTML = topU.map((u, idx) => {
+            const bytes = u.total_bytes || 0;
+            const pct = totU > 0 ? (bytes / totU * 100).toFixed(1) : '0.0';
+            const devBadge = u.is_online
+              ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 whitespace-nowrap">在线 ${u.online_proxy_devices || 1}台</span>`
+              : '';
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50/70 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800">
+                <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${renderTrafficRankBadge(idx)}
+                    <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(u.username || u.name || '用户')}</span>
+                    ${devBadge}
+                  </div>
+                  <div class="font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+                    ${formatBytes(bytes)} <span class="text-[10px] font-normal text-slate-400">(${pct}%)</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-200/80 dark:bg-zinc-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      if (srvEl) {
+        const metric = state.homeServerMetric === 'node' ? 'node' : 'nic';
+        const liveSrvMap = Object.fromEntries((state.servers || []).map(s => [s.uuid, s]));
+        let sList = [];
+        if (rd && rd[metric] && Array.isArray(rd[metric].items)) {
+          sList = rd[metric].items.map(item => {
+            const live = liveSrvMap[item.id] || {};
+            const bytes = isCurMonth
+              ? (metric === 'nic' ? (live.traffic_total ?? item.total_bytes ?? 0) : Math.max(item.total_bytes || 0, live.node_traffic_total || 0))
+              : (item.total_bytes || 0);
+            return {
+              ...item,
+              total_bytes: bytes,
+              in_rate: isCurPeriod ? (live.in_rate ?? item.in_rate ?? 0) : 0,
+              out_rate: isCurPeriod ? (live.out_rate ?? item.out_rate ?? 0) : 0,
+            };
+          }).sort((a, b) => (b.total_bytes || 0) - (a.total_bytes || 0));
+        } else if (state.servers && state.servers.length > 0 && ptype === 'month') {
+          sList = [...state.servers].map(s => ({
+            id: s.uuid,
+            name: s.name,
+            total_bytes: metric === 'nic' ? (s.traffic_total || 0) : (s.node_traffic_total || 0),
+            in_rate: s.in_rate || 0,
+            out_rate: s.out_rate || 0,
+          })).sort((a, b) => b.total_bytes - a.total_bytes);
+        }
+        const totS = sList.reduce((acc, s) => acc + (s.total_bytes || 0), 0);
+        const topS = sList.slice(0, 6);
+        if (topS.length === 0) {
+          srvEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">暂无 ${escapeHtml(pLabel)} 服务器流量记录</div>`;
+        } else {
+          const barGrad = metric === 'node' ? 'from-purple-500 to-pink-500' : 'from-blue-500 to-indigo-500';
+          const txtCls = metric === 'node' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400';
+          srvEl.innerHTML = topS.map((s, idx) => {
+            const bytes = s.total_bytes || 0;
+            const pct = totS > 0 ? (bytes / totS * 100).toFixed(1) : '0.0';
+            const spd = isCurPeriod && ((s.in_rate || 0) + (s.out_rate || 0) > 0)
+              ? `<span class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 hidden sm:inline whitespace-nowrap">↓${formatSpeed(s.in_rate || 0)}</span>`
+              : '';
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50/70 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800">
+                <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${renderTrafficRankBadge(idx)}
+                    <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(s.name || '服务器')}</span>
+                    ${spd}
+                  </div>
+                  <div class="font-mono font-bold ${txtCls} whitespace-nowrap shrink-0">
+                    ${formatBytes(bytes)} <span class="text-[10px] font-normal text-slate-400">(${pct}%)</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-200/80 dark:bg-zinc-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r ${barGrad} rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    function renderDailyTrendChart() {
+      const card = document.getElementById('dailyTrendCard');
+      const canvas = document.getElementById('dailyTrendCanvas');
+      if (!card || !canvas || state.activeTab !== 'traffic' || typeof Chart === 'undefined') return;
+      const rd = state.trafficRankingData;
+      const trend = (rd && Array.isArray(rd.daily_trend)) ? rd.daily_trend : [];
+      if (trend.length === 0) return;
+
+      const labels = trend.map(d => d.label || d.date.slice(5));
+      const nicGb = trend.map(d => Number(((d.nic_bytes || 0) / (1024 ** 3)).toFixed(3)));
+      const nodeGb = trend.map(d => Number(((d.node_bytes || 0) / (1024 ** 3)).toFixed(3)));
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#A1A1AA' : '#64748B';
+      const gridColor = isDark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(226, 232, 240, 0.8)';
+
+      const needsRecreate = !state.dailyTrendChartInstance || state.dailyTrendChartInstance.__isDark !== isDark;
+      if (needsRecreate) {
+        if (state.dailyTrendChartInstance) {
+          state.dailyTrendChartInstance.destroy();
+          state.dailyTrendChartInstance = null;
+        }
+        state.dailyTrendChartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '网卡总流量',
+                data: nicGb,
+                borderColor: '#3B82F6',
+                backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : 'rgba(59, 130, 246, 0.12)',
+                fill: true,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 2.5,
+                pointHoverRadius: 5,
+              },
+              {
+                label: '代理节点流量',
+                data: nodeGb,
+                borderColor: '#10B981',
+                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : 'rgba(16, 185, 129, 0.10)',
+                fill: true,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 2.5,
+                pointHoverRadius: 5,
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            animation: { duration: 250 },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+                align: 'end',
+                labels: { color: textColor, boxWidth: 10, font: { size: 11 } }
+              },
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const row = trend[ctx.dataIndex];
+                    if (!row) return '';
+                    const b = ctx.datasetIndex === 0 ? (row.nic_bytes || 0) : (row.node_bytes || 0);
+                    return ` ${ctx.dataset.label}: ${formatBytes(b)}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                ticks: { color: textColor, font: { size: 10 }, maxRotation: 0 },
+                grid: { display: false }
+              },
+              y: {
+                beginAtZero: true,
+                ticks: { color: textColor, font: { size: 10 }, callback: v => `${v} GB` },
+                grid: { color: gridColor }
+              }
+            }
+          }
+        });
+        state.dailyTrendChartInstance.__isDark = isDark;
+      } else {
+        const inst = state.dailyTrendChartInstance;
+        inst.data.labels = labels;
+        inst.data.datasets[0].data = nicGb;
+        inst.data.datasets[1].data = nodeGb;
+        inst.options.plugins.tooltip.callbacks.label = ctx => {
+          const row = trend[ctx.dataIndex];
+          if (!row) return '';
+          const b = ctx.datasetIndex === 0 ? (row.nic_bytes || 0) : (row.node_bytes || 0);
+          return ` ${ctx.dataset.label}: ${formatBytes(b)}`;
+        };
+        inst.update('none');
+      }
     }
 
     function applyTrafficChartVisibility() {
@@ -5788,6 +6187,9 @@
     }
 
     function renderTrafficRanks() {
+      renderTrafficHighlights();
+      renderHomeDualRankings();
+      renderDailyTrendChart();
       const container = document.getElementById('trafficRankList');
       if (!container) return;
       const tab = state.trafficTab || 'nic';
@@ -6043,6 +6445,325 @@
         }).join('');
       }
       renderTrafficChart();
+    }
+
+    function switchHomeServerMetric(metric) {
+      state.homeServerMetric = metric === 'node' ? 'node' : 'nic';
+      const activeCls = 'px-2 py-1 rounded-md bg-white dark:bg-zinc-700 text-blue-600 dark:text-blue-400 shadow-sm';
+      const inactiveCls = 'px-2 py-1 rounded-md text-slate-500 dark:text-slate-300';
+      const bNic = document.getElementById('btnHomeSrvNic');
+      const bNode = document.getElementById('btnHomeSrvNode');
+      if (bNic) bNic.className = state.homeServerMetric === 'nic' ? activeCls : inactiveCls;
+      if (bNode) bNode.className = state.homeServerMetric === 'node' ? activeCls : inactiveCls;
+      renderHomeDualRankings();
+    }
+
+    function renderTrafficHighlights() {
+      const userCard = document.getElementById('homeMostActiveUserCard');
+      const srvCard = document.getElementById('homeBusiestServerCard');
+      const rd = state.trafficRankingData;
+      const pLabel = getTrafficPeriodLabel();
+
+      if (userCard) {
+        const hl = rd && rd.highlights ? rd.highlights : null;
+        const mu = hl && hl.most_active_user ? hl.most_active_user : null;
+        const onCnt = hl ? Number(hl.online_user_count || 0) : (state.users || []).filter(u => u.is_online).length;
+        const devCnt = hl ? Number(hl.online_device_count || 0) : (state.users || []).reduce((a, u) => a + Number(u.online_proxy_devices || 0), 0);
+        if (mu) {
+          const onlinePill = mu.is_online
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>在线 ${mu.online_proxy_devices || 1}台</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">离线</span>`;
+          const lastDesc = mu.is_online
+            ? (mu.last_seen_server_name ? `正在使用 @ ${escapeHtml(mu.last_seen_server_name)}` : '当前正在代理加速')
+            : (mu.last_seen > 0 ? `上次活跃: ${formatAgoShort(mu.last_seen_ago)}` : '暂无最近连接');
+          userCard.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">🔥 最活跃用户</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">${onCnt} 人在线 · ${devCnt} 台设备</span>
+                <button type="button" onclick="switchTab('users')" class="text-[11px] font-semibold text-amber-600 hover:underline">查看 →</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 truncate">${escapeHtml(mu.username || mu.name || '用户')}</span>
+                  ${onlinePill}
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 truncate">${lastDesc}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-base sm:text-xl font-black font-mono text-amber-600 dark:text-amber-400">${formatBytes(mu.total_bytes || 0)}</div>
+                <div class="text-[10px] text-slate-400">${escapeHtml(pLabel)}消耗</div>
+              </div>
+            </div>
+          `;
+        } else {
+          userCard.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-700 dark:text-amber-300">🔥 最活跃用户</span>
+              <button type="button" onclick="switchTab('users')" class="text-[11px] font-semibold text-amber-600 hover:underline">查看 →</button>
+            </div>
+            <div class="text-xs text-slate-400 py-2">当前暂无活跃用户流量记录</div>
+          `;
+        }
+      }
+
+      if (srvCard) {
+        const bs = (rd && rd.highlights && rd.highlights.busiest_server) ? rd.highlights.busiest_server : null;
+        if (bs) {
+          srvCard.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">⚡ 最繁忙服务器</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-mono text-slate-500">CPU ${Number(bs.cpu_usage || 0).toFixed(1)}% · 内存 ${Number(bs.ram_pct || 0).toFixed(0)}%</span>
+                <button type="button" onclick="switchTab('probe')" class="text-[11px] font-semibold text-indigo-600 hover:underline">探针 →</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 truncate">${escapeHtml(bs.name || '服务器')}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${bs.server_online ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 text-slate-400'}">${bs.server_online ? '运行中' : '离线'}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 font-mono truncate">实时: ↓${formatSpeed(bs.in_rate || 0)} · ↑${formatSpeed(bs.out_rate || 0)}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-base sm:text-xl font-black font-mono text-indigo-600 dark:text-indigo-400">${formatBytes(bs.nic_bytes || bs.node_bytes || 0)}</div>
+                <div class="text-[10px] text-slate-400">代理 ${formatBytes(bs.node_bytes || 0)}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          srvCard.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300">⚡ 最繁忙服务器</span>
+              <button type="button" onclick="switchTab('probe')" class="text-[11px] font-semibold text-indigo-600 hover:underline">探针 →</button>
+            </div>
+            <div class="text-xs text-slate-400 py-2">正在等待服务器数据...</div>
+          `;
+        }
+      }
+    }
+
+    function renderHomeDualRankings() {
+      const userEl = document.getElementById('homeUserRankList');
+      const srvEl = document.getElementById('homeServerRankList');
+      const uTag = document.getElementById('homeUserRankPeriodTag');
+      const sTag = document.getElementById('homeServerRankPeriodTag');
+      const ptype = state.trafficPeriod === 'month' ? 'month' : 'day';
+      const pLabel = getTrafficPeriodLabel();
+      const rd = (state.trafficRankingData && state.trafficRankingData.period_type === ptype) ? state.trafficRankingData : null;
+      const isCurMonth = ptype === 'month' && (!rd || rd.is_current_period !== false);
+      const isCurPeriod = !rd || rd.is_current_period !== false;
+      if (uTag) uTag.textContent = `· ${pLabel}`;
+      if (sTag) sTag.textContent = `· ${state.homeServerMetric === 'node' ? '代理节点' : '网卡物理'} (${pLabel})`;
+
+      if (userEl) {
+        const liveUserMap = Object.fromEntries((state.usersTraffic || []).map(u => [String(u.id), u]));
+        let uList = [];
+        if (rd && rd.user && Array.isArray(rd.user.items)) {
+          uList = rd.user.items.map(item => {
+            const live = liveUserMap[String(item.id)] || {};
+            const used = isCurMonth ? Math.max(item.total_bytes || 0, live.traffic_used_bytes || 0) : (item.total_bytes || 0);
+            return { ...item, total_bytes: used, is_online: item.is_online || live.is_online, online_proxy_devices: item.online_proxy_devices || live.online_proxy_devices || 0 };
+          }).sort((a, b) => (b.total_bytes || 0) - (a.total_bytes || 0));
+        } else if (state.usersTraffic && state.usersTraffic.length > 0 && ptype === 'month') {
+          uList = [...state.usersTraffic].map(u => ({ ...u, total_bytes: u.traffic_used_bytes || 0 })).sort((a, b) => b.total_bytes - a.total_bytes);
+        }
+        const totU = uList.reduce((acc, u) => acc + (u.total_bytes || 0), 0);
+        const topU = uList.slice(0, 6);
+        if (topU.length === 0) {
+          userEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">暂无 ${escapeHtml(pLabel)} 用户流量记录</div>`;
+        } else {
+          userEl.innerHTML = topU.map((u, idx) => {
+            const bytes = u.total_bytes || 0;
+            const pct = totU > 0 ? (bytes / totU * 100).toFixed(1) : '0.0';
+            const devBadge = u.is_online
+              ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 whitespace-nowrap">在线 ${u.online_proxy_devices || 1}台</span>`
+              : '';
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50/70 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800">
+                <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${renderTrafficRankBadge(idx)}
+                    <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(u.username || u.name || '用户')}</span>
+                    ${devBadge}
+                  </div>
+                  <div class="font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+                    ${formatBytes(bytes)} <span class="text-[10px] font-normal text-slate-400">(${pct}%)</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-200/80 dark:bg-zinc-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      if (srvEl) {
+        const metric = state.homeServerMetric === 'node' ? 'node' : 'nic';
+        const liveSrvMap = Object.fromEntries((state.servers || []).map(s => [s.uuid, s]));
+        let sList = [];
+        if (rd && rd[metric] && Array.isArray(rd[metric].items)) {
+          sList = rd[metric].items.map(item => {
+            const live = liveSrvMap[item.id] || {};
+            const bytes = isCurMonth
+              ? (metric === 'nic' ? (live.traffic_total ?? item.total_bytes ?? 0) : Math.max(item.total_bytes || 0, live.node_traffic_total || 0))
+              : (item.total_bytes || 0);
+            return {
+              ...item,
+              total_bytes: bytes,
+              in_rate: isCurPeriod ? (live.in_rate ?? item.in_rate ?? 0) : 0,
+              out_rate: isCurPeriod ? (live.out_rate ?? item.out_rate ?? 0) : 0,
+            };
+          }).sort((a, b) => (b.total_bytes || 0) - (a.total_bytes || 0));
+        } else if (state.servers && state.servers.length > 0 && ptype === 'month') {
+          sList = [...state.servers].map(s => ({
+            id: s.uuid,
+            name: s.name,
+            total_bytes: metric === 'nic' ? (s.traffic_total || 0) : (s.node_traffic_total || 0),
+            in_rate: s.in_rate || 0,
+            out_rate: s.out_rate || 0,
+          })).sort((a, b) => b.total_bytes - a.total_bytes);
+        }
+        const totS = sList.reduce((acc, s) => acc + (s.total_bytes || 0), 0);
+        const topS = sList.slice(0, 6);
+        if (topS.length === 0) {
+          srvEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">暂无 ${escapeHtml(pLabel)} 服务器流量记录</div>`;
+        } else {
+          const barGrad = metric === 'node' ? 'from-purple-500 to-pink-500' : 'from-blue-500 to-indigo-500';
+          const txtCls = metric === 'node' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400';
+          srvEl.innerHTML = topS.map((s, idx) => {
+            const bytes = s.total_bytes || 0;
+            const pct = totS > 0 ? (bytes / totS * 100).toFixed(1) : '0.0';
+            const spd = isCurPeriod && ((s.in_rate || 0) + (s.out_rate || 0) > 0)
+              ? `<span class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 hidden sm:inline whitespace-nowrap">↓${formatSpeed(s.in_rate || 0)}</span>`
+              : '';
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50/70 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800">
+                <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${renderTrafficRankBadge(idx)}
+                    <span class="font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(s.name || '服务器')}</span>
+                    ${spd}
+                  </div>
+                  <div class="font-mono font-bold ${txtCls} whitespace-nowrap shrink-0">
+                    ${formatBytes(bytes)} <span class="text-[10px] font-normal text-slate-400">(${pct}%)</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-200/80 dark:bg-zinc-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r ${barGrad} rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    function renderDailyTrendChart() {
+      const card = document.getElementById('dailyTrendCard');
+      const canvas = document.getElementById('dailyTrendCanvas');
+      if (!card || !canvas || state.activeTab !== 'traffic' || typeof Chart === 'undefined') return;
+      const rd = state.trafficRankingData;
+      const trend = (rd && Array.isArray(rd.daily_trend)) ? rd.daily_trend : [];
+      if (trend.length === 0) return;
+
+      const labels = trend.map(d => d.label || d.date.slice(5));
+      const nicGb = trend.map(d => Number(((d.nic_bytes || 0) / (1024 ** 3)).toFixed(3)));
+      const nodeGb = trend.map(d => Number(((d.node_bytes || 0) / (1024 ** 3)).toFixed(3)));
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#A1A1AA' : '#64748B';
+      const gridColor = isDark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(226, 232, 240, 0.8)';
+
+      const needsRecreate = !state.dailyTrendChartInstance || state.dailyTrendChartInstance.__isDark !== isDark;
+      if (needsRecreate) {
+        if (state.dailyTrendChartInstance) {
+          state.dailyTrendChartInstance.destroy();
+          state.dailyTrendChartInstance = null;
+        }
+        state.dailyTrendChartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '网卡总流量',
+                data: nicGb,
+                borderColor: '#3B82F6',
+                backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : 'rgba(59, 130, 246, 0.12)',
+                fill: true,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 2.5,
+                pointHoverRadius: 5,
+              },
+              {
+                label: '代理节点流量',
+                data: nodeGb,
+                borderColor: '#10B981',
+                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : 'rgba(16, 185, 129, 0.10)',
+                fill: true,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 2.5,
+                pointHoverRadius: 5,
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            animation: { duration: 250 },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+                align: 'end',
+                labels: { color: textColor, boxWidth: 10, font: { size: 11 } }
+              },
+              tooltip: {
+                callbacks: {
+                  label: ctx => {
+                    const row = trend[ctx.dataIndex];
+                    if (!row) return '';
+                    const b = ctx.datasetIndex === 0 ? (row.nic_bytes || 0) : (row.node_bytes || 0);
+                    return ` ${ctx.dataset.label}: ${formatBytes(b)}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                ticks: { color: textColor, font: { size: 10 }, maxRotation: 0 },
+                grid: { display: false }
+              },
+              y: {
+                beginAtZero: true,
+                ticks: { color: textColor, font: { size: 10 }, callback: v => `${v} GB` },
+                grid: { color: gridColor }
+              }
+            }
+          }
+        });
+        state.dailyTrendChartInstance.__isDark = isDark;
+      } else {
+        const inst = state.dailyTrendChartInstance;
+        inst.data.labels = labels;
+        inst.data.datasets[0].data = nicGb;
+        inst.data.datasets[1].data = nodeGb;
+        inst.options.plugins.tooltip.callbacks.label = ctx => {
+          const row = trend[ctx.dataIndex];
+          if (!row) return '';
+          const b = ctx.datasetIndex === 0 ? (row.nic_bytes || 0) : (row.node_bytes || 0);
+          return ` ${ctx.dataset.label}: ${formatBytes(b)}`;
+        };
+        inst.update('none');
+      }
     }
 
     // 6. ALERTS & NOTIFICATIONS DATA

@@ -802,20 +802,52 @@ def get_servers_with_stats():
         for r in c_n.fetchall():
             nodes_by_server.setdefault(r[1], []).append(r)
 
-        c_n.execute("SELECT id, name, username, traffic_limit_bytes, traffic_used_bytes, enabled, remark, expire_time FROM subscriptions ORDER BY traffic_used_bytes DESC")
-        users_traffic = [
-            {
-                "id": r[0],
+        c_n.execute("PRAGMA table_info(subscriptions)")
+        sub_cols = [r[1] for r in c_n.fetchall()]
+        has_pres = ("last_seen" in sub_cols and "last_seen_ip" in sub_cols and "last_seen_server" in sub_cols)
+        pres_cols = ", COALESCE(last_seen, 0), COALESCE(last_seen_ip, ''), COALESCE(last_seen_server, '')" if has_pres else ""
+        c_n.execute(f"SELECT id, name, username, traffic_limit_bytes, traffic_used_bytes, enabled, remark, expire_time{pres_cols} FROM subscriptions ORDER BY traffic_used_bytes DESC")
+        sub_rows_raw = c_n.fetchall()
+        try:
+            from db_ops import get_user_device_stats_map, get_server_name_map
+            dev_map_live = get_user_device_stats_map()
+            srv_name_map = get_server_name_map()
+        except Exception:
+            dev_map_live = {}
+            srv_name_map = {}
+        now_u_ts = int(time.time())
+        users_traffic = []
+        for r in sub_rows_raw:
+            uid_v = int(r[0])
+            udev = dev_map_live.get(uid_v, {})
+            p_cnt = int(udev.get("proxy_count", 0))
+            pt_cnt = int(udev.get("portal_count", 0))
+            db_ls = int(r[8] or 0) if (has_pres and len(r) > 8) else 0
+            ls_ts = max(db_ls, int(udev.get("proxy_last_seen", 0)))
+            ls_ip = str(r[9] or "") if (has_pres and len(r) > 9) else ""
+            ls_srv = str(r[10] or "") if (has_pres and len(r) > 10) else ""
+            act_p = [d for d in (udev.get("devices") or []) if d.get("type") == "proxy" and not d.get("blocked")]
+            if act_p:
+                ls_ip = str(act_p[0].get("ip") or ls_ip)
+                ls_srv = str(act_p[0].get("server_uuid") or ls_srv)
+            users_traffic.append({
+                "id": uid_v,
                 "name": r[1] or "用户",
                 "username": r[2] or r[1] or "user",
                 "traffic_limit_bytes": int(r[3] or 0),
                 "traffic_used_bytes": int(r[4] or 0),
                 "enabled": bool(r[5]),
                 "remark": r[6] or "",
-                "expire_time": r[7] or ""
-            }
-            for r in c_n.fetchall()
-        ]
+                "expire_time": r[7] or "",
+                "is_online": p_cnt > 0,
+                "online_proxy_devices": p_cnt,
+                "online_portal_devices": pt_cnt,
+                "last_seen": ls_ts,
+                "last_seen_ago": max(0, now_u_ts - ls_ts) if ls_ts > 0 else None,
+                "last_seen_ip": ls_ip,
+                "last_seen_server": ls_srv,
+                "last_seen_server_name": srv_name_map.get(ls_srv, "") if ls_srv else "",
+            })
 
     try:
         import ssh_ops
