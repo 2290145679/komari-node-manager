@@ -751,6 +751,77 @@ def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, 
         },
     }
 
+
+def get_user_personal_traffic_stats(sub_id, fallback_total_bytes=0, now_dt=None):
+    """Return personal daily trend (14d), monthly history (6m), today/yesterday/month totals for one user."""
+    dt = now_dt or datetime.now()
+    today_key = dt.strftime("%Y-%m-%d")
+    yest_key = (dt - timedelta(days=1)).strftime("%Y-%m-%d")
+    cur_month_key = dt.strftime("%Y-%m")
+    trend_start = (dt - timedelta(days=13)).strftime("%Y-%m-%d")
+    eid = str(sub_id)
+
+    day_map = {}
+    month_map = {}
+    with _db_conn(NODES_DB) as conn:
+        _ensure_period_traffic_tables(conn)
+        c = conn.cursor()
+        for pk, tot_b in c.execute(
+            """
+            SELECT period_key, COALESCE(total_bytes, 0)
+            FROM traffic_period_usage
+            WHERE period_type = 'day' AND scope_type = 'user' AND entity_id = ?
+              AND period_key >= ? AND period_key <= ?
+            """,
+            (eid, trend_start, today_key),
+        ).fetchall():
+            day_map[str(pk)] = int(tot_b or 0)
+
+        for pk, tot_b in c.execute(
+            """
+            SELECT period_key, COALESCE(total_bytes, 0)
+            FROM traffic_period_usage
+            WHERE period_type = 'month' AND scope_type = 'user' AND entity_id = ?
+            ORDER BY period_key DESC LIMIT 6
+            """,
+            (eid,),
+        ).fetchall():
+            month_map[str(pk)] = int(tot_b or 0)
+
+    daily_trend = []
+    for offset in range(13, -1, -1):
+        d_str = (dt - timedelta(days=offset)).strftime("%Y-%m-%d")
+        daily_trend.append({
+            "date": d_str,
+            "label": d_str[5:],
+            "bytes": int(day_map.get(d_str, 0)),
+        })
+
+    today_bytes = int(day_map.get(today_key, 0))
+    yesterday_bytes = int(day_map.get(yest_key, 0))
+    month_bytes = int(month_map.get(cur_month_key, 0))
+    if month_bytes == 0 and today_bytes > 0:
+        month_bytes = today_bytes
+    if cur_month_key not in month_map:
+        month_map[cur_month_key] = month_bytes
+
+    monthly_history = [
+        {"month": mk, "bytes": int(month_map[mk])}
+        for mk in sorted(month_map.keys(), reverse=True)[:6]
+    ]
+
+    return {
+        "today_bytes": today_bytes,
+        "today_formatted": config.format_bytes(today_bytes),
+        "yesterday_bytes": yesterday_bytes,
+        "yesterday_formatted": config.format_bytes(yesterday_bytes),
+        "month_bytes": month_bytes,
+        "month_formatted": config.format_bytes(month_bytes),
+        "total_bytes": int(fallback_total_bytes or 0),
+        "daily_trend": daily_trend,
+        "monthly_history": monthly_history,
+    }
+
 def terminate_clash_connections():
     try:
         req = urllib.request.Request("http://127.0.0.1:9090/connections", method="DELETE")

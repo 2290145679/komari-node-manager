@@ -2570,6 +2570,91 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         ):
             self.assertIn(token, portal_html)
 
+    def test_user_portal_personal_traffic_stats_and_ui(self):
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+        st1, _, raw1 = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={"name": "pstats_u1", "username": "pstats_u1", "password": "UserPass123!"},
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st1, 200)
+        u1 = json.loads(raw1.decode("utf-8"))["user"]
+
+        st2, _, raw2 = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={"name": "pstats_u2", "username": "pstats_u2", "password": "UserPass456!"},
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st2, 200)
+        u2 = json.loads(raw2.decode("utf-8"))["user"]
+
+        # Report distinct per-user traffic through agent-tok-1
+        st_rep, _, raw_rep = self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={
+                "server_traffic": 500000,
+                "node_traffic": {},
+                "traffic": {str(u1["id"]): 4096, str(u2["id"]): 99999},
+            },
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+        self.assertEqual(st_rep, 200)
+        self.assertTrue(json.loads(raw_rep.decode("utf-8"))["ok"])
+
+        # User 1 portal info only shows User 1's own traffic (strictly isolated from User 2 & NIC total)
+        pub_hdrs = {"X-Forwarded-For": "198.51.100.89"}
+        st_i1, _, raw_i1 = self._request("GET", f"/api/node-mgr/user/info?token={u1['token']}", headers=pub_hdrs)
+        self.assertEqual(st_i1, 200)
+        p1 = json.loads(raw_i1.decode("utf-8"))["user"]
+        ts1 = p1["traffic_stats"]
+        self.assertEqual(ts1["today_bytes"], 4096)
+        self.assertEqual(ts1["yesterday_bytes"], 0)
+        self.assertEqual(ts1["month_bytes"], 4096)
+        self.assertEqual(len(ts1["daily_trend"]), 14)
+        self.assertEqual(ts1["daily_trend"][-1]["bytes"], 4096)
+        self.assertGreaterEqual(len(ts1["monthly_history"]), 1)
+        self.assertEqual(ts1["monthly_history"][0]["bytes"], 4096)
+        self.assertIn("is_online", p1)
+        self.assertIn("last_seen", p1)
+
+        # User 1 login payload also includes isolated personal traffic_stats
+        st_l1, _, raw_l1 = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "pstats_u1", "password": "UserPass123!"},
+            headers=pub_hdrs,
+        )
+        self.assertEqual(st_l1, 200)
+        l1 = json.loads(raw_l1.decode("utf-8"))["user"]
+        self.assertEqual(l1["traffic_stats"]["today_bytes"], 4096)
+
+        # User 2 sees only User 2's 99999 bytes
+        st_i2, _, raw_i2 = self._request("GET", f"/api/node-mgr/user/info?token={u2['token']}", headers=pub_hdrs)
+        self.assertEqual(st_i2, 200)
+        ts2 = json.loads(raw_i2.decode("utf-8"))["user"]["traffic_stats"]
+        self.assertEqual(ts2["today_bytes"], 99999)
+        self.assertEqual(ts2["month_bytes"], 99999)
+
+        # Verify User Portal frontend wires Chart.js personal traffic UI
+        with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
+            portal_html = f.read()
+        for token in (
+            "chart.umd.min.js",
+            'id="userTrafficStatsCard"',
+            'id="userTodayTraffic"',
+            'id="userYesterdayTraffic"',
+            'id="userMonthTraffic"',
+            'id="userTrafficTrendCanvas"',
+            'id="userTrafficDetailList"',
+            "function switchUserTrendStyle",
+            "function switchUserBreakdownMode",
+            "function renderUserTrafficStats",
+        ):
+            self.assertIn(token, portal_html)
+
 
 if __name__ == "__main__":
     unittest.main()

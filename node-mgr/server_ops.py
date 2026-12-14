@@ -1156,11 +1156,13 @@ def get_user_portal_payload(token, domain=None, proto=None):
     c.execute("PRAGMA table_info(subscriptions)")
     sub_cols = [r[1] for r in c.fetchall()]
     has_user_cols = ('username' in sub_cols and 'password' in sub_cols)
+    has_pres_cols = ('last_seen' in sub_cols and 'last_seen_server' in sub_cols)
+    pres_sel = ", COALESCE(last_seen, 0), COALESCE(last_seen_server, '')" if has_pres_cols else ""
 
     if has_user_cols:
-        c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password, COALESCE(max_devices, 0) FROM subscriptions WHERE token = ?", (token,))
+        c.execute(f"SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password, COALESCE(max_devices, 0){pres_sel} FROM subscriptions WHERE token = ?", (token,))
     else:
-        c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, COALESCE(max_devices, 0) FROM subscriptions WHERE token = ?", (token,))
+        c.execute(f"SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, COALESCE(max_devices, 0){pres_sel} FROM subscriptions WHERE token = ?", (token,))
     sub_row = c.fetchone()
     if not sub_row:
         conn.close()
@@ -1176,9 +1178,13 @@ def get_user_portal_payload(token, domain=None, proto=None):
     if has_user_cols:
         username = sub_row[10] if len(sub_row) > 10 and sub_row[10] else uname
         max_devices = max(0, int(sub_row[12] or 0)) if len(sub_row) > 12 and sub_row[12] is not None else 0
+        p_idx = 13
     else:
         username = uname
         max_devices = max(0, int(sub_row[10] or 0)) if len(sub_row) > 10 and sub_row[10] is not None else 0
+        p_idx = 11
+    db_last_seen = int(sub_row[p_idx] or 0) if (has_pres_cols and len(sub_row) > p_idx) else 0
+    db_last_srv = str(sub_row[p_idx + 1] or "") if (has_pres_cols and len(sub_row) > p_idx + 1) else ""
 
     rem_b = max(0, limit_b - used_b) if limit_b > 0 else 0
     pct = round((used_b / limit_b) * 100, 1) if limit_b > 0 else 0
@@ -1259,10 +1265,29 @@ def get_user_portal_payload(token, domain=None, proto=None):
     frag = f"#{urllib.parse.quote(p_title)}"
 
     try:
-        from db_ops import get_user_device_stats_map
+        from db_ops import get_user_device_stats_map, get_server_name_map
         dev_stat = get_user_device_stats_map().get(uid, {})
+        srv_names_map = get_server_name_map()
     except Exception:
         dev_stat = {}
+        srv_names_map = {}
+
+    try:
+        import traffic
+        personal_traffic = traffic.get_user_personal_traffic_stats(uid, fallback_total_bytes=used_b)
+    except Exception:
+        personal_traffic = {
+            "today_bytes": 0, "today_formatted": "0 B",
+            "yesterday_bytes": 0, "yesterday_formatted": "0 B",
+            "month_bytes": used_b, "month_formatted": format_bytes(used_b),
+            "total_bytes": used_b, "daily_trend": [], "monthly_history": [],
+        }
+
+    now_u = int(time.time())
+    last_seen_ts = max(db_last_seen, int(dev_stat.get("proxy_last_seen", 0)))
+    act_p_devs = [d for d in (dev_stat.get("devices") or []) if d.get("type") == "proxy" and not d.get("blocked")]
+    last_srv = str(act_p_devs[0].get("server_uuid") or db_last_srv) if act_p_devs else db_last_srv
+    last_srv_name = srv_names_map.get(last_srv, "") if last_srv else ""
 
     user_info = {
         "id": uid,
@@ -1274,9 +1299,14 @@ def get_user_portal_payload(token, domain=None, proto=None):
         "created_at": cat,
         "user_uuid": u_uuid,
         "max_devices": max_devices,
+        "is_online": int(dev_stat.get("proxy_count", 0)) > 0,
         "online_devices": int(dev_stat.get("online_count", 0)),
         "online_proxy_devices": int(dev_stat.get("proxy_count", 0)),
         "online_portal_devices": int(dev_stat.get("portal_count", 0)),
+        "last_seen": last_seen_ts,
+        "last_seen_ago": max(0, now_u - last_seen_ts) if last_seen_ts > 0 else None,
+        "last_seen_server_name": last_srv_name,
+        "traffic_stats": personal_traffic,
         "traffic_limit_bytes": limit_b,
         "traffic_limit_gb": round(limit_b / (1024**3), 2) if limit_b > 0 else 0,
         "traffic_limit_formatted": format_bytes(limit_b) if limit_b > 0 else "无限制",
