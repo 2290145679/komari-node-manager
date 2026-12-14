@@ -2460,6 +2460,9 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             'id="homeUserRankList"',
             'id="homeServerRankList"',
             "function renderDailyTrendChart",
+            "function switchDailyTrendStyle",
+            'id="btnTrendStyleLine"',
+            'id="btnTrendStyleBar"',
             "function renderTrafficHighlights",
             "function renderHomeDualRankings",
             "trafficTab: 'node'",
@@ -2468,6 +2471,7 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertIn(token, html)
         self.assertNotIn('id="tabBtnTrafficNic"', html)
         self.assertNotIn('id="btnHomeSrvNic"', html)
+        self.assertNotIn("用户实耗流量", html)
 
 
 if __name__ == "__main__":

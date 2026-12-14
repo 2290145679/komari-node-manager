@@ -1012,19 +1012,19 @@
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
         <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-purple-50/50 dark:from-zinc-900 dark:to-purple-950/20 flex items-center justify-between sm:block gap-3">
           <div>
-            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryTotalLabel">今日经过节点总流量</div>
-            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden" id="trafficSummaryTotalSubMobile">所有代理节点累计转发</div>
+            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryTotalLabel">今日经过节点流量</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden" id="trafficSummaryTotalSubMobile">所选日代理节点转发</div>
           </div>
           <div class="text-xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 sm:mt-1 whitespace-nowrap" id="trafficTotalMonth">0 GB</div>
-          <div class="hidden sm:block text-[11px] text-slate-400 mt-2" id="trafficSummaryTotalSub">所有代理节点累计转发</div>
+          <div class="hidden sm:block text-[11px] text-slate-400 mt-2" id="trafficSummaryTotalSub">所选日代理节点转发</div>
         </div>
-        <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-amber-50/50 dark:from-zinc-900 dark:to-amber-950/20 flex items-center justify-between sm:block gap-3">
+        <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-blue-50/50 dark:from-zinc-900 dark:to-blue-950/20 flex items-center justify-between sm:block gap-3">
           <div>
-            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryDownLabel">今日用户消耗总计</div>
-            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden">订阅用户账本流量汇总</div>
+            <div class="text-xs text-slate-500 font-medium" id="trafficSummaryDownLabel">本月经过节点总流量</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 sm:hidden" id="trafficSummaryMonthSubMobile">当月所有节点累计转发</div>
           </div>
-          <div class="text-xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 sm:mt-1 whitespace-nowrap" id="trafficTotalDown">0 GB</div>
-          <div class="hidden sm:block text-[11px] text-slate-400 mt-2">订阅用户账本流量汇总</div>
+          <div class="text-xl sm:text-3xl font-black text-blue-600 dark:text-blue-400 sm:mt-1 whitespace-nowrap" id="trafficTotalDown">0 GB</div>
+          <div class="hidden sm:block text-[11px] text-slate-400 mt-2" id="trafficSummaryMonthSub">当月所有节点累计转发</div>
         </div>
         <div class="bento-card p-3.5 sm:p-5 bg-gradient-to-br from-white to-emerald-50/50 dark:from-zinc-900 dark:to-emerald-950/20 flex items-center justify-between sm:block gap-3">
           <div>
@@ -1060,7 +1060,11 @@
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <span class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">📈 每日流量消耗趋势</span>
-              <span class="text-[10px] text-slate-400 truncate">近 14 天 (经过节点流量 vs 用户消耗)</span>
+              <span class="text-[10px] text-slate-400 truncate">近 14 天 · 经过节点流量</span>
+            </div>
+            <div class="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold shrink-0">
+              <button type="button" id="btnTrendStyleLine" onclick="switchDailyTrendStyle('line')" class="px-2 py-1 rounded-md bg-white dark:bg-zinc-700 text-emerald-600 dark:text-emerald-400 shadow-sm whitespace-nowrap">📈 曲线</button>
+              <button type="button" id="btnTrendStyleBar" onclick="switchDailyTrendStyle('bar')" class="px-2 py-1 rounded-md text-slate-500 dark:text-slate-300 hover:text-emerald-600 whitespace-nowrap">📊 柱形</button>
             </div>
           </div>
           <div class="relative h-48 sm:h-56 w-full">
@@ -3300,6 +3304,7 @@
       trafficChartCollapsed: localStorage.getItem('km_traffic_chart_collapsed') === '1',
       trafficChartInstance: null,
       dailyTrendChartInstance: null,
+      dailyTrendStyle: localStorage.getItem('km_daily_trend_style') === 'bar' ? 'bar' : 'line',
       homeServerMetric: 'node',
       trafficTab: 'node',
       trafficPeriod: 'day',
@@ -5526,38 +5531,53 @@
       const elSub = document.getElementById('trafficSummaryTotalSub');
       const elSubMob = document.getElementById('trafficSummaryTotalSubMobile');
       const elDnLbl = document.getElementById('trafficSummaryDownLabel');
+      const elMoSub = document.getElementById('trafficSummaryMonthSub');
+      const elMoSubMob = document.getElementById('trafficSummaryMonthSubMobile');
       const elUpLbl = document.getElementById('trafficSummaryUpLabel');
       const elSpdSub = document.getElementById('trafficSummarySpeedSub');
       const elSpdSubMob = document.getElementById('trafficSummarySpeedSubMobile');
-      if (elTotLbl) elTotLbl.textContent = `${pLabel}经过节点总流量`;
-      if (elDnLbl) elDnLbl.textContent = `${pLabel}用户消耗总计`;
-      if (elUpLbl) elUpLbl.textContent = `当前实时总吞吐`;
-      const subTxt = ptype === 'day' ? '所有代理节点今日累计转发' : '所有代理节点本月累计转发';
-      if (elSub) elSub.textContent = subTxt;
-      if (elSubMob) elSubMob.textContent = subTxt;
 
       const servers = state.servers || [];
       const inR = state.totalInRate ?? servers.reduce((acc, s) => acc + (s.in_rate || 0), 0);
       const outR = state.totalOutRate ?? servers.reduce((acc, s) => acc + (s.out_rate || 0), 0);
-      let nodeTotalBytes = 0, userTotalBytes = 0;
-      if (ptype === 'month' && (!rd || rd.is_current_period)) {
-        nodeTotalBytes = state.totalNodeTrafficBytes || servers.reduce((acc, s) => acc + (s.node_traffic_total || 0), 0);
-        userTotalBytes = (rd && rd.user && rd.user.total_bytes !== undefined)
-          ? Math.max(rd.user.total_bytes || 0, (state.usersTraffic || []).reduce((acc, u) => acc + (u.traffic_used_bytes || 0), 0))
-          : (state.usersTraffic || []).reduce((acc, u) => acc + (u.traffic_used_bytes || 0), 0);
-      } else if (rd && rd.node) {
-        nodeTotalBytes = rd.node.total_bytes || 0;
-        userTotalBytes = (rd.user && rd.user.total_bytes) || 0;
+      const curMonthNodeTotal = state.totalNodeTrafficBytes
+        || (getCachedTrafficRanking('month', '')?.node?.total_bytes)
+        || servers.reduce((acc, s) => acc + (s.node_traffic_total || 0), 0);
+      const todayTrendNode = (rd && Array.isArray(rd.daily_trend) && rd.daily_trend.length > 0)
+        ? (rd.daily_trend[rd.daily_trend.length - 1].node_bytes || 0)
+        : (getCachedTrafficRanking('day', '')?.node?.total_bytes || 0);
+
+      let card1Bytes = 0;
+      let card2Bytes = 0;
+      if (ptype === 'day') {
+        if (elTotLbl) elTotLbl.textContent = `${pLabel}经过节点流量`;
+        if (elSub) elSub.textContent = '所选日代理节点累计转发';
+        if (elSubMob) elSubMob.textContent = '所选日代理节点转发';
+        if (elDnLbl) elDnLbl.textContent = '本月经过节点总流量';
+        if (elMoSub) elMoSub.textContent = '当月所有节点累计转发';
+        if (elMoSubMob) elMoSubMob.textContent = '当月所有节点累计转发';
+        if (!(rd && rd.node)) return;
+        card1Bytes = rd.node.total_bytes || 0;
+        card2Bytes = curMonthNodeTotal;
       } else {
-        // Data not cached yet: avoid flashing 0 GB while background fetch is in flight
-        return;
+        if (elTotLbl) elTotLbl.textContent = `${pLabel}经过节点总流量`;
+        if (elSub) elSub.textContent = '所选月代理节点累计转发';
+        if (elSubMob) elSubMob.textContent = '所选月代理节点转发';
+        if (elDnLbl) elDnLbl.textContent = '今日经过节点流量';
+        if (elMoSub) elMoSub.textContent = '今日所有节点实时累计';
+        if (elMoSubMob) elMoSubMob.textContent = '今日节点实时累计';
+        card1Bytes = (!rd || rd.is_current_period)
+          ? curMonthNodeTotal
+          : ((rd.node && rd.node.total_bytes) || 0);
+        card2Bytes = todayTrendNode;
       }
 
+      if (elUpLbl) elUpLbl.textContent = '当前实时总吞吐';
       const elTot = document.getElementById('trafficTotalMonth');
       const elDn = document.getElementById('trafficTotalDown');
       const elUp = document.getElementById('trafficTotalUp');
-      if (elTot) elTot.textContent = formatBytes(nodeTotalBytes);
-      if (elDn) elDn.textContent = formatBytes(userTotalBytes);
+      if (elTot) elTot.textContent = formatBytes(card1Bytes);
+      if (elDn) elDn.textContent = formatBytes(card2Bytes);
       if (elUp) elUp.textContent = formatSpeed(inR + outR);
       const spdTxt = `↓ ${formatSpeed(inR)} · ↑ ${formatSpeed(outR)}`;
       if (elSpdSub) elSpdSub.textContent = spdTxt;
@@ -6253,56 +6273,72 @@
       }
     }
 
+    function updateDailyTrendStyleButtons() {
+      const style = state.dailyTrendStyle === 'bar' ? 'bar' : 'line';
+      const activeCls = 'px-2 py-1 rounded-md bg-white dark:bg-zinc-700 text-emerald-600 dark:text-emerald-400 shadow-sm whitespace-nowrap';
+      const inactiveCls = 'px-2 py-1 rounded-md text-slate-500 dark:text-slate-300 hover:text-emerald-600 whitespace-nowrap';
+      const bLine = document.getElementById('btnTrendStyleLine');
+      const bBar = document.getElementById('btnTrendStyleBar');
+      if (bLine) bLine.className = style === 'line' ? activeCls : inactiveCls;
+      if (bBar) bBar.className = style === 'bar' ? activeCls : inactiveCls;
+    }
+
+    function switchDailyTrendStyle(styleVal) {
+      state.dailyTrendStyle = styleVal === 'bar' ? 'bar' : 'line';
+      localStorage.setItem('km_daily_trend_style', state.dailyTrendStyle);
+      updateDailyTrendStyleButtons();
+      renderDailyTrendChart();
+    }
+
     function renderDailyTrendChart() {
       const card = document.getElementById('dailyTrendCard');
       const canvas = document.getElementById('dailyTrendCanvas');
+      updateDailyTrendStyleButtons();
       if (!card || !canvas || state.activeTab !== 'traffic' || typeof Chart === 'undefined') return;
       const rd = state.trafficRankingData;
       const trend = (rd && Array.isArray(rd.daily_trend)) ? rd.daily_trend : [];
       if (trend.length === 0) return;
 
+      const style = state.dailyTrendStyle === 'bar' ? 'bar' : 'line';
       const labels = trend.map(d => d.label || d.date.slice(5));
       const nodeGb = trend.map(d => Number(((d.node_bytes || 0) / (1024 ** 3)).toFixed(3)));
-      const userGb = trend.map(d => Number(((d.user_bytes || 0) / (1024 ** 3)).toFixed(3)));
       const isDark = document.documentElement.classList.contains('dark');
       const textColor = isDark ? '#A1A1AA' : '#64748B';
       const gridColor = isDark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(226, 232, 240, 0.8)';
 
-      const needsRecreate = !state.dailyTrendChartInstance || state.dailyTrendChartInstance.__isDark !== isDark;
+      const needsRecreate = !state.dailyTrendChartInstance
+        || state.dailyTrendChartInstance.config.type !== style
+        || state.dailyTrendChartInstance.__isDark !== isDark;
       if (needsRecreate) {
         if (state.dailyTrendChartInstance) {
           state.dailyTrendChartInstance.destroy();
           state.dailyTrendChartInstance = null;
         }
+        const datasetCfg = style === 'bar'
+          ? {
+              label: '经过节点流量',
+              data: nodeGb,
+              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.72)' : 'rgba(16, 185, 129, 0.82)',
+              hoverBackgroundColor: '#10B981',
+              borderRadius: 6,
+              maxBarThickness: 26,
+            }
+          : {
+              label: '经过节点流量',
+              data: nodeGb,
+              borderColor: '#10B981',
+              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(16, 185, 129, 0.14)',
+              fill: true,
+              tension: 0.32,
+              borderWidth: 2.2,
+              pointRadius: 3,
+              pointHoverRadius: 5,
+            };
         state.dailyTrendChartInstance = new Chart(canvas.getContext('2d'), {
-          type: 'line',
+          type: style,
           data: {
             labels,
-            datasets: [
-              {
-                label: '经过节点流量',
-                data: nodeGb,
-                borderColor: '#10B981',
-                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(16, 185, 129, 0.14)',
-                fill: true,
-                tension: 0.32,
-                borderWidth: 2.2,
-                pointRadius: 3,
-                pointHoverRadius: 5,
-              },
-              {
-                label: '用户实耗流量',
-                data: userGb,
-                borderColor: '#F59E0B',
-                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : 'rgba(245, 158, 11, 0.08)',
-                borderDash: [4, 3],
-                fill: false,
-                tension: 0.32,
-                borderWidth: 1.8,
-                pointRadius: 2,
-                pointHoverRadius: 4,
-              }
-            ]
+            datasets: [datasetCfg]
           },
           options: {
             responsive: true,
@@ -6310,19 +6346,13 @@
             interaction: { mode: 'index', intersect: false },
             animation: { duration: 250 },
             plugins: {
-              legend: {
-                display: true,
-                position: 'top',
-                align: 'end',
-                labels: { color: textColor, boxWidth: 10, font: { size: 11 } }
-              },
+              legend: { display: false },
               tooltip: {
                 callbacks: {
                   label: ctx => {
                     const row = trend[ctx.dataIndex];
                     if (!row) return '';
-                    const b = ctx.datasetIndex === 0 ? (row.node_bytes || 0) : (row.user_bytes || 0);
-                    return ` ${ctx.dataset.label}: ${formatBytes(b)}`;
+                    return ` 经过节点流量: ${formatBytes(row.node_bytes || 0)}`;
                   }
                 }
               }
@@ -6345,12 +6375,10 @@
         const inst = state.dailyTrendChartInstance;
         inst.data.labels = labels;
         inst.data.datasets[0].data = nodeGb;
-        inst.data.datasets[1].data = userGb;
         inst.options.plugins.tooltip.callbacks.label = ctx => {
           const row = trend[ctx.dataIndex];
           if (!row) return '';
-          const b = ctx.datasetIndex === 0 ? (row.node_bytes || 0) : (row.user_bytes || 0);
-          return ` ${ctx.dataset.label}: ${formatBytes(b)}`;
+          return ` 经过节点流量: ${formatBytes(row.node_bytes || 0)}`;
         };
         inst.update('none');
       }
