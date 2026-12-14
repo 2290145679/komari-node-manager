@@ -615,6 +615,37 @@
         </div>
       </div>
 
+      <!-- User Online Presence Summary & Filters -->
+      <div id="usersPresenceBar" class="bento-card p-3.5 sm:p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 border-emerald-100/80 dark:border-emerald-900/30">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="setUsersFilter('all')" id="btnUsersFilterAll" class="px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-purple-600 text-white shadow-sm">
+            全部 <span id="userStatTotal" class="font-mono ml-0.5">0</span>
+          </button>
+          <button type="button" onclick="setUsersFilter('online')" id="btnUsersFilterOnline" class="px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>在线 <span id="userStatOnline" class="font-mono">0</span></span>
+          </button>
+          <button type="button" onclick="setUsersFilter('offline')" id="btnUsersFilterOffline" class="px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300">
+            离线 <span id="userStatOffline" class="font-mono ml-0.5">0</span>
+          </button>
+          <span class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-900/50">
+            📱 在线设备 <span id="userStatDevices" class="font-mono">0</span> 台
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1 sm:w-52">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input type="text" id="userSearchInput" oninput="onUsersSearchInput(this.value)" placeholder="搜索用户 / 备注 / IP..." class="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500">
+          </div>
+          <select id="userSortSelect" onchange="setUsersSort(this.value)" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500">
+            <option value="default">默认排序</option>
+            <option value="active">在线优先 · 最近活跃</option>
+            <option value="devices">在线设备最多</option>
+            <option value="traffic">已用流量最多</option>
+          </select>
+        </div>
+      </div>
+
       <!-- Users Grid -->
       <div id="usersListContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 min-[2200px]:grid-cols-5 gap-4 sm:gap-5">
         <!-- Rendered by JS -->
@@ -3197,6 +3228,11 @@
       activeTab: 'probe',
       probeFilter: 'all',
       nodeFilter: 'all',
+      usersFilter: 'all',
+      usersSearch: '',
+      usersSort: 'default',
+      usersLastFetchTs: 0,
+      expandedUserDevices: {},
       trafficChartCollapsed: localStorage.getItem('km_traffic_chart_collapsed') === '1',
       trafficChartInstance: null,
       trafficTab: 'nic',
@@ -3367,6 +3403,10 @@
       if (tabId === 'traffic') {
         loadTrafficRankings(true);
         setTimeout(() => renderTrafficChart(), 40);
+      }
+
+      if (tabId === 'users') {
+        loadUsers();
       }
 
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3842,10 +3882,16 @@
 
     function startRealtimePolling() {
       if (state.pollTimer) clearInterval(state.pollTimer);
-      const liveTabs = new Set(['probe', 'nodes', 'ping', 'traffic']);
+      const liveTabs = new Set(['probe', 'nodes', 'ping', 'traffic', 'users']);
       state.pollTimer = setInterval(() => {
         if (document.hidden) return;
         if (!liveTabs.has(state.activeTab)) return;
+        if (state.activeTab === 'users') {
+          if (Date.now() - (state.usersLastFetchTs || 0) >= 6000) {
+            loadUsers();
+          }
+          return;
+        }
         loadServers(true);
         if (state.activeTab === 'traffic' && (Date.now() - (state.trafficLastFetchTs || 0) >= 8000)) {
           loadTrafficRankings(true);
@@ -3855,7 +3901,11 @@
         window.__komariVisBound = true;
         document.addEventListener('visibilitychange', () => {
           if (!document.hidden && liveTabs.has(state.activeTab)) {
-            loadServers(true);
+            if (state.activeTab === 'users') {
+              loadUsers();
+            } else {
+              loadServers(true);
+            }
           }
         });
       }
@@ -4551,6 +4601,7 @@
           fetch('/api/node-mgr/sub/title').then(r => r.json()).catch(() => null)
         ]);
         if (usersRes && usersRes.ok && usersRes.users) {
+          state.usersLastFetchTs = Date.now();
           state.users = usersRes.users.map(u => {
             if (u.sub_url && (u.sub_url.includes('127.0.0.1') || u.sub_url.includes('localhost'))) {
               u.sub_url = u.sub_url.replace(/https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/, location.origin);
@@ -4598,10 +4649,81 @@
       }
     }
 
+    function setUsersFilter(filterVal) {
+      state.usersFilter = filterVal || 'all';
+      renderUsersList();
+    }
+
+    function onUsersSearchInput(val) {
+      state.usersSearch = String(val || '').trim();
+      renderUsersList();
+    }
+
+    function setUsersSort(sortVal) {
+      state.usersSort = sortVal || 'default';
+      renderUsersList();
+    }
+
+    function toggleUserDevices(uid) {
+      state.expandedUserDevices[uid] = !state.expandedUserDevices[uid];
+      renderUsersList();
+    }
+
+    function formatAgoShort(sec) {
+      const s = Math.max(0, Number(sec || 0));
+      if (s < 60) return '刚刚';
+      const m = Math.floor(s / 60);
+      if (m < 60) return `${m} 分钟前`;
+      const h = Math.floor(m / 60);
+      if (h < 24) return `${h} 小时${m % 60 > 0 ? ' ' + (m % 60) + '分' : ''}前`;
+      const d = Math.floor(h / 24);
+      return `${d} 天${h % 24 > 0 ? ' ' + (h % 24) + '小时' : ''}前`;
+    }
+
+    function formatEpochDateTime(ts) {
+      const n = Number(ts || 0);
+      if (!n) return '';
+      const dt = new Date(n * 1000);
+      const pad = v => String(v).padStart(2, '0');
+      return `${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+    }
+
+    function updateUsersPresenceHeader(allUsers) {
+      const onlineUsers = allUsers.filter(u => !!u.is_online).length;
+      const totalDevices = allUsers.reduce((acc, u) => acc + Number(u.online_proxy_devices || 0), 0);
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('userStatTotal', allUsers.length);
+      setTxt('userStatOnline', onlineUsers);
+      setTxt('userStatOffline', Math.max(0, allUsers.length - onlineUsers));
+      setTxt('userStatDevices', totalDevices);
+
+      const f = state.usersFilter || 'all';
+      const btnAll = document.getElementById('btnUsersFilterAll');
+      const btnOn = document.getElementById('btnUsersFilterOnline');
+      const btnOff = document.getElementById('btnUsersFilterOffline');
+      if (btnAll) {
+        btnAll.className = f === 'all'
+          ? 'px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-purple-600 text-white shadow-sm'
+          : 'px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300';
+      }
+      if (btnOn) {
+        btnOn.className = f === 'online'
+          ? 'px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-emerald-600 text-white shadow-sm flex items-center gap-1.5'
+          : 'px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-1.5';
+      }
+      if (btnOff) {
+        btnOff.className = f === 'offline'
+          ? 'px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-slate-700 dark:bg-zinc-200 text-white dark:text-zinc-900 shadow-sm'
+          : 'px-3 py-1.5 rounded-xl text-xs font-bold transition btn-tap bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300';
+      }
+    }
+
     function renderUsersList() {
       const container = document.getElementById('usersListContainer');
       if (!container) return;
-      if (!state.users || state.users.length === 0) {
+      const allUsers = state.users || [];
+      updateUsersPresenceHeader(allUsers);
+      if (allUsers.length === 0) {
         container.innerHTML = `
           <div class="col-span-full bento-card p-8 text-center text-slate-400">
             <div class="text-3xl mb-2">👤</div>
@@ -4612,7 +4734,45 @@
         return;
       }
 
-      container.innerHTML = state.users.map(u => {
+      const kw = (state.usersSearch || '').toLowerCase();
+      let list = allUsers.filter(u => {
+        if (state.usersFilter === 'online' && !u.is_online) return false;
+        if (state.usersFilter === 'offline' && u.is_online) return false;
+        if (!kw) return true;
+        const devStr = (u.active_devices || []).map(d => `${d.ip || ''} ${d.server_name || ''}`).join(' ');
+        const hay = `${u.name || ''} ${u.username || ''} ${u.remark || ''} ${u.last_seen_ip || ''} ${u.last_seen_server_name || ''} ${devStr}`.toLowerCase();
+        return hay.includes(kw);
+      });
+
+      const sortMode = state.usersSort || 'default';
+      if (sortMode === 'active') {
+        list = [...list].sort((a, b) => {
+          const oa = a.is_online ? 1 : 0;
+          const ob = b.is_online ? 1 : 0;
+          if (oa !== ob) return ob - oa;
+          const pa = Number(a.online_proxy_devices || 0);
+          const pb = Number(b.online_proxy_devices || 0);
+          if (pa !== pb) return pb - pa;
+          return Number(b.last_seen || 0) - Number(a.last_seen || 0);
+        });
+      } else if (sortMode === 'devices') {
+        list = [...list].sort((a, b) => Number(b.online_proxy_devices || 0) - Number(a.online_proxy_devices || 0) || Number(b.last_seen || 0) - Number(a.last_seen || 0));
+      } else if (sortMode === 'traffic') {
+        list = [...list].sort((a, b) => Number(b.traffic_used_bytes || 0) - Number(a.traffic_used_bytes || 0));
+      }
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bento-card p-8 text-center text-slate-400">
+            <div class="text-2xl mb-1.5">🔍</div>
+            <div class="text-sm font-semibold">没有匹配的用户</div>
+            <div class="text-xs mt-1">尝试切换在线状态筛选或清空搜索关键词</div>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(u => {
         const isDefault = u.name === 'default';
         const isExhausted = u.is_exhausted;
         const isExpired = u.is_expired;
@@ -4628,17 +4788,47 @@
           statusBadge = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">🟢 正常</span>';
         }
 
+        const proxyD = Number(u.online_proxy_devices || 0);
+        const portalD = Number(u.online_portal_devices || 0);
+        const maxD = Number(u.max_devices || 0);
+        const isOnline = !!u.is_online;
+        const lastSeenTs = Number(u.last_seen || 0);
+        const lastSeenExact = formatEpochDateTime(lastSeenTs);
+        const lastSeenText = isOnline
+          ? (u.last_seen_server_name ? `正在使用 · ${u.last_seen_server_name}` : '正在使用中')
+          : (lastSeenTs > 0 ? `${formatAgoShort(u.last_seen_ago)} · ${lastSeenExact}` : '从未上线');
+        const lastSeenTitle = lastSeenTs > 0
+          ? `最近活跃时间: ${new Date(lastSeenTs * 1000).toLocaleString()}${u.last_seen_ip ? ' | IP: ' + u.last_seen_ip : ''}${u.last_seen_server_name ? ' | 节点: ' + u.last_seen_server_name : ''}`
+          : '尚未检测到代理节点连接记录';
+
+        const onlinePresenceBadge = isOnline
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-700/60 inline-flex items-center gap-1 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>在线 ${proxyD}台</span>`
+          : (portalD > 0
+              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 whitespace-nowrap">门户在线</span>`
+              : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-400 whitespace-nowrap">离线</span>`);
+
+        const overLimit = maxD > 0 && proxyD >= maxD;
+        const devCls = overLimit
+          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+          : (proxyD > 0 ? 'bg-emerald-100/90 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-200/70 text-slate-500 dark:bg-zinc-700 dark:text-slate-400');
+        const devCountText = maxD > 0 ? `${proxyD}/${maxD} 台` : `${proxyD} 台`;
+        const allDevs = u.active_devices || [];
+        const isDevsExpanded = !!state.expandedUserDevices[u.id];
+
         const pct = Math.min(100, Math.max(0, u.traffic_percent || 0));
         const barColor = pct > 90 ? 'from-rose-500 to-red-600' : pct > 70 ? 'from-amber-400 to-orange-500' : 'from-emerald-400 to-emerald-500';
 
         const portalUrl = u.portal_url || `/user?token=${u.token}`;
 
         return `
-          <div class="bento-card bento-interactive p-3.5 sm:p-5 flex flex-col justify-between space-y-3 border-pink-100 dark:border-pink-900/30">
+          <div class="bento-card bento-interactive p-3.5 sm:p-5 flex flex-col justify-between space-y-3 ${isOnline ? 'border-emerald-200/90 dark:border-emerald-800/50' : 'border-pink-100 dark:border-pink-900/30'}">
             <div>
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-8 h-8 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center font-bold text-sm shrink-0">👤</span>
+                  <span class="relative w-8 h-8 rounded-xl ${isOnline ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-pink-100 text-pink-600'} flex items-center justify-center font-bold text-sm shrink-0">
+                    👤
+                    ${isOnline ? '<span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-zinc-900"></span>' : ''}
+                  </span>
                   <div class="min-w-0">
                     <h3 class="font-black text-sm text-slate-800 dark:text-slate-100 flex items-center gap-1.5 truncate">
                       <span class="truncate">${escapeHtml(u.name)}</span>
@@ -4648,6 +4838,7 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
+                  ${onlinePresenceBadge}
                   ${statusBadge}
                   <button onclick="toggleUserEnabled(${u.id}, ${u.enabled ? 'false' : 'true'})" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-zinc-800 btn-tap" title="${u.enabled ? '点击封禁' : '点击解封'}">
                     <i data-lucide="${u.enabled ? 'shield-check' : 'shield-alert'}" class="w-4 h-4"></i>
@@ -4672,22 +4863,38 @@
                 </div>
               </div>
 
+              <!-- Online Devices & Last Seen Bento Strip -->
+              <div class="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-slate-500 font-medium shrink-0">在线设备</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${devCls}">📱 ${devCountText}</span>
+                    ${portalD > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100/80 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 whitespace-nowrap">门户 ${portalD}</span>` : ''}
+                    ${allDevs.length > 0 ? `<button type="button" onclick="toggleUserDevices(${u.id})" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200/80 dark:bg-zinc-700 text-slate-600 dark:text-slate-300 hover:bg-purple-100 hover:text-purple-700 transition whitespace-nowrap">${isDevsExpanded ? '收起 ▲' : '明细 ▾'}</button>` : ''}
+                  </div>
+                  <div class="text-[10px] font-medium truncate text-right ${isOnline ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400'}" title="${escapeHtml(lastSeenTitle)}">
+                    ${isOnline ? '🟢 ' : '🕒 上次: '}${escapeHtml(lastSeenText)}
+                  </div>
+                </div>
+                ${isDevsExpanded && allDevs.length > 0 ? `
+                  <div class="pt-1.5 border-t border-slate-200/70 dark:border-zinc-700/60 space-y-1">
+                    ${allDevs.map(d => `
+                      <div class="flex items-center justify-between gap-2 text-[10px] font-mono bg-white/80 dark:bg-zinc-900/60 px-2 py-1 rounded-lg">
+                        <span class="truncate text-slate-700 dark:text-slate-200">
+                          ${d.type === 'portal' ? '🌐 门户' : '📡 节点'} ${escapeHtml(d.ip || '')}${d.server_name ? ' · ' + escapeHtml(d.server_name) : ''}${d.blocked ? ' <span class="text-rose-500">(已拦截)</span>' : ''}
+                        </span>
+                        <span class="text-slate-400 shrink-0">${escapeHtml(formatEpochDateTime(d.last_seen))}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
               <!-- Compact Account & Portal Bar -->
               <div class="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 text-[11px] flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="font-bold text-slate-700 dark:text-slate-200 font-mono select-all truncate">${escapeHtml(u.username || u.name)}</span>
                   <span class="px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap ${u.password_set ? 'bg-emerald-100/80 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-200/70 text-slate-500 dark:bg-zinc-700 dark:text-slate-400'}">${u.password_set ? '🔒 密码已设' : '免密订阅'}</span>
-                  ${(() => {
-                    const maxD = Number(u.max_devices || 0);
-                    const onD = Number(u.online_devices || 0);
-                    const over = maxD > 0 && onD >= maxD;
-                    const devCls = over
-                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
-                      : (onD > 0 ? 'bg-blue-100/80 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300' : 'bg-slate-200/70 text-slate-500 dark:bg-zinc-700 dark:text-slate-400');
-                    const devText = maxD > 0 ? `📱 ${onD}/${maxD} 设备` : `📱 ${onD} 设备`;
-                    const devTitle = (u.active_devices || []).map(d => `${d.type === 'portal' ? '门户' : '节点'} ${d.ip}${d.blocked ? ' (已拦截)' : ''}`).join(' | ') || '当前无活跃设备记录';
-                    return `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap ${devCls}" title="${escapeHtml(devTitle)}">${devText}</span>`;
-                  })()}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button onclick="kickUserDevices(${u.id}, '${escapeHtml(u.name)}')" class="px-1.5 py-0.5 rounded-lg bg-slate-200/70 dark:bg-zinc-700 text-slate-600 dark:text-slate-300 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/60 dark:hover:text-rose-300 font-bold text-[10px] whitespace-nowrap transition btn-tap" title="清空在线设备并踢下线">

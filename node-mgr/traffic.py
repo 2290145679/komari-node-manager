@@ -109,7 +109,10 @@ def record_user_traffic(traffic_dict):
             conn = sqlite3.connect(NODES_DB)
             _ensure_period_traffic_tables(conn)
             c = conn.cursor()
+            c.execute("PRAGMA table_info(subscriptions)")
+            has_last_seen = "last_seen" in [r[1] for r in c.fetchall()]
             now_dt = datetime.now()
+            now_ts = int(now_dt.timestamp())
             quota_exceeded = False
             for sub_id, delta in traffic_dict.items():
                 try:
@@ -119,20 +122,32 @@ def record_user_traffic(traffic_dict):
                     continue
                 if delta_b <= 0:
                     continue
-                c.execute(
-                    "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = ?",
-                    (delta_b, sid)
-                )
+                if has_last_seen:
+                    c.execute(
+                        "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ?, last_seen = MAX(COALESCE(last_seen, 0), ?) WHERE id = ?",
+                        (delta_b, now_ts, sid)
+                    )
+                else:
+                    c.execute(
+                        "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = ?",
+                        (delta_b, sid)
+                    )
                 target_sid = sid
                 if c.rowcount == 0:
                     # Fallback to the first active subscription if sid not explicitly matched
                     row_fb = c.execute("SELECT id FROM subscriptions ORDER BY id ASC LIMIT 1").fetchone()
                     if row_fb:
                         target_sid = int(row_fb[0])
-                        c.execute(
-                            "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = ?",
-                            (delta_b, target_sid)
-                        )
+                        if has_last_seen:
+                            c.execute(
+                                "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ?, last_seen = MAX(COALESCE(last_seen, 0), ?) WHERE id = ?",
+                                (delta_b, now_ts, target_sid)
+                            )
+                        else:
+                            c.execute(
+                                "UPDATE subscriptions SET traffic_used_bytes = COALESCE(traffic_used_bytes, 0) + ? WHERE id = ?",
+                                (delta_b, target_sid)
+                            )
                     c.execute("SELECT traffic_limit_bytes, traffic_used_bytes FROM subscriptions ORDER BY id ASC LIMIT 1")
                 else:
                     c.execute("SELECT traffic_limit_bytes, traffic_used_bytes FROM subscriptions WHERE id = ?", (sid,))

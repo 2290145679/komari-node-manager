@@ -1452,11 +1452,15 @@ rules:
             c.execute("PRAGMA table_info(subscriptions)")
             sub_cols = [r[1] for r in c.fetchall()]
             has_creds = ('username' in sub_cols and 'password' in sub_cols)
+            has_presence = ('last_seen' in sub_cols and 'last_seen_ip' in sub_cols and 'last_seen_server' in sub_cols)
+            presence_sql = ", COALESCE(last_seen, 0), COALESCE(last_seen_ip, ''), COALESCE(last_seen_server, '')" if has_presence else ""
             if has_creds:
-                c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password, COALESCE(max_devices, 0) FROM subscriptions ORDER BY id ASC")
+                c.execute(f"SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, username, password, COALESCE(max_devices, 0){presence_sql} FROM subscriptions ORDER BY id ASC")
             else:
-                c.execute("SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, COALESCE(max_devices, 0) FROM subscriptions ORDER BY id ASC")
-            dev_stats_map = get_user_device_stats_map()
+                c.execute(f"SELECT id, name, token, enabled, remark, created_at, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, COALESCE(max_devices, 0){presence_sql} FROM subscriptions ORDER BY id ASC")
+            now_ts = int(time.time())
+            dev_stats_map = get_user_device_stats_map(now_ts=now_ts)
+            srv_name_map = get_server_name_map()
             users = []
             today_str = datetime.now().strftime("%Y-%m-%d")
             rules_cfg = get_subscription_rules()
@@ -1476,11 +1480,27 @@ rules:
                     username = r[10] if len(r) > 10 and r[10] else uname
                     has_password = bool(len(r) > 11 and r[11])
                     max_devices = max(0, int(r[12] or 0)) if len(r) > 12 and r[12] is not None else 0
+                    p_idx = 13
                 else:
                     username = uname
                     has_password = False
                     max_devices = max(0, int(r[10] or 0)) if len(r) > 10 and r[10] is not None else 0
+                    p_idx = 11
+                db_last_seen = int(r[p_idx] or 0) if (has_presence and len(r) > p_idx) else 0
+                db_last_ip = str(r[p_idx + 1] or "") if (has_presence and len(r) > p_idx + 1) else ""
+                db_last_srv = str(r[p_idx + 2] or "") if (has_presence and len(r) > p_idx + 2) else ""
                 u_dev = dev_stats_map.get(uid, {})
+                proxy_dev_cnt = int(u_dev.get("proxy_count", 0))
+                portal_dev_cnt = int(u_dev.get("portal_count", 0))
+                last_seen_ts = max(db_last_seen, int(u_dev.get("proxy_last_seen", 0)))
+                active_proxy_devs = [d for d in (u_dev.get("devices") or []) if d.get("type") == "proxy" and not d.get("blocked")]
+                if active_proxy_devs:
+                    last_ip = str(active_proxy_devs[0].get("ip") or db_last_ip)
+                    last_srv = str(active_proxy_devs[0].get("server_uuid") or db_last_srv)
+                else:
+                    last_ip = db_last_ip
+                    last_srv = db_last_srv
+                last_srv_name = srv_name_map.get(last_srv, "") if last_srv else ""
 
                 rem_b = max(0, limit_b - used_b) if limit_b > 0 else 0
                 pct = round((used_b / limit_b) * 100, 1) if limit_b > 0 else 0
@@ -1524,9 +1544,15 @@ rules:
                     "created_at": cat,
                     "user_uuid": u_uuid,
                     "max_devices": max_devices,
+                    "is_online": proxy_dev_cnt > 0,
                     "online_devices": int(u_dev.get("online_count", 0)),
-                    "online_proxy_devices": int(u_dev.get("proxy_count", 0)),
-                    "online_portal_devices": int(u_dev.get("portal_count", 0)),
+                    "online_proxy_devices": proxy_dev_cnt,
+                    "online_portal_devices": portal_dev_cnt,
+                    "last_seen": last_seen_ts,
+                    "last_seen_ago": max(0, now_ts - last_seen_ts) if last_seen_ts > 0 else None,
+                    "last_seen_ip": last_ip,
+                    "last_seen_server": last_srv,
+                    "last_seen_server_name": last_srv_name,
                     "active_devices": u_dev.get("devices", []),
                     "traffic_limit_bytes": limit_b,
                     "traffic_limit_gb": round(limit_b / (1024**3), 2) if limit_b > 0 else 0,
@@ -2572,7 +2598,16 @@ rules:
                     "remark": remark,
                     "user_uuid": new_uuid,
                     "max_devices": max_devices,
+                    "is_online": False,
                     "online_devices": 0,
+                    "online_proxy_devices": 0,
+                    "online_portal_devices": 0,
+                    "last_seen": 0,
+                    "last_seen_ago": None,
+                    "last_seen_ip": "",
+                    "last_seen_server": "",
+                    "last_seen_server_name": "",
+                    "active_devices": [],
                     "traffic_limit_bytes": limit_bytes,
                     "traffic_limit_gb": traffic_limit_gb,
                     "traffic_used_bytes": 0,

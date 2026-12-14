@@ -2330,6 +2330,83 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             clash_srv.shutdown()
             clash_srv.server_close()
 
+    def test_user_online_presence_persistence_and_ui_controls(self):
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key}
+        st_c, _, raw_c = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={
+                "username": "presence_u1",
+                "name": "PresenceUser",
+                "password": "StrongUserPass!88",
+                "max_devices": 5,
+            },
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st_c, 200)
+        u_init = json.loads(raw_c.decode("utf-8"))["user"]
+        uid = u_init["id"]
+        self.assertFalse(u_init["is_online"])
+        self.assertEqual(u_init["last_seen"], 0)
+
+        # Report two active client IPs from agent-tok-1 (srv-uuid-1)
+        st_rep, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/agent/report-traffic",
+            body={
+                "traffic": {str(uid): 2048},
+                "active_clients": {str(uid): ["203.0.113.21", "198.51.100.34"]},
+            },
+            headers={"X-Forwarded-For": "203.0.113.10", "X-Agent-Token": "agent-tok-1"},
+        )
+        self.assertEqual(st_rep, 200)
+
+        st_u1, _, raw_u1 = self._request("GET", "/api/node-mgr/sub/users", headers=adm_hdrs)
+        self.assertEqual(st_u1, 200)
+        matched1 = [x for x in json.loads(raw_u1.decode("utf-8"))["users"] if x["id"] == uid][0]
+        self.assertTrue(matched1["is_online"])
+        self.assertEqual(matched1["online_proxy_devices"], 2)
+        self.assertEqual(matched1["online_devices"], 2)
+        self.assertGreater(matched1["last_seen"], 0)
+        self.assertIsNotNone(matched1["last_seen_ago"])
+        self.assertEqual(matched1["last_seen_server"], "srv-uuid-1")
+        self.assertEqual(len(matched1["active_devices"]), 2)
+        self.assertTrue(all(d.get("server_uuid") == "srv-uuid-1" for d in matched1["active_devices"]))
+
+        # Simulate active device sessions expiring (going offline past PROXY_DEVICE_WINDOW)
+        conn = sqlite3.connect(self.srv_mod.NODES_DB)
+        old_ts = matched1["last_seen"]
+        past_ts = old_ts - 7200
+        conn.execute("UPDATE user_device_sessions SET last_seen = ? WHERE sub_id = ?", (past_ts, uid))
+        conn.commit()
+        conn.close()
+
+        st_u2, _, raw_u2 = self._request("GET", "/api/node-mgr/sub/users", headers=adm_hdrs)
+        self.assertEqual(st_u2, 200)
+        matched2 = [x for x in json.loads(raw_u2.decode("utf-8"))["users"] if x["id"] == uid][0]
+        self.assertFalse(matched2["is_online"])
+        self.assertEqual(matched2["online_proxy_devices"], 0)
+        # Persistent last_seen on subscriptions survives session expiry
+        self.assertEqual(matched2["last_seen"], old_ts)
+        self.assertIsNotNone(matched2["last_seen_ago"])
+        self.assertEqual(matched2["last_seen_server"], "srv-uuid-1")
+        self.assertIn(matched2["last_seen_ip"], ("203.0.113.21", "198.51.100.34"))
+
+        # Verify UI template contains presence summary bar, filter/sort, and device toggle controls
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        for token in (
+            'id="usersPresenceBar"',
+            'id="btnUsersFilterOnline"',
+            'id="userSearchInput"',
+            'id="userSortSelect"',
+            "function toggleUserDevices",
+            "function formatAgoShort",
+            "u.online_proxy_devices",
+            "u.last_seen_ago",
+        ):
+            self.assertIn(token, html)
+
 
 if __name__ == "__main__":
     unittest.main()

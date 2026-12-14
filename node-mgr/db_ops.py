@@ -354,6 +354,45 @@ def init_db():
             c.execute("ALTER TABLE subscriptions ADD COLUMN max_devices INTEGER DEFAULT 0")
         except Exception:
             pass
+    for col_def in (
+        ("last_seen", "INTEGER DEFAULT 0"),
+        ("last_seen_ip", "TEXT DEFAULT ''"),
+        ("last_seen_server", "TEXT DEFAULT ''"),
+    ):
+        if col_def[0] not in sub_cols:
+            try:
+                c.execute(f"ALTER TABLE subscriptions ADD COLUMN {col_def[0]} {col_def[1]}")
+            except Exception:
+                pass
+    # Backfill subscriptions.last_seen from any existing proxy sessions on upgrade
+    try:
+        c.execute(
+            """
+            SELECT s.sub_id, s.last_seen, s.device_ip, s.server_uuid
+            FROM user_device_sessions s
+            JOIN (
+                SELECT sub_id, MAX(last_seen) AS max_seen
+                FROM user_device_sessions
+                WHERE device_type = 'proxy' AND blocked_until <= ?
+                GROUP BY sub_id
+            ) m ON s.sub_id = m.sub_id AND s.last_seen = m.max_seen
+            WHERE s.device_type = 'proxy'
+            """,
+            (int(time.time()),),
+        )
+        for b_sid, b_seen, b_ip, b_srv in c.fetchall():
+            c.execute(
+                """
+                UPDATE subscriptions
+                SET last_seen = ?,
+                    last_seen_ip = CASE WHEN COALESCE(last_seen_ip, '') = '' THEN ? ELSE last_seen_ip END,
+                    last_seen_server = CASE WHEN COALESCE(last_seen_server, '') = '' THEN ? ELSE last_seen_server END
+                WHERE id = ? AND COALESCE(last_seen, 0) < ?
+                """,
+                (int(b_seen or 0), str(b_ip or "")[:64], str(b_srv or "")[:64], int(b_sid), int(b_seen or 0)),
+            )
+    except Exception:
+        pass
     try:
         c.execute("UPDATE subscriptions SET username = name WHERE (username IS NULL OR username = '') AND name IS NOT NULL AND name != ''")
         # Transparently migrate legacy plaintext user passwords to salted PBKDF2 hashes
@@ -1312,6 +1351,7 @@ def sync_and_enforce_proxy_devices(server_uuid, active_clients_map, now_ts=None)
             _cleanup_stale_device_sessions(c, now)
             c.execute("SELECT id, COALESCE(name, username, '用户'), COALESCE(max_devices, 0) FROM subscriptions")
             sub_meta = {int(r[0]): (r[1], max(0, int(r[2] or 0))) for r in c.fetchall()}
+            seen_sub_updates = {}
 
             for sid_str, raw_ip_list in active_clients_map.items():
                 try:
@@ -1436,20 +1476,74 @@ def sync_and_enforce_proxy_devices(server_uuid, active_clients_map, now_ts=None)
                 if kicked_for_sub:
                     kick_devices[str(sid)] = list(dict.fromkeys(kicked_for_sub))
 
+                kicked_set = set(kicked_for_sub)
+                active_ip = ""
+                for raws in norm_to_raws.values():
+                    for r_ip in raws:
+                        if r_ip not in kicked_set:
+                            active_ip = r_ip[:64]
+                            break
+                    if active_ip:
+                        break
+                if active_ip:
+                    seen_sub_updates[sid] = (now, active_ip, str(server_uuid or "")[:64])
+
+            if seen_sub_updates:
+                try:
+                    for upd_sid, (upd_now, upd_ip, upd_srv) in seen_sub_updates.items():
+                        c.execute(
+                            """
+                            UPDATE subscriptions
+                            SET last_seen = CASE WHEN COALESCE(last_seen, 0) < ? THEN ? ELSE COALESCE(last_seen, 0) END,
+                                last_seen_ip = CASE WHEN ? != '' THEN ? ELSE COALESCE(last_seen_ip, '') END,
+                                last_seen_server = CASE WHEN ? != '' THEN ? ELSE COALESCE(last_seen_server, '') END
+                            WHERE id = ?
+                              AND (COALESCE(last_seen, 0) < ? OR COALESCE(last_seen_ip, '') != ? OR COALESCE(last_seen_server, '') != ?)
+                            """,
+                            (upd_now, upd_now, upd_ip, upd_ip, upd_srv, upd_srv, upd_sid, upd_now, upd_ip, upd_srv),
+                        )
+                except Exception:
+                    pass
+
             conn.commit()
     return kick_devices, exceeded_events
+
+
+def get_server_name_map():
+    """Return {server_uuid: server_name} lookup from nodes.db and komari.db."""
+    name_map = {}
+    try:
+        with _db_conn(NODES_DB) as conn:
+            for suuid, sname in conn.execute(
+                "SELECT server_uuid, server_name FROM nodes WHERE COALESCE(server_uuid, '') != '' AND COALESCE(server_name, '') != ''"
+            ):
+                if suuid not in name_map:
+                    name_map[str(suuid)] = str(sname)
+    except Exception:
+        pass
+    try:
+        if KOMARI_DB and os.path.exists(KOMARI_DB):
+            with _db_conn(KOMARI_DB) as conn_k:
+                for kuuid, kname in conn_k.execute(
+                    "SELECT uuid, name FROM clients WHERE COALESCE(uuid, '') != '' AND COALESCE(name, '') != ''"
+                ):
+                    name_map[str(kuuid)] = str(kname)
+    except Exception:
+        pass
+    return name_map
 
 
 def get_user_device_stats_map(now_ts=None):
     """Return active device counts and recent session metadata keyed by sub_id."""
     now = int(now_ts or time.time())
     stats = {}
+    srv_names = get_server_name_map()
     with _db_conn(NODES_DB) as conn:
         c = conn.cursor()
         try:
             c.execute(
                 """
-                SELECT sub_id, device_type, device_key, device_ip, last_seen, blocked_until
+                SELECT sub_id, device_type, device_key, device_ip, server_uuid, last_seen, blocked_until
                 FROM user_device_sessions
                 WHERE (device_type = 'proxy' AND last_seen >= ?)
                    OR (device_type = 'portal' AND last_seen >= ?)
@@ -1462,20 +1556,26 @@ def get_user_device_stats_map(now_ts=None):
         except Exception:
             rows = []
 
-    for sub_id, dev_type, dev_key, dev_ip, last_seen, blocked_until in rows:
+    for sub_id, dev_type, dev_key, dev_ip, srv_uuid, last_seen, blocked_until in rows:
         sid = int(sub_id)
-        entry = stats.setdefault(sid, {"proxy_count": 0, "portal_count": 0, "online_count": 0, "devices": []})
+        entry = stats.setdefault(sid, {"proxy_count": 0, "portal_count": 0, "online_count": 0, "proxy_last_seen": 0, "devices": []})
         is_blocked = int(blocked_until or 0) > now
+        ls_val = int(last_seen or 0)
         if not is_blocked:
             if dev_type == "proxy":
                 entry["proxy_count"] += 1
+                if ls_val > entry["proxy_last_seen"]:
+                    entry["proxy_last_seen"] = ls_val
             elif dev_type == "portal":
                 entry["portal_count"] += 1
+        suuid_str = str(srv_uuid or "")
         entry["devices"].append({
             "type": dev_type,
             "ip": dev_ip or dev_key,
             "key": dev_key,
-            "last_seen": int(last_seen or 0),
+            "server_uuid": suuid_str,
+            "server_name": srv_names.get(suuid_str, ""),
+            "last_seen": ls_val,
             "blocked": is_blocked,
         })
     for sid, entry in stats.items():

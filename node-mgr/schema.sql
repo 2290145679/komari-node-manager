@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     traffic_used_bytes INTEGER DEFAULT 0,
     expire_time TEXT DEFAULT '',
     max_devices INTEGER DEFAULT 0,
+    last_seen INTEGER DEFAULT 0,
+    last_seen_ip TEXT DEFAULT '',
+    last_seen_server TEXT DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
