@@ -849,11 +849,14 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             m = _re.search(r"python3 - \"\$MASTER_URL\" \"\$TOKEN\" << 'PY_TRAFFIC_EOF' >/dev/null 2>&1 \|\| true\n([\s\S]*?)\nPY_TRAFFIC_EOF", sync_script)
             self.assertIsNotNone(m, "Could not extract agent python collector snippet")
             tmp_state = os.path.join(self.tmpdir, "agent_sb_state.json")
-            py_code = m.group(1).replace("http://127.0.0.1:9090", f"http://127.0.0.1:{clash_port}").replace("/tmp/sb_traffic_state.json", tmp_state)
+            py_code = m.group(1).replace("http://127.0.0.1:9090", f"http://127.0.0.1:{clash_port}")
+            run_env = os.environ.copy()
+            run_env["KOMARI_SB_STATE_FILE"] = tmp_state
             proc = _sub.run(
                 [sys.executable, "-c", py_code, f"http://127.0.0.1:{self.port}", "agent-tok-1"],
                 capture_output=True,
                 text=True,
+                env=run_env,
                 timeout=10,
             )
             self.assertEqual(proc.returncode, 0, f"Agent collector snippet failed: {proc.stderr}")
@@ -2215,6 +2218,117 @@ class KomariNodeManagerTestCase(unittest.TestCase):
                 conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES ('agent-tok-2', ?)", (old_hb[0],))
                 conn_hb.commit()
                 conn_hb.close()
+
+    def test_agent_traffic_state_unwritable_and_cold_start_safe(self):
+        import re as _re, subprocess as _sub
+
+        # Seed a clean user and check initial usage
+        st_u0, _, raw_u0 = self._request(
+            "GET",
+            "/api/node-mgr/sub/users",
+            headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+        )
+        self.assertEqual(st_u0, 200)
+        users_before = {u["id"]: int(u.get("traffic_used_bytes") or 0) for u in json.loads(raw_u0.decode("utf-8"))["users"]}
+        uid = next(iter(users_before.keys()))
+        before_bytes = users_before[uid]
+
+        clash_state = {"down": 700000, "up": 300000, "g_down": 1000000, "g_up": 500000}
+
+        class _MockClashTrafficHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                payload = json.dumps({
+                    "downloadTotal": clash_state["g_down"],
+                    "uploadTotal": clash_state["g_up"],
+                    "connections": [
+                        {
+                            "id": "c-existing-1",
+                            "upload": clash_state["up"],
+                            "download": clash_state["down"],
+                            "chains": [f"out-sub-{uid}"],
+                            "metadata": {"sourceIP": "203.0.113.99", "sourcePort": "51111"},
+                        }
+                    ],
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        clash_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockClashTrafficHandler)
+        clash_port = clash_srv.server_address[1]
+        threading.Thread(target=clash_srv.serve_forever, daemon=True).start()
+        try:
+            sync_script = self.srv_mod.build_node_sync_script(f"http://127.0.0.1:{self.port}", "agent-tok-1")
+            m = _re.search(r"python3 - \"\$MASTER_URL\" \"\$TOKEN\" << 'PY_TRAFFIC_EOF' >/dev/null 2>&1 \|\| true\n([\s\S]*?)\nPY_TRAFFIC_EOF", sync_script)
+            self.assertIsNotNone(m)
+            py_code = m.group(1).replace("http://127.0.0.1:9090", f"http://127.0.0.1:{clash_port}")
+
+            # 1. Unwritable state location (parent is a regular file) must abort before reporting traffic
+            blocker = os.path.join(self.tmpdir, "state_blocker_file")
+            with open(blocker, "w") as bf:
+                bf.write("not a dir")
+            bad_env = os.environ.copy()
+            bad_env["KOMARI_SB_STATE_FILE"] = os.path.join(blocker, "sb_state.json")
+            p_bad = _sub.run(
+                [sys.executable, "-c", py_code, f"http://127.0.0.1:{self.port}", "agent-tok-1"],
+                capture_output=True, text=True, env=bad_env, timeout=10,
+            )
+            self.assertEqual(p_bad.returncode, 0)
+
+            st_u1, _, raw_u1 = self._request(
+                "GET", "/api/node-mgr/sub/users",
+                headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+            )
+            self.assertEqual(st_u1, 200)
+            after_unwritable = {u["id"]: int(u.get("traffic_used_bytes") or 0) for u in json.loads(raw_u1.decode("utf-8"))["users"]}[uid]
+            self.assertEqual(after_unwritable, before_bytes)
+
+            # 2. Cold start with writable state file initializes baseline without billing pre-existing lifetime total
+            good_state = os.path.join(self.tmpdir, "good_sb_dir", "sb_state.json")
+            good_env = os.environ.copy()
+            good_env["KOMARI_SB_STATE_FILE"] = good_state
+            p_cold = _sub.run(
+                [sys.executable, "-c", py_code, f"http://127.0.0.1:{self.port}", "agent-tok-1"],
+                capture_output=True, text=True, env=good_env, timeout=10,
+            )
+            self.assertEqual(p_cold.returncode, 0)
+            self.assertTrue(os.path.exists(good_state))
+            with open(good_state) as sf:
+                saved = json.load(sf)
+            self.assertEqual(saved["global_total"], 1500000)
+
+            st_u2, _, raw_u2 = self._request(
+                "GET", "/api/node-mgr/sub/users",
+                headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+            )
+            self.assertEqual(st_u2, 200)
+            after_cold = {u["id"]: int(u.get("traffic_used_bytes") or 0) for u in json.loads(raw_u2.decode("utf-8"))["users"]}[uid]
+            self.assertEqual(after_cold, before_bytes)
+
+            # 3. Subsequent tick only charges real delta (1000 down + 500 up = 1500)
+            clash_state["down"] += 1000
+            clash_state["up"] += 500
+            clash_state["g_down"] += 1000
+            clash_state["g_up"] += 500
+            p_delta = _sub.run(
+                [sys.executable, "-c", py_code, f"http://127.0.0.1:{self.port}", "agent-tok-1"],
+                capture_output=True, text=True, env=good_env, timeout=10,
+            )
+            self.assertEqual(p_delta.returncode, 0)
+            st_u3, _, raw_u3 = self._request(
+                "GET", "/api/node-mgr/sub/users",
+                headers={"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key},
+            )
+            self.assertEqual(st_u3, 200)
+            after_delta = {u["id"]: int(u.get("traffic_used_bytes") or 0) for u in json.loads(raw_u3.decode("utf-8"))["users"]}[uid]
+            self.assertEqual(after_delta - before_bytes, 1500)
+        finally:
+            clash_srv.shutdown()
+            clash_srv.server_close()
 
 
 if __name__ == "__main__":

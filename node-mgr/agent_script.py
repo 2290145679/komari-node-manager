@@ -646,7 +646,24 @@ while true; do
       python3 - "$MASTER_URL" "$TOKEN" << 'PY_TRAFFIC_EOF' >/dev/null 2>&1 || true
 import urllib.request, urllib.parse, json, sys, os, re, time, ssl
 
-STATE_FILE = "/tmp/sb_traffic_state.json"
+STATE_FILE = os.environ.get("KOMARI_SB_STATE_FILE", "").strip()
+if not STATE_FILE:
+    _legacy_state = "/tmp/sb_traffic_state.json"
+    if os.path.exists(_legacy_state):
+        try:
+            os.unlink(_legacy_state)
+        except Exception:
+            pass
+    for _cand_dir in ("/var/lib/komari-node-sync", "/etc/sing-box"):
+        try:
+            os.makedirs(_cand_dir, mode=0o700, exist_ok=True)
+            if os.access(_cand_dir, os.W_OK | os.X_OK):
+                STATE_FILE = os.path.join(_cand_dir, ".sb_traffic_state.json" if _cand_dir == "/etc/sing-box" else "sb_traffic_state.json")
+                break
+        except Exception:
+            continue
+    if not STATE_FILE:
+        STATE_FILE = "/var/lib/komari-node-sync/sb_traffic_state.json"
 try:
     with open(STATE_FILE, "r") as f:
         state = json.load(f)
@@ -881,6 +898,12 @@ elif has_prev_global and global_total >= last_global:
 
 recent_subs = {k: v for k, v in recent_subs.items() if now - v < 600}
 
+if not has_prev_global:
+    # Cold start or state reset: persist baseline without dumping prior lifetime totals
+    deltas.clear()
+    node_deltas.clear()
+    g_delta = 0
+
 state["conns"] = tracked
 state["global_total"] = global_total
 state["last_sub"] = last_sub
@@ -889,9 +912,25 @@ state["ip_to_sub"] = ip_to_sub
 state["ipport_to_sub"] = ipport_to_sub
 state["pending_sessions"] = pending
 state["log_offset"] = log_offset
+state_saved = False
+_tmp_state_file = f"{STATE_FILE}.tmp.{os.getpid()}"
 try:
-    with open(STATE_FILE, "w") as f: json.dump(state, f)
-except Exception: pass
+    _state_dir = os.path.dirname(os.path.abspath(STATE_FILE))
+    if _state_dir:
+        os.makedirs(_state_dir, mode=0o700, exist_ok=True)
+    with open(_tmp_state_file, "w") as f:
+        json.dump(state, f)
+    os.replace(_tmp_state_file, STATE_FILE)
+    state_saved = True
+except Exception:
+    try:
+        if os.path.exists(_tmp_state_file):
+            os.unlink(_tmp_state_file)
+    except Exception:
+        pass
+
+if not state_saved:
+    sys.exit(0)
 
 tot_d = max(g_delta, sum(deltas.values()), sum(node_deltas.values()))
 if deltas or node_deltas or tot_d > 0 or active_clients:
