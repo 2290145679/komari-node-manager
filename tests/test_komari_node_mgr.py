@@ -2655,6 +2655,47 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         ):
             self.assertIn(token, portal_html)
 
+    def test_admin_settings_accordion_submenu_categorization(self):
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            adm_html = f.read()
+
+        for token in (
+            'id="settingsNavGroup"',
+            'id="settingsNavToggle"',
+            'id="settingsSubmenu"',
+            'id="settingsNavChevron"',
+            'id="settingsMobileSubNav"',
+            'data-settings-sub="site"',
+            'data-settings-sub="security"',
+            'data-settings-sub="upgrade"',
+            'data-settings-sub="backup"',
+            'id="settings-panel-site"',
+            'id="settings-panel-security"',
+            'id="settings-panel-upgrade"',
+            'id="settings-panel-backup"',
+            "function handleSettingsMenuClick",
+            "function switchSettingsSubTab",
+            "function syncSettingsMenuUI",
+        ):
+            self.assertIn(token, adm_html)
+
+        # Verify each setting belongs cleanly inside its dedicated sub-panel
+        upgrade_s = adm_html.index('id="settings-panel-upgrade"')
+        security_s = adm_html.index('id="settings-panel-security"')
+        site_s = adm_html.index('id="settings-panel-site"')
+        backup_s = adm_html.index('id="settings-panel-backup"')
+        end_s = adm_html.index("</section>", backup_s)
+
+        self.assertIn('id="btnCheckUpdate"', adm_html[upgrade_s:security_s])
+        self.assertIn('id="newAdminPassword"', adm_html[security_s:site_s])
+        self.assertIn('id="admin2faStatusBadge"', adm_html[security_s:site_s])
+        self.assertIn('id="trustedDevicesList"', adm_html[security_s:site_s])
+        self.assertIn('id="cfgPanelName"', adm_html[site_s:backup_s])
+        self.assertIn('id="cfgPanelLogo"', adm_html[site_s:backup_s])
+        self.assertIn('id="cfgExpireDays"', adm_html[site_s:backup_s])
+        self.assertIn("exportFullDataBackup()", adm_html[backup_s:end_s])
+        self.assertIn('id="importBackupInput"', adm_html[backup_s:end_s])
+
 
 if __name__ == "__main__":
     unittest.main()

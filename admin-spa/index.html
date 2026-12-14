@@ -219,7 +219,7 @@
           <div class="text-[10px] text-slate-400 font-medium">节点与监控管理中心</div>
         </div>
       </div>
-      <button onclick="switchTab('settings')" id="sidebarVersionBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-800/50 transition flex items-center gap-1.5 btn-tap" title="当前版本: v1.1.0 · 点击前往更新设置">
+      <button onclick="switchSettingsSubTab('upgrade')" id="sidebarVersionBadge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-300 hover:bg-purple-200 dark:hover:bg-purple-800/50 transition flex items-center gap-1.5 btn-tap" title="当前版本: v1.1.0 · 点击前往更新设置">
         <span id="versionText">v1.1.0</span>
         <span id="updatePulseDot" class="hidden w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
       </button>
@@ -289,12 +289,34 @@
         <span class="flex-1 text-left">告警规则</span>
       </button>
 
-      <button onclick="switchTab('settings')" data-tab="settings" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition group btn-tap">
-        <div class="w-8 h-8 rounded-lg bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-slate-300 flex items-center justify-center group-hover:scale-105 transition">
-          <i data-lucide="settings" class="w-4 h-4"></i>
+      <div id="settingsNavGroup" class="space-y-1">
+        <button id="settingsNavToggle" onclick="handleSettingsMenuClick()" data-tab="settings" class="nav-item w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition group btn-tap">
+          <div class="w-8 h-8 rounded-lg bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-slate-300 flex items-center justify-center group-hover:scale-105 transition">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </div>
+          <span class="flex-1 text-left">系统设置</span>
+          <i id="settingsNavChevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200"></i>
+        </button>
+
+        <div id="settingsSubmenu" class="hidden pl-4 ml-4 border-l border-slate-200/80 dark:border-zinc-800 space-y-1 py-0.5">
+          <button type="button" onclick="switchSettingsSubTab('site')" data-settings-sub="site" class="settings-sub-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition btn-tap">
+            <i data-lucide="globe" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">站点与品牌</span>
+          </button>
+          <button type="button" onclick="switchSettingsSubTab('security')" data-settings-sub="security" class="settings-sub-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition btn-tap">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">账号与安全</span>
+          </button>
+          <button type="button" onclick="switchSettingsSubTab('upgrade')" data-settings-sub="upgrade" class="settings-sub-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition btn-tap">
+            <i data-lucide="rocket" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">版本与升级</span>
+          </button>
+          <button type="button" onclick="switchSettingsSubTab('backup')" data-settings-sub="backup" class="settings-sub-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition btn-tap">
+            <i data-lucide="database-backup" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">备份与还原</span>
+          </button>
         </div>
-        <span class="flex-1 text-left">系统设置</span>
-      </button>
+      </div>
     </nav>
 
     <!-- Sidebar Bottom Actions -->
@@ -1308,12 +1330,19 @@
       </div>
     </section>
 
-    <!-- TAB 7: ⚙️ 系统设置 (SYSTEM SETTINGS) -->
+    <!-- TAB 7: ⚙️ 系统设置 (SYSTEM SETTINGS - 4 CATEGORIES) -->
     <section id="tab-settings" class="tab-panel space-y-4 sm:space-y-6 hidden">
-      <!-- System Info Cards -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <!-- Card -1: Version & Online Upgrade -->
-        <div class="bento-card p-5 space-y-4 bg-gradient-to-br from-indigo-50/60 via-white to-purple-50/50 dark:from-zinc-800 dark:via-zinc-800/90 dark:to-zinc-800/70 border border-indigo-200/80 dark:border-zinc-700 md:col-span-2">
+      <!-- Mobile Category Switcher (< 768px) -->
+      <div id="settingsMobileSubNav" class="md:hidden bento-card p-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <button type="button" onclick="switchSettingsSubTab('site')" data-settings-mobile-sub="site" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">🌐 站点品牌</button>
+        <button type="button" onclick="switchSettingsSubTab('security')" data-settings-mobile-sub="security" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">🛡️ 账号安全</button>
+        <button type="button" onclick="switchSettingsSubTab('upgrade')" data-settings-mobile-sub="upgrade" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">🚀 版本升级</button>
+        <button type="button" onclick="switchSettingsSubTab('backup')" data-settings-mobile-sub="backup" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">💾 备份还原</button>
+      </div>
+
+      <!-- Sub-panel 3: 版本与升级 -->
+      <div id="settings-panel-upgrade" class="settings-sub-panel hidden">
+        <div class="bento-card p-5 space-y-4 bg-gradient-to-br from-indigo-50/60 via-white to-purple-50/50 dark:from-zinc-800 dark:via-zinc-800/90 dark:to-zinc-800/70 border border-indigo-200/80 dark:border-zinc-700">
           <div class="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-indigo-100 dark:border-zinc-700/60">
             <div class="flex items-center gap-3.5">
               <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 text-white flex items-center justify-center text-xl shadow-lg shadow-indigo-500/20">
@@ -1354,7 +1383,10 @@
             </div>
           </div>
         </div>
+      </div>
 
+      <!-- Sub-panel 2: 账号与安全 -->
+      <div id="settings-panel-security" class="settings-sub-panel space-y-4 hidden">
         <!-- Card 1: Admin Password -->
         <div class="bento-card p-5 space-y-3">
           <div class="flex items-center gap-3">
@@ -1378,7 +1410,7 @@
         </div>
 
         <!-- Card 3: Account Security & 2FA -->
-        <div class="bento-card p-5 space-y-4 md:col-span-2 border border-emerald-200/70 dark:border-emerald-900/40 bg-emerald-50/30 dark:bg-emerald-950/10">
+        <div class="bento-card p-5 space-y-4 border border-emerald-200/70 dark:border-emerald-900/40 bg-emerald-50/30 dark:bg-emerald-950/10">
           <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-emerald-100 dark:border-zinc-800">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">🛡️</div>
@@ -1476,6 +1508,8 @@
         </div>
       </div>
 
+      <!-- Sub-panel 1: 站点与品牌 -->
+      <div id="settings-panel-site" class="settings-sub-panel">
       <!-- Site & Alert Thresholds Settings -->
       <div class="bento-card p-5 space-y-4">
         <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800 flex-wrap gap-2">
@@ -1552,7 +1586,10 @@
           </label>
         </div>
       </div>
+      </div>
 
+      <!-- Sub-panel 4: 备份与还原 -->
+      <div id="settings-panel-backup" class="settings-sub-panel hidden">
       <!-- Backup & Restore -->
       <div class="bento-card p-5 space-y-4">
         <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">数据全量备份与还原</h2>
@@ -1568,6 +1605,7 @@
             <input type="file" id="importBackupInput" accept=".json" onchange="handleImportBackupFile(event)" class="hidden">
           </label>
         </div>
+      </div>
       </div>
     </section>
 
@@ -3302,6 +3340,8 @@
       marketThemes: [],
       selectedThemeFile: null,
       activeTab: 'traffic',
+      settingsSubTab: localStorage.getItem('km_settings_subtab') || 'site',
+      settingsMenuExpanded: false,
       probeFilter: 'all',
       nodeFilter: 'all',
       usersFilter: 'all',
@@ -3461,7 +3501,10 @@
       loadPublicBranding();
       if (state.trafficChartCollapsed) applyTrafficChartVisibility();
       const hash = window.location.hash.replace('#', '');
-      if (['probe', 'nodes', 'ping', 'users', 'theme', 'rules', 'traffic', 'alerts', 'settings'].includes(hash)) {
+      if (hash.startsWith('settings-')) {
+        const sub = hash.slice('settings-'.length);
+        switchSettingsSubTab(['site', 'security', 'upgrade', 'backup'].includes(sub) ? sub : 'site');
+      } else if (['probe', 'nodes', 'ping', 'users', 'theme', 'rules', 'traffic', 'alerts', 'settings'].includes(hash)) {
         switchTab(hash);
       } else {
         switchTab('traffic');
@@ -3516,10 +3559,88 @@
       }
     }
 
+    // Settings Accordion & Sub-Tab Switching
+    const SETTINGS_SUB_TITLES = {
+      site: '站点与品牌',
+      security: '账号与安全',
+      upgrade: '版本与升级',
+      backup: '备份与还原',
+    };
+
+    function syncSettingsMenuUI() {
+      const submenu = document.getElementById('settingsSubmenu');
+      const chevron = document.getElementById('settingsNavChevron');
+      const curSub = SETTINGS_SUB_TITLES[state.settingsSubTab] ? state.settingsSubTab : 'site';
+      if (submenu) submenu.classList.toggle('hidden', !state.settingsMenuExpanded);
+      if (chevron) chevron.classList.toggle('rotate-180', !!state.settingsMenuExpanded);
+
+      document.querySelectorAll('.settings-sub-item').forEach(btn => {
+        const isCur = state.activeTab === 'settings' && btn.getAttribute('data-settings-sub') === curSub;
+        btn.classList.toggle('bg-purple-100/80', isCur);
+        btn.classList.toggle('dark:bg-purple-950/50', isCur);
+        btn.classList.toggle('text-purple-700', isCur);
+        btn.classList.toggle('dark:text-purple-300', isCur);
+        btn.classList.toggle('font-bold', isCur);
+        btn.classList.toggle('text-slate-500', !isCur);
+        btn.classList.toggle('dark:text-slate-400', !isCur);
+      });
+
+      document.querySelectorAll('.settings-mobile-sub-item').forEach(btn => {
+        const isCur = btn.getAttribute('data-settings-mobile-sub') === curSub;
+        btn.classList.toggle('bg-purple-600', isCur);
+        btn.classList.toggle('text-white', isCur);
+        btn.classList.toggle('shadow-sm', isCur);
+        btn.classList.toggle('text-slate-500', !isCur);
+        btn.classList.toggle('dark:text-slate-400', !isCur);
+      });
+
+      document.querySelectorAll('.settings-sub-panel').forEach(p => {
+        p.classList.toggle('hidden', p.id !== `settings-panel-${curSub}`);
+      });
+
+      if (state.activeTab === 'settings') {
+        const titleEl = document.getElementById('mobileTitle');
+        if (titleEl) titleEl.textContent = `系统设置 · ${SETTINGS_SUB_TITLES[curSub] || '站点与品牌'}`;
+      }
+    }
+
+    function handleSettingsMenuClick() {
+      if (state.activeTab === 'settings') {
+        state.settingsMenuExpanded = !state.settingsMenuExpanded;
+        syncSettingsMenuUI();
+      } else {
+        state.settingsMenuExpanded = true;
+        switchSettingsSubTab(state.settingsSubTab || 'site');
+      }
+    }
+
+    function switchSettingsSubTab(subId) {
+      const targetSub = SETTINGS_SUB_TITLES[subId] ? subId : 'site';
+      state.settingsSubTab = targetSub;
+      localStorage.setItem('km_settings_subtab', targetSub);
+      state.settingsMenuExpanded = true;
+      if (state.activeTab !== 'settings') {
+        switchTab('settings');
+      } else {
+        window.location.hash = `settings-${targetSub}`;
+        syncSettingsMenuUI();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        initLucide();
+      }
+    }
+
     // Tab Switching
     function switchTab(tabId) {
       state.activeTab = tabId;
-      window.location.hash = tabId;
+      if (tabId === 'settings') {
+        const curSub = SETTINGS_SUB_TITLES[state.settingsSubTab] ? state.settingsSubTab : 'site';
+        state.settingsSubTab = curSub;
+        state.settingsMenuExpanded = true;
+        window.location.hash = `settings-${curSub}`;
+      } else {
+        state.settingsMenuExpanded = false;
+        window.location.hash = tabId;
+      }
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
       const activePanel = document.getElementById(`tab-${tabId}`);
       if (activePanel) activePanel.classList.remove('hidden');
@@ -3611,6 +3732,7 @@
         loadUsers();
       }
 
+      syncSettingsMenuUI();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       initLucide();
     }
