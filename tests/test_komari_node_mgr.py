@@ -179,7 +179,7 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             "/api/nodes",
             "/api/node-mgr/nodes",
             "/api/system/status",
-            "/api/bbr/status",
+            "/api/system/configs",
             "/api/ping-tasks",
             "/api/sub/rules",
             "/api/sub/rules/presets",
@@ -2556,6 +2556,8 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             "/api/node-mgr/system/branding",
         ):
             self.assertIn(token, adm_html)
+        self.assertNotIn('id="enableBbrBtn"', adm_html)
+        self.assertNotIn("/api/node-mgr/bbr/enable", adm_html)
 
         with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
             portal_html = f.read()

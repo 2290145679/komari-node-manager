@@ -808,17 +808,6 @@ rules:
             self._send_json(rankings)
             return
 
-        if path in ["/api/bbr/status", "/api/node-mgr/bbr/status"]:
-            try:
-                res = subprocess.run(["sysctl", "-n", "net.ipv4.tcp_congestion_control"], capture_output=True, text=True, timeout=2)
-                cc = res.stdout.strip()
-                q_res = subprocess.run(["sysctl", "-n", "net.core.default_qdisc"], capture_output=True, text=True, timeout=2)
-                qdisc = q_res.stdout.strip()
-                self._send_json({"ok": True, "enabled": cc == "bbr", "congestion_control": cc, "qdisc": qdisc})
-            except Exception as e:
-                self._send_json({"ok": False, "error": str(e)})
-            return
-
         if path in ["/api/system/status", "/api/node-mgr/system/status"]:
             has_ssl = os.path.exists(f"/etc/letsencrypt/live/{DOMAIN}/fullchain.pem") or os.path.exists(f"{CERT_DIR}/cert.pem")
             self._send_json({
@@ -882,6 +871,7 @@ rules:
             if os.path.exists(KOMARI_DB):
                 conn_k = sqlite3.connect(KOMARI_DB)
                 c_k = conn_k.cursor()
+                c_k.execute("CREATE TABLE IF NOT EXISTS configs (key TEXT PRIMARY KEY, value TEXT)")
                 c_k.execute("SELECT key, value FROM configs")
                 for k, v in c_k.fetchall():
                     try:
@@ -3344,21 +3334,6 @@ rules:
                 conn_k.commit()
                 conn_k.close()
             self._send_json({"ok": True})
-            return
-
-        if path in ["/api/bbr/enable", "/api/node-mgr/bbr/enable"]:
-            try:
-                subprocess.run(["modprobe", "tcp_bbr"], check=False, timeout=5)
-                if os.path.exists("/etc/sysctl.d"):
-                    with open("/etc/sysctl.d/99-bbr.conf", "w") as f:
-                        f.write("net.core.default_qdisc = fq\nnet.ipv4.tcp_congestion_control = bbr\n")
-                subprocess.run(["sysctl", "-w", "net.core.default_qdisc=fq"], check=False, timeout=5)
-                subprocess.run(["sysctl", "-w", "net.ipv4.tcp_congestion_control=bbr"], check=False, timeout=5)
-                if os.path.exists("/etc/sysctl.d/99-bbr.conf"):
-                    subprocess.run(["sysctl", "-p", "/etc/sysctl.d/99-bbr.conf"], check=False, timeout=5)
-                self._send_json({"ok": True})
-            except Exception as e:
-                self._send_json({"ok": False, "error": str(e)}, 500)
             return
 
         if path in ["/api/admin/password/change", "/api/node-mgr/admin/password/change"]:
