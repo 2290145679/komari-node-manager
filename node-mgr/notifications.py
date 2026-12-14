@@ -569,11 +569,11 @@ def check_and_notify_events():
                                     rule_key="server_expiration"
                                 )
 
-                # Traffic Limit Threshold
+                # Traffic Limit Threshold (based on proxy node traffic consumed)
                 if c_limit and c_limit > 0 and "traffic_threshold" in enabled_rules:
                     match_s = next((x for x in servers if x["uuid"] == c_uuid), None)
                     if match_s:
-                        used_bytes = match_s.get("traffic_total", 0)
+                        used_bytes = match_s.get("node_traffic_total", 0)
                         pct = (used_bytes / c_limit) * 100
                         cur_ym = now_dt.strftime("%Y-%m")
                         for th in enabled_rules["traffic_threshold"].get("thresholds", [80, 90, 100]):
@@ -582,8 +582,8 @@ def check_and_notify_events():
                                 if not get_state(th_key):
                                     set_state(th_key, "1")
                                     dispatch_notification(
-                                        title=f"📊 服务器流量使用已达 {th}% 预警",
-                                        message=f"<b>服务器</b>: <code>{c_name}</code>\n<b>已用流量</b>: {format_bytes(used_bytes)}\n<b>配额上限</b>: {format_bytes(c_limit)}\n<b>消耗比例</b>: <b>{pct:.1f}%</b>\n<b>注意</b>: 超出配额可能面临断网或限速，请留意流量分配！",
+                                        title=f"📊 节点流量使用已达 {th}% 预警",
+                                        message=f"<b>服务器</b>: <code>{c_name}</code>\n<b>经过节点已用流量</b>: {format_bytes(used_bytes)}\n<b>配额上限</b>: {format_bytes(c_limit)}\n<b>消耗比例</b>: <b>{pct:.1f}%</b>\n<b>注意</b>: 请留意节点配额分配！",
                                         level="danger" if th >= 100 else "warning",
                                         rule_key="traffic_threshold"
                                     )
@@ -640,11 +640,11 @@ def check_and_notify_events():
             set_state("last_daily_report_date", today_str)
             on_count = sum(1 for s in servers if s.get("singbox_online"))
             tot_s = len(servers)
-            tot_traffic = sum(s.get("traffic_total", 0) for s in servers)
+            tot_traffic = sum(s.get("node_traffic_total", 0) for s in servers)
 
             dispatch_notification(
                 title="📊 Komari 每日运维健康简报",
-                message=f"<b>监控服务器总数</b>: {tot_s} 台\n<b>Sing-box 在线</b>: {on_count} / {tot_s} 台\n<b>全网累计消耗</b>: {format_bytes(tot_traffic)}\n\n<i>所有节点监控服务运行正常，祝您今天使用愉快！</i>",
+                message=f"<b>监控服务器总数</b>: {tot_s} 台\n<b>Sing-box 在线</b>: {on_count} / {tot_s} 台\n<b>经过节点累计消耗</b>: {format_bytes(tot_traffic)}\n\n<i>所有节点监控服务运行正常，祝您今天使用愉快！</i>",
                 level="report",
                 rule_key="daily_report"
             )

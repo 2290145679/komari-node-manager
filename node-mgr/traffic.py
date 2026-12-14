@@ -715,9 +715,8 @@ def get_traffic_rankings(period_type="day", period_key=None, live_servers=None, 
             server_candidates,
             key=lambda s: (
                 1 if s["server_online"] else 0,
-                1 if s["rate_total"] > 0 else 0,
+                s["node_bytes"],
                 s["rate_total"],
-                max(s["node_bytes"], s["nic_bytes"]),
                 s["cpu_usage"],
             ),
         )
