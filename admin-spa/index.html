@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Komari Admin - 全能管理中心</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+  <link id="adminFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
   
   <!-- Local Assets with CDN Fallbacks -->
   <script src="/user/assets/tailwind.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
@@ -167,8 +167,8 @@
   <div id="loginOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-md hidden">
     <div class="bento-card w-full max-w-sm p-6 sm:p-8 bg-white dark:bg-zinc-900 shadow-2xl rounded-3xl border border-slate-200 dark:border-zinc-800">
       <div class="text-center mb-6">
-        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/25">
-          <span class="text-3xl">🌸</span>
+        <div id="loginBrandLogoBox" class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center text-3xl shadow-lg shadow-purple-500/25 overflow-hidden">
+          🌸
         </div>
         <h2 id="loginBrandTitle" class="text-xl sm:text-2xl font-black bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari 服务登录</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">支持管理员与多用户账号，系统将自动识别身份并进入对应中心</p>
@@ -210,8 +210,8 @@
   <aside class="hidden md:flex fixed top-0 left-0 bottom-0 w-64 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-xl border-r border-slate-200/80 dark:border-zinc-800 flex-col z-30 select-none">
     <!-- Brand -->
     <div class="h-20 flex items-center justify-between px-6 border-b border-slate-100 dark:border-zinc-800/80">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center text-xl shadow-md shadow-purple-500/20">
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="sidebarBrandLogoBox" class="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center text-xl shadow-md shadow-purple-500/20 overflow-hidden shrink-0">
           🌸
         </div>
         <div>
@@ -322,7 +322,7 @@
   <!-- ============================================================== -->
   <header class="md:hidden fixed top-0 inset-x-0 safe-top-bar bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-zinc-800 z-30 flex items-center justify-between px-4">
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-sm shadow-md shrink-0">🌸</div>
+      <div id="mobileBrandLogoBox" class="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-sm shadow-md shrink-0 overflow-hidden">🌸</div>
       <div class="flex flex-col min-w-0">
         <span id="mobileTitle" class="font-black text-sm text-slate-800 dark:text-slate-100 truncate">探针总览</span>
         <span id="mobileBrandSubtitle" class="text-[9px] text-slate-400 truncate">Komari Pro 管理中心</span>
@@ -1523,6 +1523,30 @@
           <div>
             <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">站点副标题 / 描述 (Description)</label>
             <input type="text" id="cfgSiteDesc" placeholder="A simple server monitor tool." class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="font-semibold text-slate-700 dark:text-slate-300">面板 Logo 图标 (支持 Emoji、图片链接或上传本地 PNG/JPG)</label>
+            <div class="flex flex-wrap items-center gap-1">
+              <button type="button" onclick="setPanelLogoInput('🌸')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">🌸</button>
+              <button type="button" onclick="setPanelLogoInput('🚀')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">🚀</button>
+              <button type="button" onclick="setPanelLogoInput('⚡')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">⚡</button>
+              <button type="button" onclick="setPanelLogoInput('☁️')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">☁️</button>
+              <button type="button" onclick="setPanelLogoInput('🛡️')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">🛡️</button>
+              <button type="button" onclick="setPanelLogoInput('🌐')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">🌐</button>
+              <button type="button" onclick="setPanelLogoInput('💎')" class="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-purple-400 text-sm">💎</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <div id="cfgPanelLogoPreview" class="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center text-xl shadow-sm overflow-hidden shrink-0">🌸</div>
+            <input type="text" id="cfgPanelLogo" oninput="updatePanelLogoPreview(this.value)" placeholder="输入 Emoji (如 🚀) 或图片 URL (https://...)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none">
+            <label class="px-3 py-2 rounded-xl font-bold text-purple-700 dark:text-purple-300 bg-purple-100/80 dark:bg-purple-950/60 hover:bg-purple-200/70 transition cursor-pointer shrink-0 flex items-center gap-1 btn-tap">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+              <span>上传图片</span>
+              <input type="file" id="cfgPanelLogoFile" accept="image/png,image/jpeg,image/webp,image/gif" onchange="handlePanelLogoFileSelect(event)" class="hidden">
+            </label>
           </div>
         </div>
 
@@ -3333,6 +3357,98 @@
       }
     };
 
+    function isSafeLogoImageSrc(val) {
+      const s = String(val || '').trim();
+      const low = s.toLowerCase();
+      if (low.startsWith('https://') || low.startsWith('http://') || (s.startsWith('/') && !s.startsWith('//'))) {
+        return true;
+      }
+      return /^data:image\/(png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=]+$/i.test(s);
+    }
+
+    function renderBrandLogoInto(el, rawLogo) {
+      if (!el) return;
+      const val = String(rawLogo || '').trim() || '🌸';
+      if (isSafeLogoImageSrc(val)) {
+        el.textContent = '';
+        const img = document.createElement('img');
+        img.src = val;
+        img.alt = 'Logo';
+        img.className = 'w-full h-full object-cover';
+        el.appendChild(img);
+      } else {
+        el.textContent = val.slice(0, 8);
+      }
+    }
+
+    function applyPanelBrandLogo(rawLogo) {
+      const val = String(rawLogo || '').trim() || '🌸';
+      state.panelLogo = val;
+      try { localStorage.setItem('km_panel_logo', val); } catch (e) {}
+      renderBrandLogoInto(document.getElementById('sidebarBrandLogoBox'), val);
+      renderBrandLogoInto(document.getElementById('mobileBrandLogoBox'), val);
+      renderBrandLogoInto(document.getElementById('loginBrandLogoBox'), val);
+      renderBrandLogoInto(document.getElementById('cfgPanelLogoPreview'), val);
+      const fav = document.getElementById('adminFavicon');
+      if (fav) {
+        if (isSafeLogoImageSrc(val)) {
+          fav.href = val;
+        } else {
+          const safeTxt = encodeURIComponent(val.slice(0, 4).replace(/[<>&"']/g, ''));
+          fav.href = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${safeTxt || '🌸'}</text></svg>`;
+        }
+      }
+    }
+
+    function updatePanelLogoPreview(val) {
+      renderBrandLogoInto(document.getElementById('cfgPanelLogoPreview'), val);
+    }
+
+    function setPanelLogoInput(val) {
+      const inp = document.getElementById('cfgPanelLogo');
+      if (inp) inp.value = val;
+      updatePanelLogoPreview(val);
+    }
+
+    function handlePanelLogoFileSelect(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      if (!file.type || !file.type.startsWith('image/')) {
+        showToast('请选择 PNG / JPG / WebP 图片文件', 'warn');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 128;
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+            const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+            const cvs = document.createElement('canvas');
+            cvs.width = w;
+            cvs.height = h;
+            const ctx = cvs.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = cvs.toDataURL('image/png');
+            if (dataUrl.length > 260000) {
+              showToast('图片压缩后仍过大，请换一张小一点的图标', 'warn');
+              return;
+            }
+            setPanelLogoInput(dataUrl);
+            showToast('✅ 图标已载入预览，请点击右上角【保存设置】生效', 'info');
+          } catch (err) {
+            showToast('图标处理失败: ' + err.message, 'error');
+          }
+        };
+        img.onerror = () => showToast('无法读取该图片文件', 'error');
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
     function applyPanelBrandName(rawName) {
       const name = String(rawName || '').trim().slice(0, 64) || 'Komari Pro';
       state.panelName = name;
@@ -3349,8 +3465,9 @@
     async function loadPublicBranding() {
       try {
         const res = await fetch('/api/node-mgr/system/branding').then(r => r.json());
-        if (res && res.ok && res.panel_name) {
-          applyPanelBrandName(res.panel_name);
+        if (res && res.ok) {
+          if (res.panel_name) applyPanelBrandName(res.panel_name);
+          if (res.panel_logo) applyPanelBrandLogo(res.panel_logo);
         }
       } catch (e) {}
     }
@@ -3360,6 +3477,7 @@
       initTheme();
       initLucide();
       applyPanelBrandName(localStorage.getItem('km_panel_name') || 'Komari Pro');
+      applyPanelBrandLogo(localStorage.getItem('km_panel_logo') || '🌸');
       loadPublicBranding();
       if (state.trafficChartCollapsed) applyTrafficChartVisibility();
       const hash = window.location.hash.replace('#', '');
@@ -9065,6 +9183,10 @@
           const elPanel = document.getElementById('cfgPanelName');
           if (elPanel) elPanel.value = pName;
           applyPanelBrandName(pName);
+          const pLogo = String(res.configs.panel_logo || '').trim() || '🌸';
+          const elLogo = document.getElementById('cfgPanelLogo');
+          if (elLogo) elLogo.value = pLogo;
+          applyPanelBrandLogo(pLogo);
           if (res.configs.sitename) document.getElementById('cfgSiteName').value = res.configs.sitename;
           if (res.configs.description) document.getElementById('cfgSiteDesc').value = res.configs.description;
           if (res.configs.expire_notification_lead_days !== undefined) {
@@ -9087,8 +9209,10 @@
 
     async function saveSystemConfigs() {
       const panelNameVal = (document.getElementById('cfgPanelName')?.value || '').trim().slice(0, 64) || 'Komari Pro';
+      const panelLogoVal = (document.getElementById('cfgPanelLogo')?.value || '').trim() || '🌸';
       const payload = {
         panel_name: panelNameVal,
+        panel_logo: panelLogoVal,
         sitename: document.getElementById('cfgSiteName').value.trim() || 'Komari',
         description: document.getElementById('cfgSiteDesc').value.trim() || '',
         expire_notification_lead_days: parseInt(document.getElementById('cfgExpireDays').value) || 7,
@@ -9105,6 +9229,7 @@
         }).then(r => r.json());
         if (res.ok) {
           applyPanelBrandName(panelNameVal);
+          applyPanelBrandLogo(panelLogoVal);
           showToast('🎉 站点全局基本信息与告警阈值配置已保存！', 'success');
           loadSystemConfigs();
         } else {

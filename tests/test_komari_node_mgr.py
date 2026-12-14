@@ -2481,7 +2481,9 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             headers={"X-Forwarded-For": "203.0.113.99"},
         )
         self.assertEqual(st_pub0, 200)
-        self.assertEqual(json.loads(raw_pub0.decode("utf-8"))["panel_name"], "Komari Pro")
+        pub0 = json.loads(raw_pub0.decode("utf-8"))
+        self.assertEqual(pub0["panel_name"], "Komari Pro")
+        self.assertEqual(pub0["panel_logo"], "🌸")
 
         # 2. Unauthenticated write to /api/node-mgr/system/configs is rejected (401)
         st_unauth, _, _ = self._request(
@@ -2492,12 +2494,12 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         )
         self.assertEqual(st_unauth, 401)
 
-        # 3. Admin saves custom panel_name -> both public branding & admin configs reflect it
+        # 3. Admin saves custom panel_name & panel_logo -> both public branding & admin configs reflect it
         adm_hdrs = {"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key}
         st_save, _, raw_save = self._request(
             "POST",
             "/api/node-mgr/system/configs",
-            body={"panel_name": "SkyCloud Pro"},
+            body={"panel_name": "SkyCloud Pro", "panel_logo": "🚀"},
             headers=adm_hdrs,
         )
         self.assertEqual(st_save, 200)
@@ -2509,7 +2511,28 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             headers={"X-Forwarded-For": "203.0.113.99"},
         )
         self.assertEqual(st_pub1, 200)
-        self.assertEqual(json.loads(raw_pub1.decode("utf-8"))["panel_name"], "SkyCloud Pro")
+        pub1 = json.loads(raw_pub1.decode("utf-8"))
+        self.assertEqual(pub1["panel_name"], "SkyCloud Pro")
+        self.assertEqual(pub1["panel_logo"], "🚀")
+
+        # Image URL logo works and unsafe SVG/script URI falls back to default
+        self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"panel_logo": "https://example.com/logo.png"},
+            headers=adm_hdrs,
+        )
+        _, _, raw_pub2 = self._request("GET", "/api/node-mgr/system/branding", headers={"X-Forwarded-For": "203.0.113.99"})
+        self.assertEqual(json.loads(raw_pub2.decode("utf-8"))["panel_logo"], "https://example.com/logo.png")
+
+        self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"panel_logo": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="},
+            headers=adm_hdrs,
+        )
+        _, _, raw_pub3 = self._request("GET", "/api/node-mgr/system/branding", headers={"X-Forwarded-For": "203.0.113.99"})
+        self.assertEqual(json.loads(raw_pub3.decode("utf-8"))["panel_logo"], "🌸")
 
         st_cfg, _, raw_cfg = self._request("GET", "/api/node-mgr/system/configs", headers=adm_hdrs)
         self.assertEqual(st_cfg, 200)
@@ -2520,17 +2543,29 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             adm_html = f.read()
         for token in (
             'id="cfgPanelName"',
+            'id="cfgPanelLogo"',
+            'id="cfgPanelLogoFile"',
             'id="sidebarBrandTitle"',
+            'id="sidebarBrandLogoBox"',
             'id="mobileBrandSubtitle"',
+            'id="mobileBrandLogoBox"',
             'id="loginBrandTitle"',
+            'id="loginBrandLogoBox"',
             "function applyPanelBrandName",
+            "function applyPanelBrandLogo",
             "/api/node-mgr/system/branding",
         ):
             self.assertIn(token, adm_html)
 
         with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
             portal_html = f.read()
-        for token in ('id="portalBrandTitle"', "function applyPortalBrand", "/api/node-mgr/system/branding"):
+        for token in (
+            'id="portalBrandTitle"',
+            'id="portalHeaderLogoBox"',
+            'id="portalLoginLogoBox"',
+            "function applyPortalBrand",
+            "/api/node-mgr/system/branding",
+        ):
             self.assertIn(token, portal_html)
 
 

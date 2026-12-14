@@ -1554,6 +1554,46 @@ def get_panel_name():
     return default_name
 
 
+_SAFE_LOGO_DATA_RE = re.compile(r"^data:image/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$")
+
+
+def sanitize_panel_logo(raw_val):
+    """Validate and normalize custom panel logo (emoji, safe http/relative URL, or raster data URI)."""
+    default_logo = "🌸"
+    s = str(raw_val or "").strip()
+    if not s:
+        return default_logo
+    low = s.lower()
+    if low.startswith(("https://", "http://")) or (s.startswith("/") and not s.startswith("//")):
+        cleaned = re.sub(r"[\s<>\"'\x00-\x1f\x7f]", "", s)[:512]
+        return cleaned or default_logo
+    if low.startswith("data:image/"):
+        compact = re.sub(r"\s+", "", s)
+        if len(compact) <= 262144 and _SAFE_LOGO_DATA_RE.match(compact):
+            return compact
+        return default_logo
+    cleaned = re.sub(r"[\x00-\x1f\x7f<>\"']", "", s).strip()[:8]
+    return cleaned or default_logo
+
+
+def get_panel_logo():
+    """Return customized panel logo from komari configs, defaulting to '🌸'."""
+    try:
+        if KOMARI_DB and os.path.exists(KOMARI_DB):
+            with _db_conn(KOMARI_DB) as conn_k:
+                row = conn_k.execute("SELECT value FROM configs WHERE key = 'panel_logo'").fetchone()
+                if row and row[0] is not None:
+                    raw = row[0]
+                    try:
+                        val = json.loads(raw)
+                    except Exception:
+                        val = raw
+                    return sanitize_panel_logo(val)
+    except Exception:
+        pass
+    return "🌸"
+
+
 def get_user_device_stats_map(now_ts=None):
     """Return active device counts and recent session metadata keyed by sub_id."""
     now = int(now_ts or time.time())

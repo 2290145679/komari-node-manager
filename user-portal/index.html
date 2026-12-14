@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>用户中心 · Komari Pro</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+  <link id="portalFavicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
   
   <!-- Local Assets with CDN Fallbacks -->
   <script src="/user/assets/tailwind.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
@@ -76,7 +76,7 @@
   <header class="sticky top-0 z-40 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border-b border-slate-200/80 dark:border-zinc-800/80">
     <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center text-white shadow-sm shadow-pink-500/20 text-sm">
+        <div id="portalHeaderLogoBox" class="w-8 h-8 rounded-xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center text-white shadow-sm shadow-pink-500/20 text-sm overflow-hidden shrink-0">
           🌸
         </div>
         <div>
@@ -109,7 +109,7 @@
     <!-- 1. LOGIN VIEW (Shown when no token) -->
     <div id="loginView" class="hidden py-8 sm:py-16">
       <div class="max-w-md mx-auto bento-card p-6 sm:p-8 shadow-xl shadow-pink-500/5 text-center space-y-6">
-        <div class="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 flex items-center justify-center text-3xl shadow-lg shadow-pink-500/25">
+        <div id="portalLoginLogoBox" class="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-pink-400 via-purple-500 to-indigo-600 flex items-center justify-center text-3xl shadow-lg shadow-pink-500/25 overflow-hidden">
           🌸
         </div>
         <div>
@@ -848,20 +848,55 @@
       }
     }
 
-    function applyPortalBrand(rawName) {
-      const name = String(rawName || '').trim().slice(0, 64) || 'Komari Pro';
-      try { localStorage.setItem('km_panel_name', name); } catch (e) {}
-      document.title = `用户中心 · ${name}`;
-      const el = document.getElementById('portalBrandTitle');
-      if (el) el.textContent = name;
+    function isSafePortalLogoSrc(val) {
+      const s = String(val || '').trim();
+      const low = s.toLowerCase();
+      if (low.startsWith('https://') || low.startsWith('http://') || (s.startsWith('/') && !s.startsWith('//'))) return true;
+      return /^data:image\/(png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=]+$/i.test(s);
+    }
+
+    function renderPortalLogoBox(el, val) {
+      if (!el) return;
+      const logo = String(val || '').trim() || '🌸';
+      if (isSafePortalLogoSrc(logo)) {
+        el.textContent = '';
+        const img = document.createElement('img');
+        img.src = logo;
+        img.alt = 'Logo';
+        img.className = 'w-full h-full object-cover';
+        el.appendChild(img);
+      } else {
+        el.textContent = logo.slice(0, 8);
+      }
+    }
+
+    function applyPortalBrand(rawName, rawLogo) {
+      if (rawName !== undefined && rawName !== null) {
+        const name = String(rawName || '').trim().slice(0, 64) || 'Komari Pro';
+        try { localStorage.setItem('km_panel_name', name); } catch (e) {}
+        document.title = `用户中心 · ${name}`;
+        const el = document.getElementById('portalBrandTitle');
+        if (el) el.textContent = name;
+      }
+      if (rawLogo !== undefined && rawLogo !== null) {
+        const logo = String(rawLogo || '').trim() || '🌸';
+        try { localStorage.setItem('km_panel_logo', logo); } catch (e) {}
+        renderPortalLogoBox(document.getElementById('portalHeaderLogoBox'), logo);
+        renderPortalLogoBox(document.getElementById('portalLoginLogoBox'), logo);
+        const fav = document.getElementById('portalFavicon');
+        if (fav) {
+          if (isSafePortalLogoSrc(logo)) fav.href = logo;
+          else fav.href = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${encodeURIComponent(logo.slice(0, 4).replace(/[<>&"']/g, '')) || '🌸'}</text></svg>`;
+        }
+      }
     }
 
     // Initialize on load
     document.addEventListener('DOMContentLoaded', () => {
       initTheme();
-      applyPortalBrand(localStorage.getItem('km_panel_name') || 'Komari Pro');
+      applyPortalBrand(localStorage.getItem('km_panel_name') || 'Komari Pro', localStorage.getItem('km_panel_logo') || '🌸');
       fetch('/api/node-mgr/system/branding').then(r => r.json()).then(res => {
-        if (res && res.ok && res.panel_name) applyPortalBrand(res.panel_name);
+        if (res && res.ok) applyPortalBrand(res.panel_name, res.panel_logo);
       }).catch(() => {});
       const urlParams = new URLSearchParams(window.location.search);
       const tokenFromUrl = urlParams.get('token');

@@ -874,7 +874,7 @@ rules:
             return
 
         if path in ["/api/system/branding", "/api/node-mgr/system/branding"]:
-            self._send_json({"ok": True, "panel_name": get_panel_name()})
+            self._send_json({"ok": True, "panel_name": get_panel_name(), "panel_logo": get_panel_logo()})
             return
 
         if path in ["/api/system/configs", "/api/node-mgr/system/configs"]:
@@ -890,6 +890,7 @@ rules:
                         configs[k] = v
                 conn_k.close()
             configs.setdefault("panel_name", get_panel_name())
+            configs["panel_logo"] = sanitize_panel_logo(configs.get("panel_logo"))
             self._send_json({"ok": True, "configs": configs})
             return
 
@@ -3220,6 +3221,8 @@ rules:
                 for k, v in body.items():
                     if k == "panel_name":
                         v = str(v or "").strip()[:64] or "Komari Pro"
+                    elif k == "panel_logo":
+                        v = sanitize_panel_logo(v)
                     val_str = json.dumps(v)
                     c_k.execute("INSERT OR REPLACE INTO configs (key, value) VALUES (?, ?)", (k, val_str))
                 conn_k.commit()
