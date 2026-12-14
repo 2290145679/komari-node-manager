@@ -20,7 +20,7 @@ import shutil
 import html
 import hashlib
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
@@ -57,12 +57,16 @@ from server_ops import *  # noqa: F401,F403
 from server_ops import _schedule_async_probe  # noqa: F401
 import notifications
 from notifications import *  # noqa: F401,F403
+import email_ops
+from email_ops import *  # noqa: F401,F403
 
 _DL_CACHE_LOCK = threading.Lock()
 _ADMIN_AUTH_LOCK = threading.Lock()
 _ADMIN_AUTH_FAILS = {}
 _ADMIN_LOGIN_LOCK = threading.Lock()
 _ADMIN_LOGIN_FAILS = {}
+_USER_REG_LOCK = threading.Lock()
+_USER_REG_FAILS = {}
 _RELEASE_ARTIFACT_URLS = {
     "komari-agent-linux-amd64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-amd64",
     "komari-agent-linux-arm64": "https://github.com/komari-monitor/komari-agent/releases/latest/download/komari-agent-linux-arm64",
@@ -881,7 +885,25 @@ rules:
                 conn_k.close()
             configs.setdefault("panel_name", get_panel_name())
             configs["panel_logo"] = sanitize_panel_logo(configs.get("panel_logo"))
-            self._send_json({"ok": True, "configs": configs})
+            reg_cfg = email_ops.get_registration_configs()
+            for rk, rv in reg_cfg.items():
+                if rk == "smtp_pass":
+                    configs["smtp_pass"] = ""
+                    configs["smtp_pass_set"] = bool(rv)
+                else:
+                    configs[rk] = rv
+            self._send_json({"ok": True, "configs": configs, "email_templates": email_ops.EMAIL_TEMPLATES})
+            return
+
+        if path in ["/api/system/email-templates", "/api/node-mgr/system/email-templates"]:
+            pname = get_panel_name()
+            previews = {
+                t["id"]: email_ops.render_verification_email(
+                    t["id"], "683921", panel_name=pname, to_email="user@example.com"
+                )["html"]
+                for t in email_ops.EMAIL_TEMPLATES
+            }
+            self._send_json({"ok": True, "templates": email_ops.EMAIL_TEMPLATES, "previews": previews})
             return
 
         # Theme Management & Market GET Endpoints
@@ -1411,6 +1433,18 @@ rules:
             self._send_json({"ok": True, "token": token, "sub_url": f"{req_proto}://{req_dom}/sub/{token}{frag}", "profile_title": base_title})
             return
 
+        # Public User Portal Registration Config Endpoint
+        if path in ["/api/user/register-config", "/api/node-mgr/user/register-config"]:
+            reg_cfg = email_ops.get_registration_configs()
+            self._send_json({
+                "ok": True,
+                "registration_enabled": bool(reg_cfg["registration_enabled"]),
+                "require_email_verify": bool(reg_cfg["register_require_email_verify"]),
+                "smtp_ready": email_ops.is_smtp_configured(reg_cfg),
+                "email_whitelist": reg_cfg["register_email_whitelist"],
+            })
+            return
+
         # Public User Portal Info Endpoint
         if path in ["/api/user/info", "/api/node-mgr/user/info"]:
             token = query.get("token", [""])[0].strip()
@@ -1794,7 +1828,12 @@ rules:
                 self._handle_admin_unauthorized(query)
                 return
 
-        if path in ["/api/user/login", "/api/node-mgr/user/login", "/api/admin/login", "/api/node-mgr/admin/login"]:
+        if path in [
+            "/api/user/login", "/api/node-mgr/user/login",
+            "/api/user/register", "/api/node-mgr/user/register",
+            "/api/user/register/send-code", "/api/node-mgr/user/register/send-code",
+            "/api/admin/login", "/api/node-mgr/admin/login",
+        ]:
             max_body_bytes = 64 * 1024
         elif path.startswith("/api/agent/") or path.startswith("/api/node-mgr/agent/"):
             max_body_bytes = 2 * 1024 * 1024
@@ -2166,6 +2205,169 @@ rules:
                 "user": user_info,
                 "nodes": user_nodes
             })
+            return
+
+        # Public User Portal Send Email Verification Code Endpoint
+        if path in ["/api/user/register/send-code", "/api/node-mgr/user/register/send-code"]:
+            reg_cfg = email_ops.get_registration_configs()
+            if not reg_cfg["registration_enabled"]:
+                self._send_json({"ok": False, "error": "管理员暂未开放自主注册"}, 403)
+                return
+            if not reg_cfg["register_require_email_verify"]:
+                self._send_json({"ok": False, "error": "当前无需邮箱验证码，可直接提交注册"}, 400)
+                return
+
+            email = str(body.get("email") or "").strip().lower()
+            if not email_ops.is_valid_email(email):
+                self._send_json({"ok": False, "error": "请输入有效的电子邮箱地址"}, 400)
+                return
+            if not email_ops.is_email_domain_allowed(email, reg_cfg["register_email_whitelist"]):
+                self._send_json({"ok": False, "error": f"当前仅允许以下邮箱后缀注册：{reg_cfg['register_email_whitelist']}"}, 400)
+                return
+            if not email_ops.is_smtp_configured(reg_cfg):
+                self._send_json({"ok": False, "error": "发信邮箱尚未配置完成，请联系管理员"}, 503)
+                return
+
+            with _db_conn(NODES_DB) as conn:
+                c = conn.cursor()
+                c.execute("PRAGMA table_info(subscriptions)")
+                cols = [r[1] for r in c.fetchall()]
+                if "email" in cols:
+                    c.execute("SELECT id FROM subscriptions WHERE LOWER(email) = LOWER(?) LIMIT 1", (email,))
+                    if c.fetchone():
+                        self._send_json({"ok": False, "error": "该邮箱已被注册，请直接登录或更换其他邮箱"}, 400)
+                        return
+
+            client_ip = self.get_client_ip() or "unknown"
+            ok_code, code_or_err, wait_sec = email_ops.issue_verification_code(email, client_ip=client_ip)
+            if not ok_code:
+                status_c = 429 if wait_sec > 0 else 400
+                self._send_json({"ok": False, "error": code_or_err, "retry_after": wait_sec}, status_c)
+                return
+
+            pname = get_panel_name()
+            smtp_cfg = dict(reg_cfg)
+            if not smtp_cfg.get("smtp_from_name"):
+                smtp_cfg["smtp_from_name"] = pname
+            rendered = email_ops.render_verification_email(
+                reg_cfg["register_email_template"], code_or_err, panel_name=pname, to_email=email
+            )
+            try:
+                email_ops.send_smtp_email(smtp_cfg, email, rendered["subject"], rendered["html"], rendered["text"])
+            except Exception as ex:
+                try:
+                    with _db_conn(NODES_DB) as conn:
+                        email_ops.ensure_email_verify_table(conn)
+                        conn.execute("UPDATE email_verify_codes SET used = 1 WHERE email = ? AND used = 0", (email,))
+                        conn.commit()
+                except Exception:
+                    pass
+                self._send_json({"ok": False, "error": f"验证码发送失败: {ex}"}, 500)
+                return
+
+            self._send_json({"ok": True, "message": "验证码已发送至您的邮箱，请注意查收（10 分钟内有效）"})
+            return
+
+        # Public User Portal Self-Registration Endpoint
+        if path in ["/api/user/register", "/api/node-mgr/user/register"]:
+            reg_cfg = email_ops.get_registration_configs()
+            if not reg_cfg["registration_enabled"]:
+                self._send_json({"ok": False, "error": "管理员暂未开放自主注册"}, 403)
+                return
+
+            client_ip = self.get_client_ip() or "unknown"
+            now_ts = time.time()
+            with _USER_REG_LOCK:
+                recent_regs = [t for t in _USER_REG_FAILS.get(client_ip, []) if now_ts - t < 300]
+                _USER_REG_FAILS[client_ip] = recent_regs
+                if len(recent_regs) >= 10:
+                    self._send_json({"ok": False, "error": "注册操作过于频繁，请 5 分钟后再试"}, 429)
+                    return
+                recent_regs.append(now_ts)
+
+            username = str(body.get("username") or "").strip()
+            password = str(body.get("password") or "").strip()
+            email = str(body.get("email") or "").strip().lower()
+            email_code = str(body.get("email_code") or "").strip()
+
+            if not username or not re.match(r"^[a-zA-Z0-9_]{3,32}$", username):
+                self._send_json({"ok": False, "error": "用户名需为 3~32 位英文字母、数字或下划线"}, 400)
+                return
+            if len(password) < 6 or len(password) > 128:
+                self._send_json({"ok": False, "error": "密码长度需在 6~128 位之间"}, 400)
+                return
+            if not email_ops.is_valid_email(email):
+                self._send_json({"ok": False, "error": "请输入有效的电子邮箱地址"}, 400)
+                return
+            if not email_ops.is_email_domain_allowed(email, reg_cfg["register_email_whitelist"]):
+                self._send_json({"ok": False, "error": f"当前仅允许以下邮箱后缀注册：{reg_cfg['register_email_whitelist']}"}, 400)
+                return
+
+            # Pre-check username/email uniqueness before consuming verification code
+            with _db_conn(NODES_DB) as conn:
+                c = conn.cursor()
+                c.execute("PRAGMA table_info(subscriptions)")
+                cols = [r[1] for r in c.fetchall()]
+                if "username" in cols:
+                    c.execute("SELECT id FROM subscriptions WHERE LOWER(username) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1", (username, username))
+                    if c.fetchone():
+                        self._send_json({"ok": False, "error": f"用户名 '{username}' 已被注册，请更换"}, 400)
+                        return
+                if "email" in cols:
+                    c.execute("SELECT id FROM subscriptions WHERE LOWER(email) = LOWER(?) LIMIT 1", (email,))
+                    if c.fetchone():
+                        self._send_json({"ok": False, "error": "该邮箱已被注册，请直接登录"}, 400)
+                        return
+
+            if reg_cfg["register_require_email_verify"]:
+                ok_v, err_v = email_ops.verify_and_consume_code(email, email_code)
+                if not ok_v:
+                    self._send_json({"ok": False, "error": err_v}, 400)
+                    return
+
+            limit_gb = float(reg_cfg["register_default_traffic_gb"] or 0)
+            limit_bytes = int(limit_gb * (1024 ** 3)) if limit_gb > 0 else 0
+            exp_days = int(reg_cfg["register_default_expire_days"] or 0)
+            expire_time = (datetime.now() + timedelta(days=exp_days)).strftime("%Y-%m-%d") if exp_days > 0 else ""
+            max_devices = max(0, min(9999, int(reg_cfg["register_default_max_devices"] or 0)))
+
+            new_tok = secrets.token_hex(16)
+            new_uuid = str(uuid.uuid4())
+            with _db_conn(NODES_DB) as conn:
+                c = conn.cursor()
+                c.execute("PRAGMA table_info(subscriptions)")
+                cols = [r[1] for r in c.fetchall()]
+                if "username" in cols:
+                    c.execute("SELECT id FROM subscriptions WHERE LOWER(username) = LOWER(?) LIMIT 1", (username,))
+                    if c.fetchone():
+                        self._send_json({"ok": False, "error": f"用户名 '{username}' 已被注册，请更换"}, 400)
+                        return
+                if "email" in cols:
+                    c.execute("SELECT id FROM subscriptions WHERE LOWER(email) = LOWER(?) LIMIT 1", (email,))
+                    if c.fetchone():
+                        self._send_json({"ok": False, "error": "该邮箱已被注册，请直接登录"}, 400)
+                        return
+                if "email" not in cols:
+                    try:
+                        c.execute("ALTER TABLE subscriptions ADD COLUMN email TEXT DEFAULT ''")
+                    except Exception:
+                        pass
+                c.execute(
+                    """
+                    INSERT INTO subscriptions
+                        (token, name, username, password, email, enabled, remark, user_uuid, traffic_limit_bytes, traffic_used_bytes, expire_time, max_devices)
+                    VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, 0, ?, ?)
+                    """,
+                    (new_tok, username, username, hash_user_password(password), email, "自助注册", new_uuid, limit_bytes, expire_time, max_devices),
+                )
+                new_sub_id = c.lastrowid
+                conn.commit()
+
+            get_active_user_uuids(force_refresh=True)
+            device_key = extract_portal_device_key(self, body=body, query=query)
+            check_and_register_portal_device(new_sub_id, device_key, client_ip=client_ip)
+            user_info, user_nodes = get_user_portal_payload(new_tok, domain=self.get_req_domain(), proto=self.get_req_proto())
+            self._send_json({"ok": True, "token": new_tok, "user": user_info, "nodes": user_nodes})
             return
 
         # Public User Self-Service Reset Subscription Endpoint (invalidates old token & UUID)
@@ -3208,16 +3410,73 @@ rules:
                 conn_k = sqlite3.connect(KOMARI_DB)
                 c_k = conn_k.cursor()
                 c_k.execute("CREATE TABLE IF NOT EXISTS configs (key TEXT PRIMARY KEY, value TEXT)")
+                clear_smtp_pass = bool(body.get("smtp_pass_clear"))
                 for k, v in body.items():
-                    if k == "panel_name":
+                    if k in ("smtp_pass_clear", "smtp_pass_set", "email_templates"):
+                        continue
+                    if k == "smtp_pass":
+                        if not str(v or "") and not clear_smtp_pass:
+                            continue
+                        v = "" if clear_smtp_pass else str(v or "")
+                    elif k == "panel_name":
                         v = str(v or "").strip()[:64] or "Komari Pro"
                     elif k == "panel_logo":
                         v = sanitize_panel_logo(v)
+                    elif k == "register_email_template":
+                        v = email_ops.sanitize_email_template_id(v)
+                    elif k in ("registration_enabled", "register_require_email_verify"):
+                        v = email_ops._as_bool(v, k == "register_require_email_verify")
+                    elif k == "register_default_traffic_gb":
+                        try:
+                            v = max(0.0, float(v or 0))
+                        except (TypeError, ValueError):
+                            v = 5.0
+                    elif k in ("register_default_expire_days", "register_default_max_devices"):
+                        try:
+                            v = max(0, int(v or 0))
+                        except (TypeError, ValueError):
+                            v = 0
+                    elif k == "smtp_port":
+                        try:
+                            v = max(1, min(65535, int(v or 465)))
+                        except (TypeError, ValueError):
+                            v = 465
+                    elif k == "smtp_security":
+                        sec = str(v or "ssl").strip().lower()
+                        v = sec if sec in ("ssl", "starttls", "none") else "ssl"
                     val_str = json.dumps(v)
                     c_k.execute("INSERT OR REPLACE INTO configs (key, value) VALUES (?, ?)", (k, val_str))
                 conn_k.commit()
                 conn_k.close()
             self._send_json({"ok": True})
+            return
+
+        if path in ["/api/system/test-email", "/api/node-mgr/system/test-email"]:
+            to_email = str(body.get("to_email") or "").strip().lower()
+            if not email_ops.is_valid_email(to_email):
+                self._send_json({"ok": False, "error": "请输入有效的测试收件邮箱地址"}, 400)
+                return
+            saved_cfg = email_ops.get_registration_configs()
+            smtp_cfg = {
+                "smtp_host": str(body.get("smtp_host") if body.get("smtp_host") is not None else saved_cfg["smtp_host"]).strip(),
+                "smtp_port": int(body.get("smtp_port") or saved_cfg["smtp_port"] or 465),
+                "smtp_security": str(body.get("smtp_security") or saved_cfg["smtp_security"] or "ssl").strip().lower(),
+                "smtp_user": str(body.get("smtp_user") if body.get("smtp_user") is not None else saved_cfg["smtp_user"]).strip(),
+                "smtp_pass": str(body.get("smtp_pass") or "") or saved_cfg["smtp_pass"],
+                "smtp_from_name": str(body.get("smtp_from_name") if body.get("smtp_from_name") is not None else saved_cfg["smtp_from_name"]).strip(),
+            }
+            if not smtp_cfg["smtp_from_name"]:
+                smtp_cfg["smtp_from_name"] = get_panel_name()
+            tid = email_ops.sanitize_email_template_id(body.get("template_id") or saved_cfg["register_email_template"])
+            rendered = email_ops.render_verification_email(
+                tid, "888888", panel_name=get_panel_name(), to_email=to_email, is_test=True
+            )
+            try:
+                email_ops.send_smtp_email(smtp_cfg, to_email, rendered["subject"], rendered["html"], rendered["text"])
+            except Exception as ex:
+                self._send_json({"ok": False, "error": f"测试邮件发送失败: {ex}"}, 400)
+                return
+            self._send_json({"ok": True, "message": f"测试验证码邮件已发送至 {to_email}，请查收"})
             return
 
         # Theme Management & Market POST Endpoints
@@ -3486,7 +3745,7 @@ rules:
 
                     # 2. Update backend modules safely with syntax validation
                     mkdir -p /tmp/node_mgr_upd
-                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py ssh_ops.py server.py; do
+                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py ssh_ops.py server.py; do
                         curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/node-mgr/${{mod_f}}" -o "/tmp/node_mgr_upd/${{mod_f}}"
                     done
                     if python3 -m py_compile /tmp/node_mgr_upd/*.py >/dev/null 2>&1; then

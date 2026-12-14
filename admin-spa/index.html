@@ -307,6 +307,10 @@
             <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i>
             <span class="truncate">账号与安全</span>
           </button>
+          <button type="button" onclick="switchSettingsSubTab('register')" data-settings-sub="register" class="settings-sub-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition btn-tap">
+            <i data-lucide="mail-check" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="truncate">注册与发信</span>
+          </button>
           <button type="button" onclick="switchSettingsSubTab('upgrade')" data-settings-sub="upgrade" class="settings-sub-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition btn-tap">
             <i data-lucide="rocket" class="w-3.5 h-3.5 shrink-0"></i>
             <span class="truncate">版本与升级</span>
@@ -1336,6 +1340,7 @@
       <div id="settingsMobileSubNav" class="md:hidden bento-card p-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar">
         <button type="button" onclick="switchSettingsSubTab('site')" data-settings-mobile-sub="site" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">🌐 站点品牌</button>
         <button type="button" onclick="switchSettingsSubTab('security')" data-settings-mobile-sub="security" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">🛡️ 账号安全</button>
+        <button type="button" onclick="switchSettingsSubTab('register')" data-settings-mobile-sub="register" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">📧 注册发信</button>
         <button type="button" onclick="switchSettingsSubTab('upgrade')" data-settings-mobile-sub="upgrade" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">🚀 版本升级</button>
         <button type="button" onclick="switchSettingsSubTab('backup')" data-settings-mobile-sub="backup" class="settings-mobile-sub-item flex-1 min-w-[78px] px-2.5 py-2 rounded-xl text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap transition btn-tap">💾 备份还原</button>
       </div>
@@ -1586,6 +1591,148 @@
           </label>
         </div>
       </div>
+      </div>
+
+      <!-- Sub-panel 5: 注册与发信 -->
+      <div id="settings-panel-register" class="settings-sub-panel space-y-4 hidden">
+        <!-- Registration Policy & Default Quota -->
+        <div class="bento-card p-5 space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-100 dark:border-zinc-800">
+            <div>
+              <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <span>📝 用户自主注册与默认配额</span>
+                <span id="regStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500">已关闭</span>
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">默认处于关闭状态；开启后，用户门户将允许新访客自助注册账号并按下方默认配额开通订阅。</p>
+            </div>
+            <button type="button" onclick="saveRegistrationSettings()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 transition btn-tap flex items-center gap-1.5">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+              <span>保存注册与发信设置</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 cursor-pointer">
+              <div>
+                <div class="font-bold text-slate-700 dark:text-slate-200">开放新用户自主注册</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">默认关闭，打开后用户中心显示「注册新账号」入口</div>
+              </div>
+              <input type="checkbox" id="cfgRegEnabled" onchange="syncRegStatusBadge()" class="w-4 h-4 rounded text-purple-600 focus:ring-0 shrink-0">
+            </label>
+            <label class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 cursor-pointer">
+              <div>
+                <div class="font-bold text-slate-700 dark:text-slate-200">强制邮箱验证码校验</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">注册前须通过下方发信邮箱完成 6 位数字验证码校验</div>
+              </div>
+              <input type="checkbox" id="cfgRegRequireEmailVerify" checked class="w-4 h-4 rounded text-purple-600 focus:ring-0 shrink-0">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">新用户初始流量 (GB)</label>
+              <input type="number" step="0.5" min="0" id="cfgRegDefaultTrafficGb" value="5" placeholder="0 为不限" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">默认有效天数 (0 长期)</label>
+              <input type="number" min="0" id="cfgRegDefaultExpireDays" value="30" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">最大同时在线设备数</label>
+              <input type="number" min="0" max="9999" id="cfgRegDefaultMaxDevices" value="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">允许邮箱后缀 (留空不限)</label>
+              <input type="text" id="cfgRegEmailWhitelist" placeholder="qq.com, gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+          </div>
+        </div>
+
+        <!-- SMTP Server Config -->
+        <div class="bento-card p-5 space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-slate-100 dark:border-zinc-800">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">📮 发信邮箱配置 (SMTP)</h3>
+              <p class="text-xs text-slate-400 mt-0.5">用于发送注册验证码；授权码或密码留空保存时不会覆盖原有已保存密钥</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <button type="button" onclick="applySmtpPreset('qq')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-slate-600 dark:text-slate-300 font-semibold transition">QQ 邮箱</button>
+              <button type="button" onclick="applySmtpPreset('163')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-slate-600 dark:text-slate-300 font-semibold transition">163 邮箱</button>
+              <button type="button" onclick="applySmtpPreset('gmail')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-slate-600 dark:text-slate-300 font-semibold transition">Gmail</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">SMTP 服务器</label>
+              <input type="text" id="cfgSmtpHost" placeholder="smtp.qq.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">端口</label>
+              <input type="number" id="cfgSmtpPort" value="465" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">加密方式</label>
+              <select id="cfgSmtpSecurity" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+                <option value="ssl">SSL / TLS (推荐 465)</option>
+                <option value="starttls">STARTTLS (常用 587)</option>
+                <option value="none">无加密 (25)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">发信邮箱账号</label>
+              <input type="email" id="cfgSmtpUser" placeholder="example@qq.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                <span>授权码 / SMTP 密码</span>
+                <span id="cfgSmtpPassBadge" class="hidden ml-1 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 text-[10px]">已配置</span>
+              </label>
+              <div class="relative flex items-center">
+                <input type="password" id="cfgSmtpPass" placeholder="输入邮箱授权码" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+                <button type="button" onclick="togglePasswordVisibility('cfgSmtpPass', this)" class="absolute right-2 p-1 rounded-lg text-slate-400 hover:text-slate-600 transition" aria-label="显示密码">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">发件人显示名称 (可选)</label>
+              <input type="text" id="cfgSmtpFromName" placeholder="默认跟随面板名称" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+            </div>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 flex flex-wrap items-center gap-2 text-xs">
+            <input type="email" id="cfgTestEmailTo" placeholder="输入测试收件邮箱（验证发信与当前选中模板效果）" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 focus:outline-none">
+            <button type="button" id="btnSendTestEmail" onclick="sendTestRegistrationEmail()" class="px-4 py-2 rounded-xl font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-100/80 dark:bg-indigo-950/50 hover:bg-indigo-200/70 transition btn-tap flex items-center gap-1.5 shrink-0">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              <span>发送测试邮件</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Email Template Picker & Live Preview -->
+        <div class="bento-card p-5 space-y-4">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">🎨 验证码邮件模板样式</h3>
+              <p class="text-xs text-slate-400 mt-0.5">多套精美响应式 HTML 邮件模板可选，点击即可实时预览发送效果</p>
+            </div>
+            <input type="hidden" id="cfgRegEmailTemplate" value="aurora">
+          </div>
+
+          <div id="emailTemplateCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+          <div class="rounded-2xl border border-slate-200 dark:border-zinc-800 overflow-hidden bg-slate-100 dark:bg-zinc-950">
+            <div class="px-3.5 py-2 bg-white dark:bg-zinc-900 border-b border-slate-200/80 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500">
+              <span class="font-semibold">邮件渲染实时预览</span>
+              <span id="emailTemplatePreviewLabel" class="font-mono text-purple-600 dark:text-purple-400 font-bold">aurora</span>
+            </div>
+            <iframe id="emailTemplatePreviewFrame" title="验证码邮件模板预览" sandbox="" class="w-full h-[410px] border-0 bg-transparent"></iframe>
+          </div>
+        </div>
       </div>
 
       <!-- Sub-panel 4: 备份与还原 -->
@@ -3503,7 +3650,7 @@
       const hash = window.location.hash.replace('#', '');
       if (hash.startsWith('settings-')) {
         const sub = hash.slice('settings-'.length);
-        switchSettingsSubTab(['site', 'security', 'upgrade', 'backup'].includes(sub) ? sub : 'site');
+        switchSettingsSubTab(['site', 'security', 'register', 'upgrade', 'backup'].includes(sub) ? sub : 'site');
       } else if (['probe', 'nodes', 'ping', 'users', 'theme', 'rules', 'traffic', 'alerts', 'settings'].includes(hash)) {
         switchTab(hash);
       } else {
@@ -3542,7 +3689,7 @@
       input.type = isHidden ? 'text' : 'password';
       if (btn) {
         btn.setAttribute('aria-label', isHidden ? '隐藏密码' : '显示密码');
-        const sizeCls = inputId === 'newAdminPassword' ? 'w-3.5 h-3.5' : 'w-4 h-4';
+        const sizeCls = (inputId === 'newAdminPassword' || inputId === 'cfgSmtpPass') ? 'w-3.5 h-3.5' : 'w-4 h-4';
         btn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}" class="${sizeCls}"></i>`;
         initLucide();
       }
@@ -3563,6 +3710,7 @@
     const SETTINGS_SUB_TITLES = {
       site: '站点与品牌',
       security: '账号与安全',
+      register: '注册与发信',
       upgrade: '版本与升级',
       backup: '备份与还原',
     };
@@ -3601,6 +3749,7 @@
       if (state.activeTab === 'settings') {
         const titleEl = document.getElementById('mobileTitle');
         if (titleEl) titleEl.textContent = `系统设置 · ${SETTINGS_SUB_TITLES[curSub] || '站点与品牌'}`;
+        if (curSub === 'register') loadEmailTemplatePreviews();
       }
     }
 
@@ -9268,6 +9417,45 @@
           if (res.configs.send_ip_addr_to_guest !== undefined) {
             document.getElementById('cfgSendIpGuest').checked = !!res.configs.send_ip_addr_to_guest;
           }
+          if (Array.isArray(res.email_templates)) {
+            state.emailTemplates = res.email_templates;
+          }
+          const elRegEn = document.getElementById('cfgRegEnabled');
+          if (elRegEn) elRegEn.checked = !!res.configs.registration_enabled;
+          const elRegVer = document.getElementById('cfgRegRequireEmailVerify');
+          if (elRegVer) elRegVer.checked = res.configs.register_require_email_verify !== false;
+          const elRegGb = document.getElementById('cfgRegDefaultTrafficGb');
+          if (elRegGb) elRegGb.value = res.configs.register_default_traffic_gb ?? 5;
+          const elRegDays = document.getElementById('cfgRegDefaultExpireDays');
+          if (elRegDays) elRegDays.value = res.configs.register_default_expire_days ?? 30;
+          const elRegDev = document.getElementById('cfgRegDefaultMaxDevices');
+          if (elRegDev) elRegDev.value = res.configs.register_default_max_devices ?? 2;
+          const elRegWl = document.getElementById('cfgRegEmailWhitelist');
+          if (elRegWl) elRegWl.value = res.configs.register_email_whitelist || '';
+          const elSmtpHost = document.getElementById('cfgSmtpHost');
+          if (elSmtpHost) elSmtpHost.value = res.configs.smtp_host || '';
+          const elSmtpPort = document.getElementById('cfgSmtpPort');
+          if (elSmtpPort) elSmtpPort.value = res.configs.smtp_port || 465;
+          const elSmtpSec = document.getElementById('cfgSmtpSecurity');
+          if (elSmtpSec) elSmtpSec.value = res.configs.smtp_security || 'ssl';
+          const elSmtpUser = document.getElementById('cfgSmtpUser');
+          if (elSmtpUser) elSmtpUser.value = res.configs.smtp_user || '';
+          const elSmtpFrom = document.getElementById('cfgSmtpFromName');
+          if (elSmtpFrom) elSmtpFrom.value = res.configs.smtp_from_name || '';
+          const elSmtpPass = document.getElementById('cfgSmtpPass');
+          const elPassBadge = document.getElementById('cfgSmtpPassBadge');
+          if (elSmtpPass) {
+            elSmtpPass.value = '';
+            elSmtpPass.placeholder = res.configs.smtp_pass_set ? '已配置授权码（留空则保持不变）' : '输入邮箱授权码';
+          }
+          if (elPassBadge) elPassBadge.classList.toggle('hidden', !res.configs.smtp_pass_set);
+          const elTpl = document.getElementById('cfgRegEmailTemplate');
+          if (elTpl) elTpl.value = res.configs.register_email_template || 'aurora';
+          syncRegStatusBadge();
+          renderEmailTemplateCards();
+          if (state.activeTab === 'settings' && state.settingsSubTab === 'register') {
+            loadEmailTemplatePreviews();
+          }
         }
       } catch(e) {
         console.error('Load system configs error:', e);
@@ -9304,6 +9492,170 @@
         }
       } catch(e) {
         showToast('保存失败: ' + e.message, 'error');
+      }
+    }
+
+    function syncRegStatusBadge() {
+      const en = !!document.getElementById('cfgRegEnabled')?.checked;
+      const badge = document.getElementById('regStatusBadge');
+      if (!badge) return;
+      if (en) {
+        badge.textContent = '已开放';
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400';
+      } else {
+        badge.textContent = '已关闭';
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-500';
+      }
+    }
+
+    function applySmtpPreset(provider) {
+      const hostEl = document.getElementById('cfgSmtpHost');
+      const portEl = document.getElementById('cfgSmtpPort');
+      const secEl = document.getElementById('cfgSmtpSecurity');
+      if (!hostEl || !portEl || !secEl) return;
+      if (provider === 'qq') {
+        hostEl.value = 'smtp.qq.com';
+        portEl.value = 465;
+        secEl.value = 'ssl';
+      } else if (provider === '163') {
+        hostEl.value = 'smtp.163.com';
+        portEl.value = 465;
+        secEl.value = 'ssl';
+      } else if (provider === 'gmail') {
+        hostEl.value = 'smtp.gmail.com';
+        portEl.value = 587;
+        secEl.value = 'starttls';
+      }
+      showToast('已填充常见 SMTP 参数，请填写账号与授权码', 'info');
+    }
+
+    function renderEmailTemplateCards() {
+      const box = document.getElementById('emailTemplateCards');
+      if (!box) return;
+      const templates = state.emailTemplates || [
+        { id: 'aurora', name: '极光渐变 · Aurora', desc: '紫粉蓝现代渐变风格，默认推荐', bg: 'linear-gradient(135deg, #6366f1 0%, #a855f7 52%, #ec4899 100%)' },
+        { id: 'minimal', name: '极简商务 · Minimal', desc: '纯净白底搭配深灰排版', bg: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)' },
+        { id: 'sakura', name: '樱花粉彩 · Sakura', desc: '柔和马卡龙粉紫主题', bg: 'linear-gradient(135deg, #f472b6 0%, #ec4899 55%, #a855f7 100%)' },
+        { id: 'cyber', name: '暗夜星际 · Cyber Dark', desc: '深空黑底搭配霓虹光效', bg: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #0e7490 100%)' },
+      ];
+      const curTid = document.getElementById('cfgRegEmailTemplate')?.value || 'aurora';
+      box.innerHTML = templates.map(t => {
+        const active = t.id === curTid;
+        const borderCls = active
+          ? 'border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/40 dark:bg-purple-950/20'
+          : 'border-slate-200 dark:border-zinc-800 hover:border-purple-300';
+        return `
+          <button type="button" onclick="selectEmailTemplate('${escapeHtml(t.id)}')" class="p-3 rounded-2xl border text-left transition btn-tap ${borderCls}">
+            <div class="h-10 rounded-xl mb-2.5 flex items-center justify-between px-3 text-white text-[11px] font-bold shadow-xs" style="background:${escapeHtml(t.bg || '#6366f1')}">
+              <span>883921</span>
+              ${active ? '<span>✓ 当前选中</span>' : ''}
+            </div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100">${escapeHtml(t.name)}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 line-clamp-2">${escapeHtml(t.desc || '')}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    async function loadEmailTemplatePreviews() {
+      if (!state.emailTemplatePreviews) {
+        try {
+          const res = await fetch('/api/node-mgr/system/email-templates').then(r => r.json());
+          if (res && res.ok) {
+            if (Array.isArray(res.templates)) state.emailTemplates = res.templates;
+            state.emailTemplatePreviews = res.previews || {};
+            renderEmailTemplateCards();
+          }
+        } catch (e) {}
+      }
+      updateEmailTemplatePreviewFrame();
+    }
+
+    function updateEmailTemplatePreviewFrame() {
+      const tid = document.getElementById('cfgRegEmailTemplate')?.value || 'aurora';
+      const label = document.getElementById('emailTemplatePreviewLabel');
+      const frame = document.getElementById('emailTemplatePreviewFrame');
+      if (label) label.textContent = tid;
+      if (frame && state.emailTemplatePreviews && state.emailTemplatePreviews[tid]) {
+        frame.srcdoc = state.emailTemplatePreviews[tid];
+      }
+    }
+
+    function selectEmailTemplate(tid) {
+      const el = document.getElementById('cfgRegEmailTemplate');
+      if (el) el.value = tid;
+      renderEmailTemplateCards();
+      loadEmailTemplatePreviews();
+    }
+
+    async function saveRegistrationSettings() {
+      const payload = {
+        registration_enabled: !!document.getElementById('cfgRegEnabled')?.checked,
+        register_require_email_verify: !!document.getElementById('cfgRegRequireEmailVerify')?.checked,
+        register_default_traffic_gb: Math.max(0, parseFloat(document.getElementById('cfgRegDefaultTrafficGb')?.value || '0') || 0),
+        register_default_expire_days: Math.max(0, parseInt(document.getElementById('cfgRegDefaultExpireDays')?.value || '0') || 0),
+        register_default_max_devices: Math.max(0, parseInt(document.getElementById('cfgRegDefaultMaxDevices')?.value || '0') || 0),
+        register_email_whitelist: (document.getElementById('cfgRegEmailWhitelist')?.value || '').trim(),
+        register_email_template: document.getElementById('cfgRegEmailTemplate')?.value || 'aurora',
+        smtp_host: (document.getElementById('cfgSmtpHost')?.value || '').trim(),
+        smtp_port: parseInt(document.getElementById('cfgSmtpPort')?.value || '465') || 465,
+        smtp_security: document.getElementById('cfgSmtpSecurity')?.value || 'ssl',
+        smtp_user: (document.getElementById('cfgSmtpUser')?.value || '').trim(),
+        smtp_from_name: (document.getElementById('cfgSmtpFromName')?.value || '').trim(),
+      };
+      const passVal = document.getElementById('cfgSmtpPass')?.value || '';
+      if (passVal) {
+        payload.smtp_pass = passVal;
+      }
+      try {
+        const res = await fetch('/api/node-mgr/system/configs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json());
+        if (res && res.ok) {
+          showToast('🎉 注册策略与发信邮箱配置已保存！', 'success');
+          loadSystemConfigs();
+        } else {
+          showToast(res?.error || '保存失败', 'error');
+        }
+      } catch (e) {
+        showToast('保存失败: ' + e.message, 'error');
+      }
+    }
+
+    async function sendTestRegistrationEmail() {
+      const toEmail = (document.getElementById('cfgTestEmailTo')?.value || '').trim();
+      if (!toEmail) {
+        showToast('请先输入测试收件邮箱地址', 'warn');
+        return;
+      }
+      const btn = document.getElementById('btnSendTestEmail');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/node-mgr/system/test-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to_email: toEmail,
+            smtp_host: (document.getElementById('cfgSmtpHost')?.value || '').trim(),
+            smtp_port: parseInt(document.getElementById('cfgSmtpPort')?.value || '465') || 465,
+            smtp_security: document.getElementById('cfgSmtpSecurity')?.value || 'ssl',
+            smtp_user: (document.getElementById('cfgSmtpUser')?.value || '').trim(),
+            smtp_pass: document.getElementById('cfgSmtpPass')?.value || '',
+            smtp_from_name: (document.getElementById('cfgSmtpFromName')?.value || '').trim(),
+            template_id: document.getElementById('cfgRegEmailTemplate')?.value || 'aurora',
+          })
+        }).then(r => r.json());
+        if (res && res.ok) {
+          showToast(res.message || '测试邮件发送成功！', 'success');
+        } else {
+          showToast(res?.error || '发送失败，请检查 SMTP 配置', 'error');
+        }
+      } catch (e) {
+        showToast('发送失败: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 

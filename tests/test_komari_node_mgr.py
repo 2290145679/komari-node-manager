@@ -2696,6 +2696,217 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("exportFullDataBackup()", adm_html[backup_s:end_s])
         self.assertIn('id="importBackupInput"', adm_html[backup_s:end_s])
 
+    def test_user_registration_smtp_templates_and_ui(self):
+        import re
+        from unittest.mock import patch
+
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+        pub_hdrs = {"X-Forwarded-For": "198.51.100.77"}
+
+        # 1. Default state: registration is closed
+        st_rc, _, raw_rc = self._request("GET", "/api/node-mgr/user/register-config", headers=pub_hdrs)
+        self.assertEqual(st_rc, 200)
+        rc = json.loads(raw_rc.decode("utf-8"))
+        self.assertFalse(rc["registration_enabled"])
+        self.assertNotIn("smtp_pass", rc)
+        self.assertNotIn("smtp_host", rc)
+
+        st_closed, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/register",
+            body={"username": "blocked_u", "email": "b@example.com", "password": "Password123!"},
+            headers=pub_hdrs,
+        )
+        self.assertEqual(st_closed, 403)
+
+        st_sc_closed, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/register/send-code",
+            body={"email": "b@example.com"},
+            headers=pub_hdrs,
+        )
+        self.assertEqual(st_sc_closed, 403)
+
+        # 2. Email templates catalog & live HTML previews cover all 4 styles
+        st_tpl, _, raw_tpl = self._request("GET", "/api/node-mgr/system/email-templates", headers=adm_hdrs)
+        self.assertEqual(st_tpl, 200)
+        tpl_res = json.loads(raw_tpl.decode("utf-8"))
+        tpl_ids = [t["id"] for t in tpl_res["templates"]]
+        self.assertEqual(set(tpl_ids), {"aurora", "minimal", "sakura", "cyber"})
+        for tid in tpl_ids:
+            self.assertIn("683921", tpl_res["previews"][tid])
+
+        # 3. Enable registration & configure SMTP + sakura template; password is never echoed back raw
+        st_save, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={
+                "registration_enabled": True,
+                "register_require_email_verify": True,
+                "register_default_traffic_gb": 5,
+                "register_default_expire_days": 30,
+                "register_default_max_devices": 2,
+                "register_email_whitelist": "example.com",
+                "register_email_template": "sakura",
+                "smtp_host": "smtp.example.com",
+                "smtp_port": 465,
+                "smtp_security": "ssl",
+                "smtp_user": "noreply@example.com",
+                "smtp_pass": "TopSecretSmtpAuth!",
+                "smtp_from_name": "Komari Mail",
+            },
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st_save, 200)
+
+        st_cfg, _, raw_cfg = self._request("GET", "/api/node-mgr/system/configs", headers=adm_hdrs)
+        self.assertEqual(st_cfg, 200)
+        cfg_data = json.loads(raw_cfg.decode("utf-8"))["configs"]
+        self.assertTrue(cfg_data["registration_enabled"])
+        self.assertTrue(cfg_data["smtp_pass_set"])
+        self.assertEqual(cfg_data["smtp_pass"], "")
+        self.assertEqual(cfg_data["register_email_template"], "sakura")
+
+        # Empty smtp_pass save preserves existing stored password
+        self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"smtp_pass": "", "register_default_max_devices": 3},
+            headers=adm_hdrs,
+        )
+        self.assertEqual(self.srv_mod.email_ops.get_registration_configs()["smtp_pass"], "TopSecretSmtpAuth!")
+
+        sent_mails = []
+
+        def fake_send_smtp(smtp_cfg, to_email, subject, html_body, text_body="", timeout=12):
+            sent_mails.append({
+                "smtp_cfg": smtp_cfg,
+                "to_email": to_email,
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            })
+
+        with patch.object(self.srv_mod.email_ops, "send_smtp_email", side_effect=fake_send_smtp):
+            # Admin test email works with selected template
+            st_te, _, raw_te = self._request(
+                "POST",
+                "/api/node-mgr/system/test-email",
+                body={"to_email": "admin-check@example.com", "template_id": "cyber"},
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st_te, 200)
+            self.assertTrue(json.loads(raw_te.decode("utf-8"))["ok"])
+            self.assertIn("VERIFICATION CODE", sent_mails[-1]["html"])
+            self.assertIn("888888", sent_mails[-1]["html"])
+
+            # Public config rejects disallowed domain
+            st_bad_dom, _, _ = self._request(
+                "POST",
+                "/api/node-mgr/user/register/send-code",
+                body={"email": "outsider@other.org"},
+                headers=pub_hdrs,
+            )
+            self.assertEqual(st_bad_dom, 400)
+
+            # Valid domain sends verification email rendered with sakura template
+            st_sc, _, raw_sc = self._request(
+                "POST",
+                "/api/node-mgr/user/register/send-code",
+                body={"email": "Alice@example.com"},
+                headers=pub_hdrs,
+            )
+            self.assertEqual(st_sc, 200)
+            self.assertTrue(json.loads(raw_sc.decode("utf-8"))["ok"])
+            mail_rec = sent_mails[-1]
+            self.assertEqual(mail_rec["to_email"], "alice@example.com")
+            self.assertIn("#be185d", mail_rec["html"])
+            m_code = re.search(r"您的 6 位数字验证码为：(\d{6})", mail_rec["text"])
+            self.assertIsNotNone(m_code)
+            vcode = m_code.group(1)
+
+            # Immediate resend triggers 60s cooldown (429)
+            st_cd, _, raw_cd = self._request(
+                "POST",
+                "/api/node-mgr/user/register/send-code",
+                body={"email": "alice@example.com"},
+                headers=pub_hdrs,
+            )
+            self.assertEqual(st_cd, 429)
+            self.assertGreater(json.loads(raw_cd.decode("utf-8"))["retry_after"], 0)
+
+        # Wrong verification code fails cleanly
+        st_wrong, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/user/register",
+            body={"username": "alice_reg", "email": "alice@example.com", "email_code": "000000", "password": "RegPass123!"},
+            headers=pub_hdrs,
+        )
+        self.assertEqual(st_wrong, 400)
+
+        # Valid registration succeeds & assigns configured default quota/devices
+        st_reg, _, raw_reg = self._request(
+            "POST",
+            "/api/node-mgr/user/register",
+            body={"username": "alice_reg", "email": "alice@example.com", "email_code": vcode, "password": "RegPass123!"},
+            headers=pub_hdrs,
+        )
+        self.assertEqual(st_reg, 200)
+        reg_res = json.loads(raw_reg.decode("utf-8"))
+        self.assertTrue(reg_res["ok"])
+        self.assertEqual(reg_res["user"]["username"], "alice_reg")
+        self.assertEqual(reg_res["user"]["traffic_limit_bytes"], 5 * (1024 ** 3))
+        self.assertEqual(reg_res["user"]["max_devices"], 3)
+        self.assertTrue(bool(reg_res["user"]["expire_time"]))
+
+        # Newly registered user can immediately log in via password
+        st_ul, _, raw_ul = self._request(
+            "POST",
+            "/api/node-mgr/user/login",
+            body={"username": "alice_reg", "password": "RegPass123!"},
+            headers=pub_hdrs,
+        )
+        self.assertEqual(st_ul, 200)
+        self.assertEqual(json.loads(raw_ul.decode("utf-8"))["token"], reg_res["token"])
+
+        # Reset registration_enabled back to False so test suite remains isolated
+        self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"registration_enabled": False},
+            headers=adm_hdrs,
+        )
+
+        # Verify Admin SPA & User Portal UI wire registration controls & template preview
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            adm_html = f.read()
+        for token in (
+            'data-settings-sub="register"',
+            'id="settings-panel-register"',
+            'id="cfgRegEnabled"',
+            'id="cfgSmtpHost"',
+            'id="cfgSmtpPass"',
+            'id="emailTemplateCards"',
+            'id="emailTemplatePreviewFrame"',
+            "function saveRegistrationSettings",
+            "function sendTestRegistrationEmail",
+            "function selectEmailTemplate",
+        ):
+            self.assertIn(token, adm_html)
+
+        with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
+            portal_html = f.read()
+        for token in (
+            'id="authModeTabs"',
+            'id="registerFormBox"',
+            'id="regEmailCodeInput"',
+            'id="btnSendRegCode"',
+            "function loadRegisterConfig",
+            "function sendRegisterEmailCode",
+            "function handleRegisterSubmit",
+        ):
+            self.assertIn(token, portal_html)
+
 
 if __name__ == "__main__":
     unittest.main()

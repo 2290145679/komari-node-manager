@@ -354,6 +354,15 @@ def init_db():
             c.execute("ALTER TABLE subscriptions ADD COLUMN max_devices INTEGER DEFAULT 0")
         except Exception:
             pass
+    if 'email' not in sub_cols:
+        try:
+            c.execute("ALTER TABLE subscriptions ADD COLUMN email TEXT DEFAULT ''")
+        except Exception:
+            pass
+    try:
+        c.execute("CREATE INDEX IF NOT EXISTS idx_subscriptions_email ON subscriptions(LOWER(email))")
+    except Exception:
+        pass
     for col_def in (
         ("last_seen", "INTEGER DEFAULT 0"),
         ("last_seen_ip", "TEXT DEFAULT ''"),
@@ -424,6 +433,24 @@ def init_db():
                                 c.execute("UPDATE nodes SET traffic_used_bytes = ? WHERE id = ?", (per_n, nid))
     except Exception as ex:
         print(f"Error seeding initial server_node_traffic: {ex}")
+
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS email_verify_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            client_ip TEXT DEFAULT '',
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            attempts INTEGER DEFAULT 0,
+            used INTEGER DEFAULT 0
+        )
+    ''')
+    try:
+        c.execute("CREATE INDEX IF NOT EXISTS idx_email_verify_lookup ON email_verify_codes(email, used, expires_at)")
+    except Exception:
+        pass
 
     c.execute('''
         CREATE TABLE IF NOT EXISTS agent_heartbeats (
