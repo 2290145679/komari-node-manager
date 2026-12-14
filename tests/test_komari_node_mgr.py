@@ -2473,6 +2473,66 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertNotIn('id="btnHomeSrvNic"', html)
         self.assertNotIn("用户实耗流量", html)
 
+    def test_custom_panel_name_branding_and_ui(self):
+        # 1. Public branding endpoint returns default 'Komari Pro' without auth
+        st_pub0, _, raw_pub0 = self._request(
+            "GET",
+            "/api/node-mgr/system/branding",
+            headers={"X-Forwarded-For": "203.0.113.99"},
+        )
+        self.assertEqual(st_pub0, 200)
+        self.assertEqual(json.loads(raw_pub0.decode("utf-8"))["panel_name"], "Komari Pro")
+
+        # 2. Unauthenticated write to /api/node-mgr/system/configs is rejected (401)
+        st_unauth, _, _ = self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"panel_name": "EvilPanel"},
+            headers={"X-Forwarded-For": "203.0.113.99"},
+        )
+        self.assertEqual(st_unauth, 401)
+
+        # 3. Admin saves custom panel_name -> both public branding & admin configs reflect it
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.55", "X-Admin-Token": self.admin_key}
+        st_save, _, raw_save = self._request(
+            "POST",
+            "/api/node-mgr/system/configs",
+            body={"panel_name": "SkyCloud Pro"},
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st_save, 200)
+        self.assertTrue(json.loads(raw_save.decode("utf-8"))["ok"])
+
+        st_pub1, _, raw_pub1 = self._request(
+            "GET",
+            "/api/node-mgr/system/branding",
+            headers={"X-Forwarded-For": "203.0.113.99"},
+        )
+        self.assertEqual(st_pub1, 200)
+        self.assertEqual(json.loads(raw_pub1.decode("utf-8"))["panel_name"], "SkyCloud Pro")
+
+        st_cfg, _, raw_cfg = self._request("GET", "/api/node-mgr/system/configs", headers=adm_hdrs)
+        self.assertEqual(st_cfg, 200)
+        self.assertEqual(json.loads(raw_cfg.decode("utf-8"))["configs"]["panel_name"], "SkyCloud Pro")
+
+        # 4. Admin SPA & User Portal both wire dynamic branding cleanly
+        with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+            adm_html = f.read()
+        for token in (
+            'id="cfgPanelName"',
+            'id="sidebarBrandTitle"',
+            'id="mobileBrandSubtitle"',
+            'id="loginBrandTitle"',
+            "function applyPanelBrandName",
+            "/api/node-mgr/system/branding",
+        ):
+            self.assertIn(token, adm_html)
+
+        with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
+            portal_html = f.read()
+        for token in ('id="portalBrandTitle"', "function applyPortalBrand", "/api/node-mgr/system/branding"):
+            self.assertIn(token, portal_html)
+
 
 if __name__ == "__main__":
     unittest.main()

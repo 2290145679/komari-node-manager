@@ -30,6 +30,7 @@ from config import (
     format_bytes, mark_node_failover_status, parse_iso_or_ts,
 )
 from server_ops import get_cached_servers_with_stats, ping_node_handshake
+from db_ops import get_panel_name
 from themes import send_file_to_telegram
 
 AUTO_REPAIR_COOLDOWN_SEC = 900
@@ -642,8 +643,9 @@ def check_and_notify_events():
             tot_s = len(servers)
             tot_traffic = sum(s.get("node_traffic_total", 0) for s in servers)
 
+            panel_brand = get_panel_name()
             dispatch_notification(
-                title="📊 Komari 每日运维健康简报",
+                title=f"📊 {panel_brand} 每日运维健康简报",
                 message=f"<b>监控服务器总数</b>: {tot_s} 台\n<b>Sing-box 在线</b>: {on_count} / {tot_s} 台\n<b>经过节点累计消耗</b>: {format_bytes(tot_traffic)}\n\n<i>所有节点监控服务运行正常，祝您今天使用愉快！</i>",
                 level="report",
                 rule_key="daily_report"
@@ -839,7 +841,8 @@ def run_auto_backup_job(force=False):
                 c_id = tg_cfg.get("chat_id", "").strip()
                 if b_tok and c_id and os.path.exists(gz_bak):
                     tag_str = "即时手动快照备份" if force else "每日数据库自动快照备份"
-                    tg_sent = send_file_to_telegram(b_tok, c_id, gz_bak, caption=f"📦 Komari Pro {tag_str} ({now_dt.strftime('%Y-%m-%d %H:%M:%S')})")
+                    panel_brand = get_panel_name()
+                    tg_sent = send_file_to_telegram(b_tok, c_id, gz_bak, caption=f"📦 {panel_brand} {tag_str} ({now_dt.strftime('%Y-%m-%d %H:%M:%S')})")
             except Exception as e:
                 print(f"[AutoBackup] Telegram send failed: {e}")
 

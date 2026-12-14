@@ -81,7 +81,7 @@
         </div>
         <div>
           <h1 class="text-sm font-black tracking-tight flex items-center gap-1.5">
-            <span>Komari Pro</span>
+            <span id="portalBrandTitle">Komari Pro</span>
             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-pink-100 dark:bg-pink-950/60 text-pink-600 dark:text-pink-300">用户中心</span>
           </h1>
         </div>
@@ -848,9 +848,21 @@
       }
     }
 
+    function applyPortalBrand(rawName) {
+      const name = String(rawName || '').trim().slice(0, 64) || 'Komari Pro';
+      try { localStorage.setItem('km_panel_name', name); } catch (e) {}
+      document.title = `用户中心 · ${name}`;
+      const el = document.getElementById('portalBrandTitle');
+      if (el) el.textContent = name;
+    }
+
     // Initialize on load
     document.addEventListener('DOMContentLoaded', () => {
       initTheme();
+      applyPortalBrand(localStorage.getItem('km_panel_name') || 'Komari Pro');
+      fetch('/api/node-mgr/system/branding').then(r => r.json()).then(res => {
+        if (res && res.ok && res.panel_name) applyPortalBrand(res.panel_name);
+      }).catch(() => {});
       const urlParams = new URLSearchParams(window.location.search);
       const tokenFromUrl = urlParams.get('token');
       const storedToken = localStorage.getItem('komari_sub_token');

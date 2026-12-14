@@ -170,7 +170,7 @@
         <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-tr from-purple-500 via-pink-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/25">
           <span class="text-3xl">🌸</span>
         </div>
-        <h2 class="text-xl sm:text-2xl font-black bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari 服务登录</h2>
+        <h2 id="loginBrandTitle" class="text-xl sm:text-2xl font-black bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari 服务登录</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">支持管理员与多用户账号，系统将自动识别身份并进入对应中心</p>
       </div>
 
@@ -215,7 +215,7 @@
           🌸
         </div>
         <div>
-          <div class="font-black text-base tracking-tight bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari Pro</div>
+          <div id="sidebarBrandTitle" class="font-black text-base tracking-tight bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 bg-clip-text text-transparent">Komari Pro</div>
           <div class="text-[10px] text-slate-400 font-medium">节点与监控管理中心</div>
         </div>
       </div>
@@ -325,7 +325,7 @@
       <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-sm shadow-md shrink-0">🌸</div>
       <div class="flex flex-col min-w-0">
         <span id="mobileTitle" class="font-black text-sm text-slate-800 dark:text-slate-100 truncate">探针总览</span>
-        <span class="text-[9px] text-slate-400 truncate">Komari Pro 管理中心</span>
+        <span id="mobileBrandSubtitle" class="text-[9px] text-slate-400 truncate">Komari Pro 管理中心</span>
       </div>
     </div>
     
@@ -1511,7 +1511,11 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">面板品牌名称 (Panel Name)</label>
+            <input type="text" id="cfgPanelName" maxlength="64" placeholder="Komari Pro" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+          </div>
           <div>
             <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">探针前台站点名称 (Site Title)</label>
             <input type="text" id="cfgSiteName" placeholder="Komari" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
@@ -3329,10 +3333,34 @@
       }
     };
 
+    function applyPanelBrandName(rawName) {
+      const name = String(rawName || '').trim().slice(0, 64) || 'Komari Pro';
+      state.panelName = name;
+      try { localStorage.setItem('km_panel_name', name); } catch (e) {}
+      document.title = `${name} - 全能管理中心`;
+      const elSide = document.getElementById('sidebarBrandTitle');
+      const elMob = document.getElementById('mobileBrandSubtitle');
+      const elLogin = document.getElementById('loginBrandTitle');
+      if (elSide) elSide.textContent = name;
+      if (elMob) elMob.textContent = `${name} 管理中心`;
+      if (elLogin) elLogin.textContent = `${name} 服务登录`;
+    }
+
+    async function loadPublicBranding() {
+      try {
+        const res = await fetch('/api/node-mgr/system/branding').then(r => r.json());
+        if (res && res.ok && res.panel_name) {
+          applyPanelBrandName(res.panel_name);
+        }
+      } catch (e) {}
+    }
+
     // Initialize App
     document.addEventListener('DOMContentLoaded', async () => {
       initTheme();
       initLucide();
+      applyPanelBrandName(localStorage.getItem('km_panel_name') || 'Komari Pro');
+      loadPublicBranding();
       if (state.trafficChartCollapsed) applyTrafficChartVisibility();
       const hash = window.location.hash.replace('#', '');
       if (['probe', 'nodes', 'ping', 'users', 'theme', 'rules', 'traffic', 'alerts', 'settings'].includes(hash)) {
@@ -9033,6 +9061,10 @@
         const res = await fetch('/api/node-mgr/system/configs').then(r => r.json());
         if (res.ok && res.configs) {
           state.systemConfigs = res.configs;
+          const pName = String(res.configs.panel_name || '').trim() || 'Komari Pro';
+          const elPanel = document.getElementById('cfgPanelName');
+          if (elPanel) elPanel.value = pName;
+          applyPanelBrandName(pName);
           if (res.configs.sitename) document.getElementById('cfgSiteName').value = res.configs.sitename;
           if (res.configs.description) document.getElementById('cfgSiteDesc').value = res.configs.description;
           if (res.configs.expire_notification_lead_days !== undefined) {
@@ -9054,7 +9086,9 @@
     }
 
     async function saveSystemConfigs() {
+      const panelNameVal = (document.getElementById('cfgPanelName')?.value || '').trim().slice(0, 64) || 'Komari Pro';
       const payload = {
+        panel_name: panelNameVal,
         sitename: document.getElementById('cfgSiteName').value.trim() || 'Komari',
         description: document.getElementById('cfgSiteDesc').value.trim() || '',
         expire_notification_lead_days: parseInt(document.getElementById('cfgExpireDays').value) || 7,
@@ -9070,6 +9104,7 @@
           body: JSON.stringify(payload)
         }).then(r => r.json());
         if (res.ok) {
+          applyPanelBrandName(panelNameVal);
           showToast('🎉 站点全局基本信息与告警阈值配置已保存！', 'success');
           loadSystemConfigs();
         } else {

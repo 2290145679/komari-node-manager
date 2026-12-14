@@ -372,6 +372,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             path.startswith("/api/agent/") or
             path.startswith("/api/user/") or
             path.startswith("/api/node-mgr/user/") or
+            path in ["/api/system/branding", "/api/node-mgr/system/branding"] or
             path == "/api/node-mgr/theme/preview"
         )
 
@@ -872,6 +873,10 @@ rules:
             self._send_json({"ok": True, "tasks": tasks, "total_servers": len(valid_uuids)})
             return
 
+        if path in ["/api/system/branding", "/api/node-mgr/system/branding"]:
+            self._send_json({"ok": True, "panel_name": get_panel_name()})
+            return
+
         if path in ["/api/system/configs", "/api/node-mgr/system/configs"]:
             configs = {}
             if os.path.exists(KOMARI_DB):
@@ -884,6 +889,7 @@ rules:
                     except:
                         configs[k] = v
                 conn_k.close()
+            configs.setdefault("panel_name", get_panel_name())
             self._send_json({"ok": True, "configs": configs})
             return
 
@@ -3210,7 +3216,10 @@ rules:
             if os.path.exists(KOMARI_DB):
                 conn_k = sqlite3.connect(KOMARI_DB)
                 c_k = conn_k.cursor()
+                c_k.execute("CREATE TABLE IF NOT EXISTS configs (key TEXT PRIMARY KEY, value TEXT)")
                 for k, v in body.items():
+                    if k == "panel_name":
+                        v = str(v or "").strip()[:64] or "Komari Pro"
                     val_str = json.dumps(v)
                     c_k.execute("INSERT OR REPLACE INTO configs (key, value) VALUES (?, ?)", (k, val_str))
                 conn_k.commit()

@@ -1533,6 +1533,27 @@ def get_server_name_map():
     return name_map
 
 
+def get_panel_name():
+    """Return customized panel brand name from komari configs, defaulting to 'Komari Pro'."""
+    default_name = "Komari Pro"
+    try:
+        if KOMARI_DB and os.path.exists(KOMARI_DB):
+            with _db_conn(KOMARI_DB) as conn_k:
+                row = conn_k.execute("SELECT value FROM configs WHERE key = 'panel_name'").fetchone()
+                if row and row[0] is not None:
+                    raw = row[0]
+                    try:
+                        val = json.loads(raw)
+                    except Exception:
+                        val = raw
+                    cleaned = str(val or "").strip()[:64]
+                    if cleaned:
+                        return cleaned
+    except Exception:
+        pass
+    return default_name
+
+
 def get_user_device_stats_map(now_ts=None):
     """Return active device counts and recent session metadata keyed by sub_id."""
     now = int(now_ts or time.time())
