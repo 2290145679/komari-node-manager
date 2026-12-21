@@ -2642,10 +2642,18 @@ rules:
             if rule_profile not in ("classic", "myclash_full", "myclash_lite"):
                 rule_profile = "classic"
             myclash_options_json = json.dumps(parse_myclash_options(body.get("myclash_options")), ensure_ascii=False)
+            intranet_mode = 1 if body.get("intranet_mode", False) else 0
+            raw_idns = re.sub(r"[\r\n\"'<>\\`]", "", str(body.get("intranet_dns") or "").strip())[:128]
 
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            for col, ctype in [("split_dns", "INTEGER DEFAULT 1"), ("rule_profile", "TEXT DEFAULT 'classic'"), ("myclash_options", "TEXT DEFAULT '{}'")]:
+            for col, ctype in [
+                ("split_dns", "INTEGER DEFAULT 1"),
+                ("rule_profile", "TEXT DEFAULT 'classic'"),
+                ("myclash_options", "TEXT DEFAULT '{}'"),
+                ("intranet_mode", "INTEGER DEFAULT 0"),
+                ("intranet_dns", "TEXT DEFAULT ''"),
+            ]:
                 try:
                     c.execute(f"ALTER TABLE subscription_rules ADD COLUMN {col} {ctype}")
                 except Exception:
@@ -2660,12 +2668,13 @@ rules:
                     final_match=?, custom_rules=?, proxy_ai=?, proxy_tg=?, proxy_media=?,
                     proxy_dev=?, direct_games=?, target_ai=?, target_tg=?, target_media=?,
                     target_dev=?, target_games=?, split_dns=?, rule_profile=?, myclash_options=?,
-                    updated_at=CURRENT_TIMESTAMP
+                    intranet_mode=?, intranet_dns=?, updated_at=CURRENT_TIMESTAMP
                 WHERE id = 1
             """, (direct_bt, direct_cn, direct_lan, block_ads, enable_auto_group,
                   final_match, custom_rules, proxy_ai, proxy_tg, proxy_media,
                   proxy_dev, direct_games, target_ai, target_tg, target_media,
-                  target_dev, target_games, split_dns, rule_profile, myclash_options_json))
+                  target_dev, target_games, split_dns, rule_profile, myclash_options_json,
+                  intranet_mode, raw_idns))
             conn.commit()
             conn.close()
             self._send_json({"ok": True, "rule_profile": rule_profile, "msg": "分流与DNS规则已保存生效"})

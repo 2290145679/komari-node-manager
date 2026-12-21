@@ -551,7 +551,9 @@ def init_db():
         ("split_dns", "INTEGER DEFAULT 1"),
         ("sub_title", "TEXT DEFAULT 'Komari Pro 优质节点'"),
         ("rule_profile", "TEXT DEFAULT 'classic'"),
-        ("myclash_options", "TEXT DEFAULT '{}'")
+        ("myclash_options", "TEXT DEFAULT '{}'"),
+        ("intranet_mode", "INTEGER DEFAULT 0"),
+        ("intranet_dns", "TEXT DEFAULT ''")
     ]
     for col, ctype in extra_cols:
         try:
@@ -799,7 +801,9 @@ def get_subscription_rules():
             "split_dns": True,
             "sub_title": "Komari Pro 优质节点",
             "rule_profile": "classic",
-            "myclash_options": parse_myclash_options(None)
+            "myclash_options": parse_myclash_options(None),
+            "intranet_mode": False,
+            "intranet_dns": ""
         }
     d = dict(row)
     rp = d.get("rule_profile") or "classic"
@@ -826,7 +830,9 @@ def get_subscription_rules():
         "split_dns": bool(d.get("split_dns", 1)),
         "sub_title": d.get("sub_title") or "Komari Pro 优质节点",
         "rule_profile": rp,
-        "myclash_options": parse_myclash_options(d.get("myclash_options"))
+        "myclash_options": parse_myclash_options(d.get("myclash_options")),
+        "intranet_mode": bool(d.get("intranet_mode", 0)),
+        "intranet_dns": str(d.get("intranet_dns") or "").strip()
     }
 
 def get_rules_referencing_node(node_name):

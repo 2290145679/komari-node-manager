@@ -744,6 +744,22 @@
         </div>
       </div>
 
+      <!-- Shared Corporate Intranet DNS Bento Card -->
+      <div class="bento-card p-4 sm:p-5 space-y-3 border-emerald-100 dark:border-emerald-900/30">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <label class="flex items-start sm:items-center gap-3 cursor-pointer flex-1">
+            <input type="checkbox" id="intranet_mode" class="w-4 h-4 mt-0.5 sm:mt-0 text-emerald-600 rounded shrink-0">
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">🏢 企业内网 / 办公网 DNS 优化模式</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">开启后，所有 <code class="px-1 rounded bg-slate-100 dark:bg-zinc-800">geosite:cn</code> / <code class="px-1 rounded bg-slate-100 dark:bg-zinc-800">geosite:private</code> 及自定义直连域名自动跳过 Fake-IP 并优先使用本地 <code class="px-1 rounded bg-slate-100 dark:bg-zinc-800">system</code>（或指定内网）DNS 解析，避免公司 OA 等内网域名误解公网 IP 超时。</div>
+            </div>
+          </label>
+          <div class="w-full sm:w-64 shrink-0">
+            <input type="text" id="intranet_dns" placeholder="指定内网 DNS IP (可选，留空走 system)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none">
+          </div>
+        </div>
+      </div>
+
       <div id="classicRulesSection" class="space-y-4 sm:space-y-6">
       <!-- Preset Routing Bento Cards -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4" id="presetRulesContainer">
@@ -5621,6 +5637,12 @@
       if (document.getElementById('split_dns')) {
         document.getElementById('split_dns').checked = r.split_dns !== undefined ? !!r.split_dns : true;
       }
+      if (document.getElementById('intranet_mode')) {
+        document.getElementById('intranet_mode').checked = !!r.intranet_mode;
+      }
+      if (document.getElementById('intranet_dns')) {
+        document.getElementById('intranet_dns').value = r.intranet_dns || '';
+      }
       if (r.custom_rules !== undefined) document.getElementById('custom_rules').value = r.custom_rules;
       ['target_ai', 'target_tg', 'target_media', 'target_dev', 'target_games', 'final_match'].forEach(k => {
         if (r[k]) updateTargetBadge(k, r[k]);
@@ -5857,6 +5879,8 @@
         block_ads: document.getElementById('block_ads').checked,
         enable_auto_group: document.getElementById('enable_auto_group').checked,
         split_dns: document.getElementById('split_dns') ? document.getElementById('split_dns').checked : true,
+        intranet_mode: document.getElementById('intranet_mode') ? document.getElementById('intranet_mode').checked : false,
+        intranet_dns: document.getElementById('intranet_dns') ? document.getElementById('intranet_dns').value.trim() : '',
         final_match: document.getElementById('final_match').value,
         custom_rules: document.getElementById('custom_rules').value,
         target_ai: document.getElementById('target_ai').value,

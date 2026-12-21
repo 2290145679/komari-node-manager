@@ -3078,6 +3078,56 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         ):
             self.assertIn(token, portal_html)
 
+    def test_corporate_intranet_dns_and_fake_ip_filter_optimization(self):
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+        pub_hdrs = {"X-Forwarded-For": "198.51.100.77"}
+        _, _, orig_raw = self._request("GET", "/api/node-mgr/sub/rules", headers=adm_hdrs)
+        orig_rules = json.loads(orig_raw.decode("utf-8"))["rules"]
+
+        try:
+            # 1. Enable corporate intranet_mode with custom DIRECT domains in classic profile
+            test_payload = dict(orig_rules)
+            test_payload.update({
+                "rule_profile": "classic",
+                "split_dns": True,
+                "intranet_mode": True,
+                "intranet_dns": "",
+                "custom_rules": "DOMAIN,oa.corp.cn,DIRECT\nDOMAIN-SUFFIX,intranet.example.com,DIRECT\nDOMAIN-SUFFIX,google.com,PROXY",
+            })
+            st_save, _, _ = self._request("POST", "/api/node-mgr/sub/rules", body=test_payload, headers=adm_hdrs)
+            self.assertEqual(st_save, 200)
+
+            st_y, _, raw_y = self._request("GET", f"/sub/{self.sub_token}?format=clash", headers=pub_hdrs)
+            self.assertEqual(st_y, 200)
+            yaml_txt = raw_y.decode("utf-8")
+            self.assertIn("use-system-hosts: true", yaml_txt)
+            self.assertIn('"geosite:private"', yaml_txt)
+            self.assertIn('"geosite:cn"', yaml_txt)
+            self.assertIn("oa.corp.cn", yaml_txt)
+            self.assertIn("+.intranet.example.com", yaml_txt)
+            self.assertIn('"oa.corp.cn,+.intranet.example.com":\n      - system', yaml_txt)
+            self.assertIn('"geosite:cn":\n      - system', yaml_txt)
+            self.assertIn("direct-nameserver-follow-policy: true", yaml_txt)
+
+            # 2. Switch to myclash_full with explicit intranet_dns IP
+            test_payload["rule_profile"] = "myclash_full"
+            test_payload["intranet_dns"] = "10.88.0.10"
+            self._request("POST", "/api/node-mgr/sub/rules", body=test_payload, headers=adm_hdrs)
+            _, _, raw_mc = self._request("GET", f"/sub/{self.sub_token}?format=clash", headers=pub_hdrs)
+            mc_txt = raw_mc.decode("utf-8")
+            self.assertIn("'oa.corp.cn'", mc_txt)
+            self.assertIn("'+.intranet.example.com'", mc_txt)
+            self.assertIn('"rule-set:private": 10.88.0.10', mc_txt)
+            self.assertIn('"rule-set:cn": [\'10.88.0.10\']', mc_txt)
+
+            # 3. Admin SPA exposes intranet_mode & intranet_dns controls
+            with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+                adm_html = f.read()
+            self.assertIn('id="intranet_mode"', adm_html)
+            self.assertIn('id="intranet_dns"', adm_html)
+        finally:
+            self._request("POST", "/api/node-mgr/sub/rules", body=orig_rules, headers=adm_hdrs)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,48 @@ from datetime import datetime, timezone
 import config
 from config import is_node_in_failover, sanitize_node_field
 
+_SAFE_DOMAIN_RULE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
+
+
+def _extract_custom_direct_domains(custom_rules):
+    """Extract sanitized exact & suffix domains from custom DIRECT/直连 routing rules."""
+    exact_domains = []
+    suffix_domains = []
+    seen_exact = set()
+    seen_suffix = set()
+    for raw_line in str(custom_rules or "").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.lstrip("- ").split(",")]
+        if len(parts) < 3:
+            continue
+        rtype = parts[0].upper()
+        val = parts[1].lower().lstrip("*.")
+        tgt = parts[2].upper()
+        if tgt not in ("DIRECT", "直连"):
+            continue
+        if not val or not _SAFE_DOMAIN_RULE_RE.match(val):
+            continue
+        if rtype == "DOMAIN" and val not in seen_exact:
+            seen_exact.add(val)
+            exact_domains.append(val)
+        elif rtype == "DOMAIN-SUFFIX" and val not in seen_suffix:
+            seen_suffix.add(val)
+            suffix_domains.append(val)
+    return exact_domains, suffix_domains
+
+
+def _parse_intranet_dns_servers(rules_cfg):
+    """Return configured corporate/intranet DNS list, defaulting to ['system']."""
+    raw = str((rules_cfg or {}).get("intranet_dns") or "").strip()
+    servers = []
+    for part in re.split(r"[\s,;]+", raw):
+        clean = re.sub(r"[\r\n\"'<>\\`]", "", part.strip())
+        if clean and clean not in servers:
+            servers.append(clean)
+    return servers or ["system"]
+
 DEFAULT_MYCLASH_ENABLE_GROUPS = {
     "手动选择": True,
     "自动选择": True,
@@ -738,6 +780,21 @@ def build_clash_meta_yaml_myclash(nodes, rules_cfg, sub_title, is_lite=False):
 
     rules_yaml = "\n".join(rules_list)
     fake_ip_extras = ", 'rule-set:googlefcm'" if (not minimal_mode and fcm_enabled) else ""
+    exact_direct, suffix_direct = _extract_custom_direct_domains(rules_cfg.get("custom_rules", ""))
+    custom_fake_ip_tokens = [d for d in exact_direct] + [f"+.{s}" for s in suffix_direct]
+    for tok in custom_fake_ip_tokens:
+        fake_ip_extras += f", '{tok}'"
+
+    intranet_mode = bool(rules_cfg.get("intranet_mode", False))
+    intranet_servers = _parse_intranet_dns_servers(rules_cfg)
+    intranet_yaml_list = "[" + ", ".join(f"'{s}'" for s in intranet_servers) + "]"
+    private_ns_val = intranet_servers[0] if len(intranet_servers) == 1 else intranet_yaml_list
+    custom_policy_line = ""
+    if custom_fake_ip_tokens:
+        custom_policy_line = f'\n    "{",".join(custom_fake_ip_tokens)}": {private_ns_val}'
+    cn_ns_val = intranet_yaml_list if intranet_mode else "['223.5.5.5#DIRECT', '119.29.29.29#DIRECT']"
+    direct_ns_val = intranet_yaml_list if intranet_mode else "['223.5.5.5#DIRECT', '119.29.29.29#DIRECT']"
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     edition_label = "MyClash 精简版 (Lite)" if is_lite else "MyClash 全量版"
 
@@ -777,10 +834,10 @@ dns:
   proxy-server-nameserver: ['114.114.114.114#DIRECT', 'tls://223.5.5.5#DIRECT', 'https://doh.pub/dns-query#DIRECT']
   nameserver: ['https://cloudflare-dns.com/dns-query#默认代理', 'https://dns.google/dns-query#默认代理']
   nameserver-policy:
-    "rule-set:private": system
+    "rule-set:private": {private_ns_val}{custom_policy_line}
     "rule-set:douyin": ['180.184.1.1#DIRECT', '180.184.2.2#DIRECT']
-    "rule-set:cn": ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT']
-  direct-nameserver: ['223.5.5.5#DIRECT', '119.29.29.29#DIRECT']
+    "rule-set:cn": {cn_ns_val}
+  direct-nameserver: {direct_ns_val}
   direct-nameserver-follow-policy: true
 
 hosts:
@@ -1048,21 +1105,50 @@ def build_clash_meta_yaml(nodes, rules_cfg=None, sub_title=None):
     split_dns_enabled = rules_cfg.get("split_dns", True)
     dns_block = ""
     if split_dns_enabled:
-        dns_block = """
+        exact_direct, suffix_direct = _extract_custom_direct_domains(rules_cfg.get("custom_rules", ""))
+        custom_fake_tokens = [d for d in exact_direct] + [f"+.{s}" for s in suffix_direct]
+        extra_fake_yaml = "".join(f'\n    - "{tok}"' for tok in custom_fake_tokens)
+
+        intranet_mode = bool(rules_cfg.get("intranet_mode", False))
+        intranet_servers = _parse_intranet_dns_servers(rules_cfg)
+        intranet_yaml = "".join(f"\n      - {s}" for s in intranet_servers)
+        custom_policy_yaml = ""
+        if custom_fake_tokens:
+            custom_policy_yaml = f'\n    "{",".join(custom_fake_tokens)}":{intranet_yaml}'
+        cn_policy_yaml = intranet_yaml if intranet_mode else "\n      - 223.5.5.5\n      - 119.29.29.29"
+        direct_ns_yaml = "".join(
+            f"\n    - {s}" for s in (intranet_servers + ["223.5.5.5", "119.29.29.29"] if intranet_mode else ["223.5.5.5", "119.29.29.29"])
+        )
+
+        dns_block = f"""
 dns:
   enable: true
   listen: 0.0.0.0:1053
   ipv6: false
+  use-hosts: true
+  use-system-hosts: true
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
   fake-ip-filter:
     - "*.lan"
     - "*.local"
+    - "+.internal"
+    - "+.corp"
+    - "+.home.arpa"
     - localhost.ptlogin2.qq.com
     - "*.msftconnecttest.com"
     - "*.msftncsi.com"
     - "stun.*"
     - "*.srv.nintendo.net"
+    - "geosite:private"
+    - "geosite:cn"
+    - "+.cn"{extra_fake_yaml}
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
   nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -1076,10 +1162,12 @@ dns:
       - gfw
     ipcidr:
       - 240.0.0.0/4
+  direct-nameserver:{direct_ns_yaml}
+  direct-nameserver-follow-policy: true
   nameserver-policy:
-    "geosite:cn,private":
-      - 223.5.5.5
-      - 119.29.29.29
+    "geosite:private":{intranet_yaml}
+    "*.lan,*.local,+.internal,+.corp,+.home.arpa":{intranet_yaml}{custom_policy_yaml}
+    "geosite:cn":{cn_policy_yaml}
     "geosite:openai,anthropic,google-gemini":
       - https://1.1.1.1/dns-query
       - https://dns.google/dns-query
