@@ -1119,6 +1119,7 @@ def build_clash_meta_yaml(nodes, rules_cfg=None, sub_title=None):
         direct_ns_yaml = "".join(
             f"\n    - {s}" for s in (intranet_servers + ["223.5.5.5", "119.29.29.29"] if intranet_mode else ["223.5.5.5", "119.29.29.29"])
         )
+        proxy_ns_yaml = direct_ns_yaml if intranet_mode else "\n    - 223.5.5.5\n    - 119.29.29.29"
 
         dns_block = f"""
 dns:
@@ -1146,15 +1147,13 @@ dns:
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
-  proxy-server-nameserver:
-    - 223.5.5.5
-    - 119.29.29.29
+  proxy-server-nameserver:{proxy_ns_yaml}
   nameserver:
     - 223.5.5.5
     - 119.29.29.29
   fallback:
-    - https://1.1.1.1/dns-query
-    - https://dns.google/dns-query
+    - https://1.1.1.1/dns-query#PROXY
+    - https://dns.google/dns-query#PROXY
   fallback-filter:
     geoip: true
     geoip-code: CN
@@ -1168,12 +1167,6 @@ dns:
     "geosite:private":{intranet_yaml}
     "*.lan,*.local,+.internal,+.corp,+.home.arpa":{intranet_yaml}{custom_policy_yaml}
     "geosite:cn":{cn_policy_yaml}
-    "geosite:openai,anthropic,google-gemini":
-      - https://1.1.1.1/dns-query
-      - https://dns.google/dns-query
-    "geosite:geolocation-!cn":
-      - https://1.1.1.1/dns-query
-      - https://dns.google/dns-query
 """
 
     safe_title = sanitize_node_field(sub_title or "Komari Pro 优质节点")

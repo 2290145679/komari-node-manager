@@ -3108,6 +3108,8 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertIn('"oa.corp.cn,+.intranet.example.com":\n      - system', yaml_txt)
             self.assertIn('"geosite:cn":\n      - system', yaml_txt)
             self.assertIn("direct-nameserver-follow-policy: true", yaml_txt)
+            self.assertIn("https://1.1.1.1/dns-query#PROXY", yaml_txt)
+            self.assertNotIn('"geosite:geolocation-!cn":', yaml_txt)
 
             # 2. Switch to myclash_full with explicit intranet_dns IP
             test_payload["rule_profile"] = "myclash_full"
