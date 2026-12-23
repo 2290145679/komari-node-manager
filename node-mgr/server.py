@@ -61,6 +61,8 @@ import email_ops
 from email_ops import *  # noqa: F401,F403
 import security_ops
 from security_ops import *  # noqa: F401,F403
+import backup_ops
+import maintenance_ops
 
 _DL_CACHE_LOCK = threading.Lock()
 _ADMIN_AUTH_LOCK = threading.Lock()
@@ -828,6 +830,37 @@ rules:
         if path in ["/api/system/backup-now", "/api/node-mgr/system/backup-now"]:
             res = run_auto_backup_job(force=True)
             self._send_json(res)
+            return
+
+        if path in ["/api/system/backups", "/api/node-mgr/system/backups"]:
+            self._send_json({
+                "ok": True,
+                "backups": backup_ops.list_backups(),
+                "configs": backup_ops.get_public_backup_configs(),
+                "backup_dir": backup_ops.get_backup_dir(),
+            })
+            return
+
+        if path in ["/api/system/backups/download", "/api/node-mgr/system/backups/download"]:
+            fname = (query.get("file", [""])[0] or "").strip()
+            fp = backup_ops.resolve_backup_file(fname)
+            if not fp or not os.path.isfile(fp):
+                self._send_json({"ok": False, "error": "备份文件不存在"}, 404)
+                return
+            bname = os.path.basename(fp)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{bname}"')
+            self.send_header("Content-Length", str(os.path.getsize(fp)))
+            self.end_headers()
+            with open(fp, "rb") as f:
+                while chunk := f.read(65536):
+                    self.wfile.write(chunk)
+            return
+
+        if path in ["/api/system/maintenance", "/api/node-mgr/system/maintenance"]:
+            run_chk = (query.get("check", ["0"])[0] == "1")
+            self._send_json(maintenance_ops.get_maintenance_status(run_check=run_chk))
             return
 
         if path in ["/api/ping-tasks", "/api/node-mgr/ping-tasks"]:
@@ -3559,6 +3592,7 @@ rules:
                     c_k.execute("INSERT OR REPLACE INTO configs (key, value) VALUES (?, ?)", (k, val_str))
                 conn_k.commit()
                 conn_k.close()
+            backup_ops.snapshot_on_config_change("system_configs")
             self._send_json({"ok": True})
             return
 
@@ -3703,6 +3737,7 @@ rules:
                 c_k.execute("INSERT OR REPLACE INTO theme_configurations (short, data) VALUES (?, ?)", (target_theme, data_str))
                 conn_k.commit()
                 conn_k.close()
+            backup_ops.snapshot_on_config_change("system_configs")
             self._send_json({"ok": True})
             return
 
@@ -3828,7 +3863,7 @@ rules:
                     mkdir -p /opt/komari/admin-spa /opt/komari/user-portal/assets
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/admin-spa/index.html -o /opt/komari/admin-spa/index.html
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/plugin/node-manager/panel/index.html -o /opt/komari/data/plugin/node-manager/panel/index.html
-                    for xasset in xterm.min.js xterm.min.css xterm-addon-fit.min.js; do
+                    for xasset in admin-tailwind.min.css user-tailwind.min.css xterm.min.js xterm.min.css xterm-addon-fit.min.js; do
                         curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/user-portal/assets/${{xasset}}" -o "/opt/komari/user-portal/assets/${{xasset}}" 2>/dev/null || true
                     done
                     curl -fsSL https://raw.githubusercontent.com/{GITHUB_REPO}/main/bin/hhub -o /usr/local/bin/hhub && chmod +x /usr/local/bin/hhub
@@ -3856,7 +3891,7 @@ rules:
 
                     # 2. Update backend modules safely with syntax validation
                     mkdir -p /tmp/node_mgr_upd
-                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py ssh_ops.py server.py; do
+                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py backup_ops.py maintenance_ops.py ssh_ops.py server.py; do
                         curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/node-mgr/${{mod_f}}" -o "/tmp/node_mgr_upd/${{mod_f}}"
                     done
                     if python3 -m py_compile /tmp/node_mgr_upd/*.py >/dev/null 2>&1; then
@@ -3887,8 +3922,15 @@ ws_block = '''    # Node Manager Interactive WebSocket SSH
 for path in glob.glob('/etc/nginx/sites-available/*.conf') + glob.glob('/etc/nginx/conf.d/*.conf'):
     if os.path.isfile(path):
         txt = open(path, 'r', encoding='utf-8', errors='ignore').read()
-        if 'proxy_pass http://127.0.0.1:25775' in txt and '/api/node-mgr/ssh/ws' not in txt and '    location /api/node-mgr/' in txt:
-            open(path, 'w', encoding='utf-8').write(txt.replace('    location /api/node-mgr/', ws_block, 1))
+        new_txt = txt
+        if 'proxy_pass http://127.0.0.1:25775' in new_txt and '/api/node-mgr/ssh/ws' not in new_txt and '    location /api/node-mgr/' in new_txt:
+            new_txt = new_txt.replace('    location /api/node-mgr/', ws_block, 1)
+        if 'listen 443 ssl;' in new_txt:
+            new_txt = new_txt.replace('listen 443 ssl;', 'listen 443 ssl http2;')
+        if 'listen [::]:443 ssl;' in new_txt:
+            new_txt = new_txt.replace('listen [::]:443 ssl;', 'listen [::]:443 ssl http2;')
+        if new_txt != txt:
+            open(path, 'w', encoding='utf-8').write(new_txt)
 PY_NGINX
                     nginx -s reload || systemctl reload nginx || true
 
@@ -3904,8 +3946,49 @@ PY_NGINX
             return
 
         if path in ["/api/system/backup-now", "/api/node-mgr/system/backup-now"]:
-            res = run_auto_backup_job(force=True)
+            inc_metrics = body.get("include_metrics") if "include_metrics" in body else None
+            enc_flag = body.get("encrypt") if "encrypt" in body else None
+            res = backup_ops.run_full_backup_job(force=True, include_metrics=inc_metrics, encrypt=enc_flag)
             self._send_json(res)
+            return
+
+        if path in ["/api/system/backups/config", "/api/node-mgr/system/backups/config"]:
+            backup_ops.save_backup_configs(body)
+            self._send_json({"ok": True, "configs": backup_ops.get_public_backup_configs()})
+            return
+
+        if path in ["/api/system/backups/restore", "/api/node-mgr/system/backups/restore"]:
+            res = backup_ops.restore_backup_archive(
+                filename=body.get("file"),
+                file_b64=body.get("file_b64"),
+                uploaded_name=body.get("filename", ""),
+                passphrase=body.get("passphrase", ""),
+                restore_metrics=bool(body.get("restore_metrics", False)),
+            )
+            self._send_json(res, 200 if res.get("ok") else 400)
+            return
+
+        if path in ["/api/system/backups/delete", "/api/node-mgr/system/backups/delete"]:
+            res = backup_ops.delete_backup_file(body.get("file"))
+            self._send_json(res, 200 if res.get("ok") else 404)
+            return
+
+        if path in ["/api/system/maintenance/config", "/api/node-mgr/system/maintenance/config"]:
+            cfg = maintenance_ops.save_maintenance_configs(body)
+            self._send_json({"ok": True, "configs": cfg})
+            return
+
+        if path in ["/api/system/maintenance/run", "/api/node-mgr/system/maintenance/run"]:
+            act = str(body.get("action") or "all").strip().lower()
+            details = {}
+            if act in ("integrity_check", "all"):
+                details["integrity"] = maintenance_ops.run_sqlite_integrity_check(full=True)
+            if act in ("vacuum_logs", "all"):
+                details["vacuum"] = maintenance_ops.vacuum_system_logs(body.get("journal_max_mb"))
+            if act in ("prune_db", "all"):
+                details["prune"] = maintenance_ops.prune_stale_db_records(body.get("audit_retain_days"))
+            status_now = maintenance_ops.get_maintenance_status(run_check=False)
+            self._send_json({"ok": True, "action": act, "details": details, "status": status_now})
             return
 
         if path == "/api/nodes" or path == "/api/node-mgr/nodes":

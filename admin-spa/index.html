@@ -6,61 +6,9 @@
   <title>Komari Admin - 全能管理中心</title>
   <link id="adminFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
   
-  <!-- Local Assets with CDN Fallbacks -->
-  <script src="/user/assets/tailwind.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
-  <script>
-    if (typeof tailwind !== 'undefined') {
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            screens: {
-              '3xl': '1920px',
-              '4xl': '2560px'
-            },
-            colors: {
-              zinc: {
-                850: '#202024'
-              },
-              macaron: {
-                purple: '#EDE9FE',
-                'purple-dark': '#7C3AED',
-                mint: '#D1FAE5',
-                'mint-dark': '#059669',
-                peach: '#FEF3C7',
-                'peach-dark': '#D97706',
-                blue: '#DBEAFE',
-                'blue-dark': '#2563EB',
-                pink: '#FCE7F3',
-                'pink-dark': '#DB2777',
-                rose: '#FFE4E6',
-                'rose-dark': '#E11D48',
-                lavender: '#F5F3FF',
-                slate: '#F8FAFC'
-              }
-            },
-            fontFamily: {
-              sans: ['-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'Roboto', 'sans-serif'],
-              mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
-            },
-            boxShadow: {
-              'bento': '0 2px 14px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02)',
-              'bento-hover': '0 12px 28px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04)',
-              'dock': '0 10px 30px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -2px rgba(0, 0, 0, 0.04)'
-            }
-          }
-        }
-      };
-    }
-  </script>
-
-  <!-- Lucide Icons & Chart.js & QRCode & Xterm (Local first, CDN fallback, non-blocking defer) -->
+  <!-- Precompiled Tailwind CSS & Deferred Icons (Chart.js / Xterm / QRCode loaded lazily on demand) -->
+  <link rel="stylesheet" href="/user/assets/admin-tailwind.min.css?v=20261223">
   <script defer src="/user/assets/lucide.min.js?v=20261130" onerror="this.onerror=null;this.src='https://unpkg.com/lucide@latest/dist/umd/lucide.js'"></script>
-  <script defer src="/user/assets/chart.umd.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'"></script>
-  <script defer src="/user/assets/qrcode-lib.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js'"></script>
-  <link rel="stylesheet" href="/user/assets/xterm.min.css?v=20261201" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css'">
-  <script defer src="/user/assets/xterm.min.js?v=20261201" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js'"></script>
-  <script defer src="/user/assets/xterm-addon-fit.min.js?v=20261201" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js'"></script>
 
   <style>
     /* Custom Scrollbar */
@@ -1792,20 +1740,163 @@
         </div>
       </div>
 
-      <!-- Sub-panel 4: 备份与还原 -->
-      <div id="settings-panel-backup" class="settings-sub-panel hidden">
-      <!-- Backup & Restore -->
+      <!-- Sub-panel 4: 灾备恢复与系统维护 -->
+      <div id="settings-panel-backup" class="settings-sub-panel hidden space-y-5">
+      <!-- Card 1: Full Disaster Recovery -->
       <div class="bento-card p-5 space-y-4">
-        <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">数据全量备份与还原</h2>
-        <p class="text-xs text-slate-500">将所有服务器列表、自建与外部节点、分流规则、多用户订阅打包导出为 JSON 备份文件，支持随时还原。</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <span>🛡️ 全量灾备与时间点还原</span>
+              <span id="backupEncryptBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">🔐 AES-256 加密开启</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">每日凌晨 3 点自动热备 nodes.db、komari.db、Nginx 配置与 SSH 主密钥，并支持修改配置时自动快照、Telegram 异地推送与指定归档恢复。</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="loadBackupAndMaintenance(true)" class="px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition btn-tap">刷新列表</button>
+            <button type="button" id="btnTriggerFullBackup" onclick="triggerFullBackupNow()" class="px-4 py-2 rounded-xl font-bold text-xs text-white bg-purple-600 hover:bg-purple-700 shadow-md shadow-purple-500/20 flex items-center gap-1.5 btn-tap">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>立即生成全量灾备归档</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">滚动保留天数 (天)</label>
+            <input type="number" id="backupRetainDays" min="1" max="90" value="7" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono">
+          </div>
+          <label class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70 flex items-center justify-between gap-2 cursor-pointer">
+            <div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-200">包含历史监控库</div>
+              <div class="text-[10px] text-slate-400">附带 metrics.db（体积较大）</div>
+            </div>
+            <input type="checkbox" id="backupIncludeMetrics" class="w-4 h-4 accent-purple-600">
+          </label>
+          <label class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70 flex items-center justify-between gap-2 cursor-pointer">
+            <div>
+              <div class="text-xs font-bold text-slate-700 dark:text-slate-200">修改配置自动快照</div>
+              <div class="text-[10px] text-slate-400">保存系统设置时自动留档</div>
+            </div>
+            <input type="checkbox" id="backupOnConfigChange" checked class="w-4 h-4 accent-purple-600">
+          </label>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70 space-y-1.5">
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-200">AES-256 异地加密</span>
+              <input type="checkbox" id="backupEncryptEnabled" class="w-4 h-4 accent-amber-600">
+            </label>
+            <input type="password" id="backupEncryptPassphrase" placeholder="加密口令（留空保持原密码）" class="w-full px-2.5 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px]">
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="saveBackupConfigs()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 dark:bg-zinc-700 text-white hover:opacity-90 transition btn-tap">保存灾备策略</button>
+            <label class="px-3.5 py-2 rounded-xl text-xs font-bold border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/30 transition cursor-pointer flex items-center gap-1.5 btn-tap">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+              <span>上传灾备归档恢复 (.tar.gz / .enc)</span>
+              <input type="file" id="uploadRestoreArchiveInput" accept=".tar.gz,.gz,.enc" onchange="handleUploadRestoreArchive(event)" class="hidden">
+            </label>
+          </div>
+          <span id="backupDirHint" class="text-[11px] font-mono text-slate-400"></span>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-zinc-800">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-zinc-800/70 text-slate-500">
+              <tr>
+                <th class="px-3 py-2.5 font-semibold">备份归档文件名</th>
+                <th class="px-3 py-2.5 font-semibold">类型</th>
+                <th class="px-3 py-2.5 font-semibold">大小</th>
+                <th class="px-3 py-2.5 font-semibold">完整性校验</th>
+                <th class="px-3 py-2.5 font-semibold">创建时间</th>
+                <th class="px-3 py-2.5 font-semibold text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="backupsArchiveList" class="divide-y divide-slate-100 dark:divide-zinc-800/80">
+              <tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">加载备份列表...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Card 2: System Log Management & SQLite Maintenance -->
+      <div class="bento-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <span>🧹 系统日志管理与数据库维护</span>
+              <span id="maintLastCheckAt" class="text-[11px] font-normal text-slate-400"></span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">实时监控主控磁盘空间、systemd journald 日志、Nginx 访问日志及 SQLite 数据库完整性，支持一键限容与过期记录清理。</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="runMaintenanceAction('integrity_check')" class="px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60 hover:opacity-90 transition btn-tap">数据库完整性体检</button>
+            <button type="button" onclick="runMaintenanceAction('vacuum_logs')" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:opacity-90 transition btn-tap">清理与限制系统日志</button>
+            <button type="button" onclick="runMaintenanceAction('prune_db')" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:opacity-90 transition btn-tap">清理过期审计记录</button>
+          </div>
+        </div>
+
+        <div id="maintenanceMetricsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <div class="text-[11px] text-slate-500">磁盘已用</div>
+            <div id="maintDiskVal" class="text-base font-black text-slate-800 dark:text-slate-100 mt-1">--</div>
+            <div class="w-full h-1.5 bg-slate-200 dark:bg-zinc-700 rounded-full overflow-hidden mt-2"><div id="maintDiskBar" class="h-full bg-purple-600 rounded-full" style="width:0%"></div></div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <div class="text-[11px] text-slate-500">Systemd Journal 日志</div>
+            <div id="maintJournalVal" class="text-base font-black text-slate-800 dark:text-slate-100 mt-1">--</div>
+            <div class="text-[10px] text-slate-400 mt-1">支持自动轮转与上限控制</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <div class="text-[11px] text-slate-500">Nginx 日志占用</div>
+            <div id="maintNginxVal" class="text-base font-black text-slate-800 dark:text-slate-100 mt-1">--</div>
+            <div id="maintNginxFiles" class="text-[10px] text-slate-400 mt-1">--</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <div class="text-[11px] text-slate-500">本地灾备归档占用</div>
+            <div id="maintBackupVal" class="text-base font-black text-slate-800 dark:text-slate-100 mt-1">--</div>
+            <div id="maintBackupFiles" class="text-[10px] text-slate-400 mt-1">--</div>
+          </div>
+        </div>
+
+        <div id="maintDbHealthList" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1 items-end">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">磁盘告警阈值 (%)</label>
+            <input type="number" id="maintDiskWarnPct" min="50" max="98" value="85" class="w-full px-2.5 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono">
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Journald 上限 (MB)</label>
+            <input type="number" id="maintJournalMaxMb" min="50" max="2048" value="300" class="w-full px-2.5 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono">
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">审计/访问日志保留 (天)</label>
+            <input type="number" id="maintAuditRetainDays" min="7" max="365" value="30" class="w-full px-2.5 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono">
+          </div>
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+              <input type="checkbox" id="maintAutoEnabled" checked class="w-4 h-4 accent-purple-600">
+              <span>每日自动巡检</span>
+            </label>
+            <button type="button" onclick="saveMaintenanceConfigs()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 dark:bg-zinc-700 text-white hover:opacity-90 btn-tap">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Legacy Lightweight JSON Backup & Restore -->
+      <div class="bento-card p-5 space-y-4">
+        <h2 class="text-base font-bold text-slate-800 dark:text-slate-100">轻量数据配置导入与导出 (.json)</h2>
+        <p class="text-xs text-slate-500">将节点、订阅用户、分流规则导出为便携 JSON 文件，便于跨实例合并迁移。</p>
         <div class="flex flex-wrap gap-3">
           <button onclick="exportFullDataBackup()" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-500/20 flex items-center gap-2 btn-tap">
             <i data-lucide="download" class="w-4 h-4"></i>
-            <span>导出全量数据备份 (.json)</span>
+            <span>导出数据配置 (.json)</span>
           </button>
           <label class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 transition flex items-center gap-2 cursor-pointer btn-tap">
             <i data-lucide="upload" class="w-4 h-4"></i>
-            <span>导入备份文件还原</span>
+            <span>导入 JSON 备份还原</span>
             <input type="file" id="importBackupInput" accept=".json" onchange="handleImportBackupFile(event)" class="hidden">
           </label>
         </div>
@@ -3735,7 +3826,10 @@
     function toggleDarkMode() {
       const isDark = document.documentElement.classList.toggle('dark');
       localStorage.setItem('km_theme', isDark ? 'dark' : 'light');
-      if (state.activeTab === 'traffic') renderTrafficChart();
+      if (state.activeTab === 'traffic') {
+        renderDailyTrendChart();
+        renderTrafficChart();
+      }
       initLucide();
     }
 
@@ -3756,7 +3850,7 @@
       const icon = btn ? btn.querySelector('svg, i') : null;
       if (icon) icon.classList.add('animate-spin');
       try {
-        await refreshData();
+        await refreshData(true);
         showToast('数据已刷新', 'success');
       } finally {
         if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 400);
@@ -3830,6 +3924,7 @@
       } else {
         window.location.hash = `settings-${targetSub}`;
         syncSettingsMenuUI();
+        ensureTabLoaded('settings');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         initLucide();
       }
@@ -3906,6 +4001,8 @@
         } else {
           loadInstalledThemes();
         }
+      } else {
+        ensureTabLoaded(tabId);
       }
 
       if (tabId === 'nodes') {
@@ -3932,10 +4029,6 @@
           renderDailyTrendChart();
           renderTrafficChart();
         }, 40);
-      }
-
-      if (tabId === 'users') {
-        loadUsers();
       }
 
       syncSettingsMenuUI();
@@ -4393,20 +4486,169 @@
       location.reload();
     }
 
-    async function refreshData() {
-      await Promise.allSettled([
-        loadServers(),
-        loadTrafficRankings(true),
-        loadNodes(),
-        loadPingTasks(),
-        loadUsers(),
-        loadInstalledThemes(),
-        loadRules(),
-        loadAlerts(),
-        loadSystem(),
-        loadSystemConfigs(),
-        checkSystemUpdate(false)
-      ]);
+    // ==============================================================
+    // LAZY ASSET LOADERS & IN-FLIGHT REQUEST DEDUPLICATION
+    // ==============================================================
+    const _assetPromiseCache = {};
+    const _inflightRequests = {};
+    const _loadedTabs = new Set();
+
+    function ensureStylesheetLoaded(localHref, fallbackHref) {
+      const key = 'css:' + localHref;
+      if (_assetPromiseCache[key]) return _assetPromiseCache[key];
+      _assetPromiseCache[key] = new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = localHref;
+        link.onload = () => resolve(true);
+        link.onerror = () => {
+          if (fallbackHref && link.href !== fallbackHref) {
+            link.onerror = () => resolve(false);
+            link.href = fallbackHref;
+          } else {
+            resolve(false);
+          }
+        };
+        document.head.appendChild(link);
+      });
+      return _assetPromiseCache[key];
+    }
+
+    function ensureScriptLoaded(localSrc, fallbackSrc, isReadyFn) {
+      if (isReadyFn && isReadyFn()) return Promise.resolve(true);
+      const key = 'js:' + localSrc;
+      if (_assetPromiseCache[key]) return _assetPromiseCache[key];
+      _assetPromiseCache[key] = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = localSrc;
+        script.async = true;
+        script.onload = () => resolve(isReadyFn ? !!isReadyFn() : true);
+        script.onerror = () => {
+          if (fallbackSrc && script.src !== fallbackSrc) {
+            script.onerror = () => resolve(false);
+            script.src = fallbackSrc;
+          } else {
+            resolve(false);
+          }
+        };
+        document.head.appendChild(script);
+      });
+      return _assetPromiseCache[key];
+    }
+
+    function ensureChartJs() {
+      return ensureScriptLoaded(
+        '/user/assets/chart.umd.min.js?v=20261130',
+        'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+        () => typeof Chart !== 'undefined'
+      );
+    }
+
+    function ensureQrCodeLib() {
+      return ensureScriptLoaded(
+        '/user/assets/qrcode-lib.min.js?v=20261130',
+        'https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js',
+        () => typeof window.QRCode !== 'undefined'
+      );
+    }
+
+    async function ensureXtermAssets() {
+      await ensureStylesheetLoaded(
+        '/user/assets/xterm.min.css?v=20261201',
+        'https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css'
+      );
+      const okCore = await ensureScriptLoaded(
+        '/user/assets/xterm.min.js?v=20261201',
+        'https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js',
+        () => typeof Terminal !== 'undefined'
+      );
+      await ensureScriptLoaded(
+        '/user/assets/xterm-addon-fit.min.js?v=20261201',
+        'https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js',
+        () => typeof window.FitAddon !== 'undefined'
+      );
+      return okCore;
+    }
+
+    function dedupeInflight(key, loaderFn) {
+      if (_inflightRequests[key]) return _inflightRequests[key];
+      const p = Promise.resolve().then(loaderFn).finally(() => {
+        if (_inflightRequests[key] === p) delete _inflightRequests[key];
+      });
+      _inflightRequests[key] = p;
+      return p;
+    }
+
+    function ensureTabLoaded(tabId) {
+      const target = tabId || state.activeTab || 'traffic';
+      if (target === 'settings') {
+        loadSystem();
+        if (state.settingsSubTab === 'backup') loadBackupAndMaintenance();
+        if (state.settingsSubTab === 'upgrade') checkSystemUpdate(false);
+        return;
+      }
+      if (_loadedTabs.has(target)) return;
+      _loadedTabs.add(target);
+      if (target === 'probe') dedupeInflight('servers', () => loadServers(true));
+      else if (target === 'nodes') {
+        dedupeInflight('nodes', () => loadNodes());
+        if (!state.servers || !state.servers.length) dedupeInflight('servers', () => loadServers(true));
+      } else if (target === 'ping') dedupeInflight('ping', () => loadPingTasks());
+      else if (target === 'users') dedupeInflight('users', () => loadUsers());
+      else if (target === 'rules') dedupeInflight('rules', () => loadRules());
+      else if (target === 'alerts') dedupeInflight('alerts', () => loadAlerts());
+      else if (target === 'traffic') {
+        dedupeInflight('traffic', () => loadTrafficRankings(true));
+        if (!state.servers || !state.servers.length) dedupeInflight('servers', () => loadServers(true));
+      }
+    }
+
+    async function refreshData(forceAll = false) {
+      const tab = state.activeTab || 'traffic';
+      const tasks = [dedupeInflight('sysConfigs', () => loadSystemConfigs())];
+      _loadedTabs.add(tab);
+
+      if (forceAll) {
+        tasks.push(
+          dedupeInflight('servers', () => loadServers()),
+          dedupeInflight('traffic', () => loadTrafficRankings(true)),
+          dedupeInflight('nodes', () => loadNodes()),
+          dedupeInflight('ping', () => loadPingTasks()),
+          dedupeInflight('users', () => loadUsers()),
+          dedupeInflight('rules', () => loadRules()),
+          dedupeInflight('alerts', () => loadAlerts()),
+          dedupeInflight('system', () => loadSystem()),
+          checkSystemUpdate(false)
+        );
+        if (tab === 'settings' && state.settingsSubTab === 'backup') {
+          tasks.push(loadBackupAndMaintenance());
+        }
+      } else if (tab === 'traffic') {
+        tasks.push(
+          dedupeInflight('traffic', () => loadTrafficRankings(true)),
+          dedupeInflight('servers', () => loadServers(true))
+        );
+      } else if (tab === 'probe') {
+        tasks.push(dedupeInflight('servers', () => loadServers()));
+      } else if (tab === 'nodes') {
+        tasks.push(dedupeInflight('nodes', () => loadNodes()), dedupeInflight('servers', () => loadServers(true)));
+      } else if (tab === 'users') {
+        tasks.push(dedupeInflight('users', () => loadUsers()));
+      } else if (tab === 'ping') {
+        tasks.push(dedupeInflight('ping', () => loadPingTasks()));
+      } else if (tab === 'rules') {
+        tasks.push(dedupeInflight('rules', () => loadRules()));
+      } else if (tab === 'alerts') {
+        tasks.push(dedupeInflight('alerts', () => loadAlerts()));
+      } else if (tab === 'theme') {
+        tasks.push(dedupeInflight('themes', () => loadInstalledThemes()));
+      } else if (tab === 'settings') {
+        tasks.push(dedupeInflight('system', () => loadSystem()));
+        if (state.settingsSubTab === 'backup') tasks.push(loadBackupAndMaintenance());
+        if (state.settingsSubTab === 'upgrade') tasks.push(checkSystemUpdate(false));
+      }
+
+      await Promise.allSettled(tasks);
       initLucide();
     }
 
@@ -4442,25 +4684,30 @@
     }
 
     // 1. SERVERS / PROBE DATA
+    let _serversReqSeq = 0;
     async function loadServers(quiet = false) {
-      try {
-        const resp = await fetch('/api/node-mgr/servers?_t=' + Date.now());
-        if (showLoginOverlayIfUnauthorized(resp)) return;
-        const res = await resp.json();
-        if (res.ok && res.servers) {
-          state.servers = res.servers;
-          updateProbeStats(res);
-          if (state.activeTab === 'probe') {
-            renderServersGrid();
+      return dedupeInflight('servers', async () => {
+        const seq = ++_serversReqSeq;
+        try {
+          const resp = await fetch('/api/node-mgr/servers?_t=' + Date.now());
+          if (showLoginOverlayIfUnauthorized(resp)) return;
+          const res = await resp.json();
+          if (seq !== _serversReqSeq) return;
+          if (res.ok && res.servers) {
+            state.servers = res.servers;
+            updateProbeStats(res);
+            if (state.activeTab === 'probe') {
+              renderServersGrid();
+            }
+            document.getElementById('badgeServerCount').textContent = res.servers.length;
+            if (state.activeTab === 'ping' && state.pingTasks && state.pingTasks.length > 0) {
+              renderPingTasks();
+            }
           }
-          document.getElementById('badgeServerCount').textContent = res.servers.length;
-          if (state.activeTab === 'ping' && state.pingTasks && state.pingTasks.length > 0) {
-            renderPingTasks();
-          }
+        } catch (e) {
+          if (!quiet) console.error('Load servers error:', e);
         }
-      } catch (e) {
-        if (!quiet) console.error('Load servers error:', e);
-      }
+      });
     }
 
     function updateProbeStats(data) {
@@ -6244,6 +6491,13 @@
       }
       card.classList.remove('hidden');
 
+      if (typeof Chart === 'undefined') {
+        ensureChartJs().then(ok => {
+          if (ok && state.activeTab === 'traffic') renderTrafficChart();
+        });
+        return;
+      }
+
       const labels = items.map(i => i.label.length > 14 ? i.label.slice(0, 14) + '…' : i.label);
       const dataGb = items.map(i => Number((i.bytes / (1024 ** 3)).toFixed(3)));
       const palette = ['#8B5CF6', '#3B82F6', '#EC4899', '#10B981', '#F59E0B', '#6366F1', '#14B8A6'];
@@ -6756,7 +7010,13 @@
       const card = document.getElementById('dailyTrendCard');
       const canvas = document.getElementById('dailyTrendCanvas');
       updateDailyTrendStyleButtons();
-      if (!card || !canvas || state.activeTab !== 'traffic' || typeof Chart === 'undefined') return;
+      if (!card || !canvas || state.activeTab !== 'traffic') return;
+      if (typeof Chart === 'undefined') {
+        ensureChartJs().then(ok => {
+          if (ok && state.activeTab === 'traffic') renderDailyTrendChart();
+        });
+        return;
+      }
       const rd = state.trafficRankingData;
       const trend = (rd && Array.isArray(rd.daily_trend)) ? rd.daily_trend : [];
       if (trend.length === 0) return;
@@ -8974,9 +9234,16 @@
       if (!container) return;
 
       if (typeof Terminal === 'undefined') {
-        setWebSshConnBadge('error', '终端组件未加载');
-        container.innerHTML = '<div class="p-6 text-xs text-rose-300 font-mono">xterm.js 终端脚本尚未加载成功，请刷新页面后重试。</div>';
-        return;
+        setWebSshConnBadge('connecting', '正在加载终端组件...');
+        container.innerHTML = '<div class="p-6 text-xs text-slate-300 font-mono">正在按需加载 xterm.js 终端引擎...</div>';
+        const loaded = await ensureXtermAssets();
+        if (seq !== state.ssh.sessionSeq) return;
+        container.innerHTML = '';
+        if (!loaded || typeof Terminal === 'undefined') {
+          setWebSshConnBadge('error', '终端组件加载失败');
+          container.innerHTML = '<div class="p-6 text-xs text-rose-300 font-mono">xterm.js 终端脚本加载失败，请检查网络后重试。</div>';
+          return;
+        }
       }
 
       const term = new Terminal({
@@ -11313,11 +11580,13 @@
             const canvasBox = document.getElementById('subQrcodeCanvas');
             if (canvasBox) {
               canvasBox.innerHTML = '';
-              if (window.QRCode) {
-                QRCode.toCanvas(url, { width: 180, margin: 1 }, (err, canvas) => {
-                  if (!err) canvasBox.appendChild(canvas);
-                });
-              }
+              ensureQrCodeLib().then(ok => {
+                if (ok && window.QRCode) {
+                  QRCode.toCanvas(url, { width: 180, margin: 1 }, (err, canvas) => {
+                    if (!err) canvasBox.appendChild(canvas);
+                  });
+                }
+              });
             }
           } else {
             generateUniversalQr();
@@ -11369,11 +11638,13 @@
       document.getElementById('universalSubInput').value = url;
       const canvasBox = document.getElementById('subQrcodeCanvas');
       canvasBox.innerHTML = '';
-      if (window.QRCode) {
-        QRCode.toCanvas(url, { width: 180, margin: 1 }, (err, canvas) => {
-          if (!err) canvasBox.appendChild(canvas);
-        });
-      }
+      ensureQrCodeLib().then(ok => {
+        if (ok && window.QRCode) {
+          QRCode.toCanvas(url, { width: 180, margin: 1 }, (err, canvas) => {
+            if (!err) canvasBox.appendChild(canvas);
+          });
+        }
+      });
     }
 
     function copyUniversalSub() {
@@ -11399,6 +11670,330 @@
       if (scheme) {
         window.location.href = scheme;
         showToast('正在唤起客户端导入...', 'info');
+      }
+    }
+
+    // Disaster Recovery Backup & System Maintenance
+    async function loadBackupAndMaintenance(showToastMsg = false) {
+      try {
+        const [bakRes, maintRes] = await Promise.all([
+          fetch('/api/node-mgr/system/backups').then(r => r.json()).catch(() => null),
+          fetch('/api/node-mgr/system/maintenance').then(r => r.json()).catch(() => null)
+        ]);
+        if (bakRes && bakRes.ok) {
+          renderBackupsPanel(bakRes);
+        }
+        if (maintRes && maintRes.ok) {
+          renderMaintenancePanel(maintRes);
+        }
+        if (showToastMsg) showToast('灾备与维护状态已刷新', 'success');
+      } catch (e) {
+        console.error('loadBackupAndMaintenance failed:', e);
+      }
+    }
+
+    function renderBackupsPanel(data) {
+      const cfg = data.configs || {};
+      const elRet = document.getElementById('backupRetainDays');
+      if (elRet) elRet.value = cfg.retain_days ?? 7;
+      const elMet = document.getElementById('backupIncludeMetrics');
+      if (elMet) elMet.checked = !!cfg.include_metrics;
+      const elCfgSnap = document.getElementById('backupOnConfigChange');
+      if (elCfgSnap) elCfgSnap.checked = cfg.backup_on_config_change !== false;
+      const elEnc = document.getElementById('backupEncryptEnabled');
+      if (elEnc) elEnc.checked = !!cfg.encrypt_enabled;
+      const elEncPass = document.getElementById('backupEncryptPassphrase');
+      if (elEncPass) {
+        elEncPass.value = '';
+        elEncPass.placeholder = cfg.encrypt_passphrase_set ? '已设置加密口令（留空保持不变）' : '设置 AES-256 备份口令';
+      }
+      const badge = document.getElementById('backupEncryptBadge');
+      if (badge) badge.classList.toggle('hidden', !cfg.encrypt_enabled);
+      const hint = document.getElementById('backupDirHint');
+      if (hint && data.backup_dir) hint.textContent = `归档目录: ${data.backup_dir}`;
+
+      const tbody = document.getElementById('backupsArchiveList');
+      if (!tbody) return;
+      const list = data.backups || [];
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">暂无备份归档，点击右上角「立即生成全量灾备归档」创建第一份快照。</td></tr>';
+        return;
+      }
+      const kindMap = {
+        daily: ['每日全量', 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'],
+        manual: ['手动全量', 'bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300'],
+        config_change: ['配置快照', 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'],
+        pre_restore: ['还原前保护', 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'],
+        legacy_db: ['旧版单库', 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-slate-300']
+      };
+      tbody.innerHTML = list.map(b => {
+        const [kTxt, kCls] = kindMap[b.kind] || ['归档', 'bg-slate-100 text-slate-600'];
+        const checks = Object.entries(b.db_checks || {}).map(([k, v]) => `${escapeHtml(k)}:${v === 'ok' ? '✓' : '!'}`).join(' ');
+        const safeName = escapeHtml(b.name || '');
+        const jsName = String(b.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `
+          <tr class="hover:bg-slate-50/70 dark:hover:bg-zinc-800/40">
+            <td class="px-3 py-2.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+              ${b.encrypted ? '🔐 ' : '📦 '}${safeName}
+              ${b.include_metrics ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-[10px] text-indigo-600 dark:text-indigo-300">+metrics</span>' : ''}
+            </td>
+            <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${kCls}">${kTxt}</span></td>
+            <td class="px-3 py-2.5 font-mono text-slate-600 dark:text-slate-300">${formatBytes(b.size || 0)}</td>
+            <td class="px-3 py-2.5 text-[11px] font-mono ${checks ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${checks || (b.encrypted ? '已加密待解密' : 'legacy')}</td>
+            <td class="px-3 py-2.5 text-[11px] text-slate-500 font-mono">${escapeHtml(b.created_at || '')}</td>
+            <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
+              <a href="/api/node-mgr/system/backups/download?file=${encodeURIComponent(b.name || '')}" class="inline-block px-2 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-slate-200 font-semibold">下载</a>
+              <button type="button" onclick="restoreServerBackup('${jsName}', ${b.encrypted ? 'true' : 'false'})" class="px-2 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 hover:opacity-85 font-semibold">恢复</button>
+              <button type="button" onclick="deleteServerBackup('${jsName}')" class="px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:opacity-85 font-semibold">删除</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMaintenancePanel(data) {
+      const cfg = data.configs || {};
+      const disk = data.disk || {};
+      const logs = data.logs || {};
+      const elLast = document.getElementById('maintLastCheckAt');
+      if (elLast && data.checked_at) elLast.textContent = `最近体检: ${data.checked_at}`;
+      const elDisk = document.getElementById('maintDiskVal');
+      if (elDisk) elDisk.textContent = `${disk.used_pct || 0}% (${formatBytes(disk.used_bytes || 0)} / ${formatBytes(disk.total_bytes || 0)})`;
+      const elBar = document.getElementById('maintDiskBar');
+      if (elBar) {
+        elBar.style.width = `${Math.min(100, disk.used_pct || 0)}%`;
+        elBar.className = `h-full rounded-full ${disk.warn ? 'bg-rose-500' : 'bg-purple-600'}`;
+      }
+      const elJ = document.getElementById('maintJournalVal');
+      if (elJ) elJ.textContent = formatBytes(logs.journal_bytes || 0);
+      const elN = document.getElementById('maintNginxVal');
+      if (elN) elN.textContent = formatBytes(logs.nginx_bytes || 0);
+      const elNf = document.getElementById('maintNginxFiles');
+      if (elNf) elNf.textContent = `共 ${logs.nginx_files || 0} 个日志文件`;
+      const elB = document.getElementById('maintBackupVal');
+      if (elB) elB.textContent = formatBytes(logs.backup_bytes || 0);
+      const elBf = document.getElementById('maintBackupFiles');
+      if (elBf) elBf.textContent = `共 ${logs.backup_files || 0} 份本地归档`;
+
+      const dbListEl = document.getElementById('maintDbHealthList');
+      if (dbListEl && data.databases) {
+        dbListEl.innerHTML = Object.entries(data.databases).map(([name, info]) => {
+          const ok = info.status === 'ok';
+          const badge = !info.exists
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">缺失</span>'
+            : (ok
+              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">完整性 OK</span>'
+              : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">发现异常</span>');
+          return `
+            <div class="p-3 rounded-xl bg-slate-50/90 dark:bg-zinc-800/50 border border-slate-200/70 dark:border-zinc-700/70 flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-mono font-bold text-slate-800 dark:text-slate-100">${escapeHtml(name)}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">主库 ${formatBytes(info.size_bytes || 0)} · WAL ${formatBytes(info.wal_bytes || 0)}</div>
+              </div>
+              ${badge}
+            </div>
+          `;
+        }).join('');
+      }
+
+      const elWarn = document.getElementById('maintDiskWarnPct');
+      if (elWarn) elWarn.value = cfg.disk_warn_pct ?? 85;
+      const elJMax = document.getElementById('maintJournalMaxMb');
+      if (elJMax) elJMax.value = cfg.journal_max_mb ?? 300;
+      const elRet = document.getElementById('maintAuditRetainDays');
+      if (elRet) elRet.value = cfg.audit_retain_days ?? 30;
+      const elAuto = document.getElementById('maintAutoEnabled');
+      if (elAuto) elAuto.checked = cfg.auto_maintenance_enabled !== false;
+    }
+
+    async function saveBackupConfigs() {
+      const payload = {
+        retain_days: parseInt(document.getElementById('backupRetainDays')?.value || '7', 10) || 7,
+        include_metrics: !!document.getElementById('backupIncludeMetrics')?.checked,
+        backup_on_config_change: !!document.getElementById('backupOnConfigChange')?.checked,
+        encrypt_enabled: !!document.getElementById('backupEncryptEnabled')?.checked,
+        encrypt_passphrase: document.getElementById('backupEncryptPassphrase')?.value || ''
+      };
+      try {
+        const res = await fetch('/api/node-mgr/system/backups/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json());
+        if (res.ok) {
+          showToast('灾备策略已保存！', 'success');
+          loadBackupAndMaintenance();
+        } else {
+          showToast(res.error || '保存失败', 'error');
+        }
+      } catch (e) {
+        showToast('保存灾备策略失败: ' + e.message, 'error');
+      }
+    }
+
+    async function triggerFullBackupNow() {
+      const btn = document.getElementById('btnTriggerFullBackup');
+      if (btn) btn.disabled = true;
+      try {
+        const includeMetrics = !!document.getElementById('backupIncludeMetrics')?.checked;
+        const encrypt = !!document.getElementById('backupEncryptEnabled')?.checked;
+        const res = await fetch('/api/node-mgr/system/backup-now', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ include_metrics: includeMetrics, encrypt })
+        }).then(r => r.json());
+        if (res.ok) {
+          showToast(`全量灾备归档成功: ${res.file} (${formatBytes(res.size || 0)})`, 'success');
+          loadBackupAndMaintenance();
+        } else {
+          showToast(res.error || res.msg || '备份失败', 'error');
+        }
+      } catch (e) {
+        showToast('备份异常: ' + e.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function restoreServerBackup(filename, isEncrypted) {
+      let passphrase = '';
+      if (isEncrypted) {
+        passphrase = window.prompt(`备份 ${filename} 已加密，请输入解密口令：`) || '';
+        if (!passphrase) return;
+      }
+      const ok = await showConfirmDialog(
+        `确定要从【${filename}】恢复数据吗？系统会先自动对当前运行库创建还原前保护快照，随后覆盖核心数据库与密钥。`,
+        { title: '指定时间点灾难恢复', confirmText: '立即恢复', danger: true }
+      );
+      if (!ok) return;
+      try {
+        const res = await fetch('/api/node-mgr/system/backups/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file: filename, passphrase, restore_metrics: false })
+        }).then(r => r.json());
+        if (res.ok) {
+          showToast(res.msg || '灾难恢复完成！', 'success');
+          loadBackupAndMaintenance();
+          refreshData(true);
+        } else {
+          showToast(res.error || '恢复失败', 'error');
+        }
+      } catch (e) {
+        showToast('恢复请求失败: ' + e.message, 'error');
+      }
+    }
+
+    function handleUploadRestoreArchive(event) {
+      const inputEl = event.target;
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const isEnc = file.name.endsWith('.enc');
+      let passphrase = '';
+      if (isEnc) {
+        passphrase = window.prompt(`归档 ${file.name} 已加密，请输入解密口令：`) || '';
+        if (!passphrase) { inputEl.value = ''; return; }
+      }
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const ok = await showConfirmDialog(
+            `确认使用上传文件【${file.name}】执行灾难恢复？当前数据库将自动先生成保护快照。`,
+            { title: '上传归档还原', confirmText: '确认还原', danger: true }
+          );
+          if (!ok) return;
+          const res = await fetch('/api/node-mgr/system/backups/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ file_b64: ev.target.result, filename: file.name, passphrase })
+          }).then(r => r.json());
+          if (res.ok) {
+            showToast(res.msg || '归档还原完成！', 'success');
+            loadBackupAndMaintenance();
+            refreshData(true);
+          } else {
+            showToast(res.error || '还原失败', 'error');
+          }
+        } catch (err) {
+          showToast('还原出错: ' + err.message, 'error');
+        } finally {
+          inputEl.value = '';
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function deleteServerBackup(filename) {
+      if (!await showConfirmDialog(`确定删除备份归档【${filename}】吗？`, { title: '删除备份', confirmText: '删除', danger: true })) return;
+      try {
+        const res = await fetch('/api/node-mgr/system/backups/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file: filename })
+        }).then(r => r.json());
+        if (res.ok) {
+          showToast('备份已删除', 'success');
+          loadBackupAndMaintenance();
+        } else {
+          showToast(res.error || '删除失败', 'error');
+        }
+      } catch (e) {
+        showToast('删除失败: ' + e.message, 'error');
+      }
+    }
+
+    async function saveMaintenanceConfigs() {
+      const payload = {
+        disk_warn_pct: parseInt(document.getElementById('maintDiskWarnPct')?.value || '85', 10) || 85,
+        journal_max_mb: parseInt(document.getElementById('maintJournalMaxMb')?.value || '300', 10) || 300,
+        audit_retain_days: parseInt(document.getElementById('maintAuditRetainDays')?.value || '30', 10) || 30,
+        auto_maintenance_enabled: !!document.getElementById('maintAutoEnabled')?.checked
+      };
+      try {
+        const res = await fetch('/api/node-mgr/system/maintenance/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json());
+        if (res.ok) {
+          showToast('维护策略已保存', 'success');
+          loadBackupAndMaintenance();
+        } else {
+          showToast(res.error || '保存失败', 'error');
+        }
+      } catch (e) {
+        showToast('保存维护策略失败: ' + e.message, 'error');
+      }
+    }
+
+    async function runMaintenanceAction(action) {
+      try {
+        const res = await fetch('/api/node-mgr/system/maintenance/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action,
+            journal_max_mb: parseInt(document.getElementById('maintJournalMaxMb')?.value || '300', 10) || 300,
+            audit_retain_days: parseInt(document.getElementById('maintAuditRetainDays')?.value || '30', 10) || 30
+          })
+        }).then(r => r.json());
+        if (res.ok) {
+          if (res.status) renderMaintenancePanel(res.status);
+          if (action === 'vacuum_logs') {
+            const freed = res.details?.vacuum?.freed_bytes || 0;
+            showToast(`系统日志已清理限容，释放空间 ${formatBytes(freed)}`, 'success');
+          } else if (action === 'prune_db') {
+            const cnt = Object.values(res.details?.prune?.removed || {}).reduce((a, b) => a + b, 0);
+            showToast(`数据库过期记录清理完成（清理 ${cnt} 条）`, 'success');
+          } else {
+            const ok = res.details?.integrity?.all_ok !== false;
+            showToast(ok ? '数据库完整性体检全部通过 (OK)' : '发现数据库完整性异常，请及时检查！', ok ? 'success' : 'error');
+          }
+        } else {
+          showToast(res.error || '执行失败', 'error');
+        }
+      } catch (e) {
+        showToast('维护操作异常: ' + e.message, 'error');
       }
     }
 

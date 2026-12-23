@@ -235,15 +235,19 @@ else
     curl -fsSL "${REPO_BASE}/admin-spa/index.html" -o "${INSTALL_DIR}/admin-spa/index.html"
     mkdir -p "${INSTALL_DIR}/user-portal/assets"
     curl -fsSL "${REPO_BASE}/user-portal/index.html" -o "${INSTALL_DIR}/user-portal/index.html"
+    curl -fsSL "${REPO_BASE}/user-portal/assets/admin-tailwind.min.css" -o "${INSTALL_DIR}/user-portal/assets/admin-tailwind.min.css" 2>/dev/null || true
+    curl -fsSL "${REPO_BASE}/user-portal/assets/user-tailwind.min.css" -o "${INSTALL_DIR}/user-portal/assets/user-tailwind.min.css" 2>/dev/null || true
     curl -fsSL "${REPO_BASE}/user-portal/assets/tailwind.js" -o "${INSTALL_DIR}/user-portal/assets/tailwind.js"
     curl -fsSL "${REPO_BASE}/user-portal/assets/lucide.min.js" -o "${INSTALL_DIR}/user-portal/assets/lucide.min.js"
     curl -fsSL "${REPO_BASE}/user-portal/assets/qrcode.min.js" -o "${INSTALL_DIR}/user-portal/assets/qrcode.min.js"
+    curl -fsSL "${REPO_BASE}/user-portal/assets/qrcode-lib.min.js" -o "${INSTALL_DIR}/user-portal/assets/qrcode-lib.min.js" 2>/dev/null || true
+    curl -fsSL "${REPO_BASE}/user-portal/assets/chart.umd.min.js" -o "${INSTALL_DIR}/user-portal/assets/chart.umd.min.js" 2>/dev/null || true
     curl -fsSL "${REPO_BASE}/user-portal/assets/xterm.min.js" -o "${INSTALL_DIR}/user-portal/assets/xterm.min.js" 2>/dev/null || true
     curl -fsSL "${REPO_BASE}/user-portal/assets/xterm.min.css" -o "${INSTALL_DIR}/user-portal/assets/xterm.min.css" 2>/dev/null || true
     curl -fsSL "${REPO_BASE}/user-portal/assets/xterm-addon-fit.min.js" -o "${INSTALL_DIR}/user-portal/assets/xterm-addon-fit.min.js" 2>/dev/null || true
 
     # 下载后端服务与数据库模板
-    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py ssh_ops.py server.py; do
+    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py backup_ops.py maintenance_ops.py ssh_ops.py server.py; do
         curl -fsSL "${REPO_BASE}/node-mgr/${mod_f}" -o "${INSTALL_DIR}/node-mgr/${mod_f}"
     done
     curl -fsSL "${REPO_BASE}/node-mgr/schema.sql" -o "${INSTALL_DIR}/node-mgr/schema.sql"
@@ -380,14 +384,27 @@ if [ "$SERVER_NAME" != "$PUBLIC_IP" ] && [ "$SERVER_NAME" != "127.0.0.1" ]; then
     if command -v certbot >/dev/null 2>&1; then
         if certbot --nginx -d "${SERVER_NAME}" --non-interactive --agree-tos --register-unsafely-without-email --redirect >/dev/null 2>&1; then
             SCHEME="https"
+            sed -i 's/listen 443 ssl;/listen 443 ssl http2;/g; s/listen \[::\]:443 ssl;/listen [::]:443 ssl http2;/g' /etc/nginx/sites-available/komari.conf /etc/nginx/conf.d/komari.conf 2>/dev/null || true
+            nginx -t >/dev/null 2>&1 && (systemctl reload nginx >/dev/null 2>&1 || true)
             if command -v iptables >/dev/null 2>&1; then
                 iptables -I INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || true
             fi
-            ok "🎉 SSL 证书已成功签发并自动配置！HTTPS 已启用 (自动强制跳转)"
+            ok "🎉 SSL 证书已成功签发并自动配置！HTTPS + HTTP/2 已启用 (自动强制跳转)"
         else
             warn "SSL 证书自动签发跳过 (可能因为解析尚未完全生效或端口被拦截)，已保持 HTTP 访问"
         fi
     fi
+fi
+
+# 限制 systemd-journald 日志容量，防止长期运行占满磁盘
+if [ -d /etc/systemd ]; then
+    mkdir -p /etc/systemd/journald.conf.d
+    cat << 'EOF' > /etc/systemd/journald.conf.d/komari-limit.conf
+[Journal]
+SystemMaxUse=300M
+MaxRetentionSec=14day
+EOF
+    systemctl restart systemd-journald 2>/dev/null || true
 fi
 
 # 14. 输出完成信息

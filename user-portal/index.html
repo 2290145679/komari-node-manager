@@ -6,32 +6,11 @@
   <title>用户中心 · Komari Pro</title>
   <link id="portalFavicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
   
-  <!-- Local Assets with CDN Fallbacks -->
-  <script src="/user/assets/tailwind.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.tailwindcss.com'"></script>
+  <!-- Precompiled Tailwind CSS & Deferred Libraries -->
+  <link rel="stylesheet" href="/user/assets/user-tailwind.min.css?v=20261223">
   <script defer src="/user/assets/lucide.min.js?v=20261130" onerror="this.onerror=null;this.src='https://unpkg.com/lucide@latest/dist/umd/lucide.js'"></script>
   <script defer src="/user/assets/qrcode.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'"></script>
   <script defer src="/user/assets/chart.umd.min.js?v=20261130" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'"></script>
-
-  <script>
-    if (typeof tailwind !== 'undefined') {
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            colors: {
-              macaron: {
-                pink: '#FFF0F5',
-                mint: '#E8F5E9',
-                lavender: '#F3E5F5',
-                peach: '#FFF3E0',
-                blue: '#E1F5FE'
-              }
-            }
-          }
-        }
-      }
-    }
-  </script>
 
   <style>
     body {

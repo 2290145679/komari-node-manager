@@ -450,18 +450,33 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertTrue(sync_mod.sync_frontend(check_only=True))
 
     def test_admin_spa_local_assets_and_ui_enhancements(self):
-        for fname in ["tailwind.js", "lucide.min.js", "chart.umd.min.js", "qrcode-lib.min.js"]:
+        for fname, ctype in [
+            ("admin-tailwind.min.css", "css"),
+            ("user-tailwind.min.css", "css"),
+            ("lucide.min.js", "javascript"),
+            ("chart.umd.min.js", "javascript"),
+            ("qrcode-lib.min.js", "javascript"),
+            ("xterm.min.js", "javascript"),
+        ]:
             st, hdrs, body = self._request("GET", f"/user/assets/{fname}", headers={"X-Forwarded-For": "203.0.113.55"})
             self.assertEqual(st, 200, f"Expected local asset /user/assets/{fname} to be served")
             self.assertGreater(len(body), 1000)
-            self.assertIn("javascript", hdrs.get("content-type", ""))
+            self.assertIn(ctype, hdrs.get("content-type", ""))
 
         admin_html_path = os.path.join(REPO_ROOT, "admin-spa", "index.html")
         with open(admin_html_path, "r", encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("/user/assets/tailwind.js", html)
+        self.assertIn("/user/assets/admin-tailwind.min.css", html)
         self.assertIn("/user/assets/chart.umd.min.js", html)
         self.assertIn("/user/assets/qrcode-lib.min.js", html)
+        self.assertIn("ensureXtermAssets", html)
+        self.assertIn("ensureChartJs", html)
+        self.assertIn("ensureQrCodeLib", html)
+        self.assertIn("dedupeInflight", html)
+        head_section = html[:html.index("</head>")]
+        self.assertNotIn("tailwind.js", head_section)
+        self.assertNotIn("xterm.min.js", head_section)
+        self.assertNotIn("chart.umd.min.js", head_section)
         self.assertIn(".no-scrollbar", html)
         self.assertIn("renderTrafficChart", html)
         self.assertIn("renderProbeFilterBar", html)
@@ -3192,6 +3207,202 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("if ($komari_dead_qtok = 1) { rewrite ^ /__komari_dead_token last; }", ngx_conf)
         self.assertIn("if ($komari_dead_htok = 1) { rewrite ^ /__komari_dead_token last; }", ngx_conf)
         self.assertIn("location = /__komari_dead_token {", ngx_conf)
+
+    def test_full_disaster_recovery_backup_and_restore(self):
+        import tarfile as _tarfile
+        import shutil as _shutil
+        from unittest.mock import patch
+
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+        backup_ops = self.srv_mod.backup_ops
+
+        # Ensure a valid ssh master key exists cleanly
+        self.srv_mod.ssh_ops.get_or_create_ssh_master_key()
+        key_file = os.path.join(self.srv_mod.config.DATA_DIR, ".ssh_master.key")
+        with open(key_file, "rb") as kf:
+            orig_key_bytes = kf.read()
+
+        bak_dir_tmp = os.path.join(self.tmpdir, "backups")
+        with patch.dict(os.environ, {"KOMARI_BACKUP_DIR": bak_dir_tmp}):
+            # 1. Save backup config (disable encryption for plain archive test first)
+            st, _, raw = self._request(
+                "POST",
+                "/api/node-mgr/system/backups/config",
+                body={"retain_days": 14, "include_metrics": False, "encrypt_enabled": False},
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st, 200)
+            cfg_res = json.loads(raw.decode("utf-8"))
+            self.assertTrue(cfg_res["ok"])
+            self.assertEqual(cfg_res["configs"]["retain_days"], 14)
+
+            # 2. Trigger full manual disaster-recovery backup
+            st, _, raw = self._request(
+                "POST",
+                "/api/node-mgr/system/backup-now",
+                body={"include_metrics": False, "encrypt": False},
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st, 200)
+            bak = json.loads(raw.decode("utf-8"))
+            self.assertTrue(bak["ok"], bak)
+            self.assertTrue(bak["file"].endswith(".tar.gz"))
+            self.assertEqual(bak["db_checks"].get("nodes.db"), "ok")
+            self.assertEqual(bak["db_checks"].get("komari.db"), "ok")
+
+            # 3. Verify download endpoint and path traversal blocking
+            st_dl, _, dl_bytes = self._request(
+                "GET",
+                f"/api/node-mgr/system/backups/download?file={bak['file']}",
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st_dl, 200)
+            self.assertGreater(len(dl_bytes), 500)
+            st_trav, _, _ = self._request(
+                "GET",
+                "/api/node-mgr/system/backups/download?file=../../etc/passwd",
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st_trav, 404)
+
+            # Inspect archive members
+            bak_path = backup_ops.resolve_backup_file(bak["file"])
+            with _tarfile.open(bak_path, "r:gz") as tf:
+                names = tf.getnames()
+                self.assertIn("manifest.json", names)
+                self.assertIn("db/nodes.db", names)
+                self.assertIn("db/komari.db", names)
+                self.assertIn("config/system_configs_snapshot.json", names)
+                self.assertIn("secrets/ssh_master.key", names)
+
+            # 4. Mutate nodes.db, then restore from archive and verify mutation disappears + pre_restore created
+            with sqlite3.connect(self.srv_mod.config.NODES_DB) as conn:
+                conn.execute(
+                    "INSERT INTO notification_states (state_key, state_val) VALUES ('dr_probe_marker', 'should_vanish')"
+                )
+                conn.commit()
+            with open(key_file, "wb") as kf:
+                kf.write(b"corrupted-key")
+
+            st_res, _, raw_res = self._request(
+                "POST",
+                "/api/node-mgr/system/backups/restore",
+                body={"file": bak["file"]},
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st_res, 200, raw_res)
+            r_data = json.loads(raw_res.decode("utf-8"))
+            self.assertTrue(r_data["ok"])
+            self.assertIn("nodes.db", r_data["restored"])
+            self.assertIn("komari.db", r_data["restored"])
+
+            with sqlite3.connect(self.srv_mod.config.NODES_DB) as conn:
+                row = conn.execute("SELECT state_val FROM notification_states WHERE state_key='dr_probe_marker'").fetchone()
+                self.assertIsNone(row)
+            with open(key_file, "rb") as kf:
+                self.assertEqual(kf.read(), orig_key_bytes)
+
+            st_list, _, raw_list = self._request("GET", "/api/node-mgr/system/backups", headers=adm_hdrs)
+            self.assertEqual(st_list, 200)
+            listed = json.loads(raw_list.decode("utf-8"))["backups"]
+            self.assertTrue(any(x["kind"] == "pre_restore" for x in listed))
+
+            # 5. Encrypted backup & wrong-passphrase rejection when openssl is installed
+            if _shutil.which("openssl"):
+                self._request(
+                    "POST",
+                    "/api/node-mgr/system/backups/config",
+                    body={"encrypt_enabled": True, "encrypt_passphrase": "StrongPass!2026"},
+                    headers=adm_hdrs,
+                )
+                st_enc, _, raw_enc = self._request(
+                    "POST",
+                    "/api/node-mgr/system/backup-now",
+                    body={"encrypt": True},
+                    headers=adm_hdrs,
+                )
+                self.assertEqual(st_enc, 200)
+                enc_bak = json.loads(raw_enc.decode("utf-8"))
+                self.assertTrue(enc_bak["encrypted"])
+                self.assertTrue(enc_bak["file"].endswith(".tar.gz.enc"))
+
+                st_bad, _, _ = self._request(
+                    "POST",
+                    "/api/node-mgr/system/backups/restore",
+                    body={"file": enc_bak["file"], "passphrase": "WrongPassword"},
+                    headers=adm_hdrs,
+                )
+                self.assertEqual(st_bad, 400)
+
+                st_good, _, raw_good = self._request(
+                    "POST",
+                    "/api/node-mgr/system/backups/restore",
+                    body={"file": enc_bak["file"], "passphrase": "StrongPass!2026"},
+                    headers=adm_hdrs,
+                )
+                self.assertEqual(st_good, 200, raw_good)
+
+                # Reset encryption off cleanly
+                self._request(
+                    "POST",
+                    "/api/node-mgr/system/backups/config",
+                    body={"encrypt_enabled": False, "encrypt_passphrase_clear": True},
+                    headers=adm_hdrs,
+                )
+
+    def test_log_management_and_database_maintenance(self):
+        from unittest.mock import patch
+
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+        nginx_log_tmp = os.path.join(self.tmpdir, "nginx_logs")
+        os.makedirs(nginx_log_tmp, exist_ok=True)
+        with open(os.path.join(nginx_log_tmp, "access.log"), "wb") as f:
+            f.write(b"x" * 2048)
+
+        # Insert 1 expired (>60 days) and 1 fresh subscription_access_logs row
+        with sqlite3.connect(self.srv_mod.config.NODES_DB) as conn:
+            conn.execute(
+                "INSERT INTO subscription_access_logs (token, sub_name, client_ip, user_agent, format, created_at) "
+                "VALUES ('oldtok', 'old', '1.1.1.1', 'curl', 'clash', datetime('now', '-60 days'))"
+            )
+            conn.execute(
+                "INSERT INTO subscription_access_logs (token, sub_name, client_ip, user_agent, format, created_at) "
+                "VALUES ('newtok', 'new', '1.1.1.2', 'curl', 'clash', datetime('now'))"
+            )
+            conn.commit()
+
+        with patch.dict(os.environ, {"KOMARI_NGINX_LOG_DIR": nginx_log_tmp, "KOMARI_SKIP_SYSTEMD": "1"}):
+            st, _, raw = self._request("GET", "/api/node-mgr/system/maintenance?check=1", headers=adm_hdrs)
+            self.assertEqual(st, 200)
+            m = json.loads(raw.decode("utf-8"))
+            self.assertTrue(m["ok"])
+            self.assertTrue(m["all_db_ok"])
+            self.assertEqual(m["logs"]["nginx_bytes"], 2048)
+            self.assertEqual(m["databases"]["nodes.db"]["status"], "ok")
+            self.assertEqual(m["databases"]["komari.db"]["status"], "ok")
+
+            # Run prune + integrity check
+            st_p, _, raw_p = self._request(
+                "POST",
+                "/api/node-mgr/system/maintenance/run",
+                body={"action": "all", "audit_retain_days": 30, "journal_max_mb": 300},
+                headers=adm_hdrs,
+            )
+            self.assertEqual(st_p, 200)
+            pr = json.loads(raw_p.decode("utf-8"))
+            self.assertTrue(pr["ok"])
+            self.assertGreaterEqual(pr["details"]["prune"]["removed"].get("subscription_access_logs", 0), 1)
+
+        with sqlite3.connect(self.srv_mod.config.NODES_DB) as conn:
+            toks = [r[0] for r in conn.execute("SELECT token FROM subscription_access_logs WHERE token IN ('oldtok', 'newtok')").fetchall()]
+            self.assertNotIn("oldtok", toks)
+            self.assertIn("newtok", toks)
+
+        # Verify install-hub.sh configures HTTP/2 and journald cap
+        with open(os.path.join(REPO_ROOT, "install-hub.sh"), "r", encoding="utf-8") as f:
+            inst_txt = f.read()
+        self.assertIn("listen 443 ssl http2;", inst_txt)
+        self.assertIn("SystemMaxUse=300M", inst_txt)
 
 
 if __name__ == "__main__":

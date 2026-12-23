@@ -32,6 +32,8 @@ from config import (
 from server_ops import get_cached_servers_with_stats, ping_node_handshake
 from db_ops import get_panel_name
 from themes import send_file_to_telegram
+import backup_ops
+import maintenance_ops
 
 AUTO_REPAIR_COOLDOWN_SEC = 900
 AUTO_REPAIR_MAX_STREAK = 3
@@ -756,6 +758,7 @@ def check_and_notify_events():
     conn_n.close()
     check_monthly_traffic_auto_reset()
     run_auto_backup_job()
+    maintenance_ops.run_scheduled_maintenance()
 
 def check_monthly_traffic_auto_reset():
     now_dt = datetime.now()
@@ -782,76 +785,14 @@ def check_monthly_traffic_auto_reset():
         except Exception as e:
             print(f"[TrafficAutoReset] Error: {e}")
 
-def run_auto_backup_job(force=False):
-    now_dt = datetime.now()
-    today_str = now_dt.strftime("%Y%m%d")
-    ts_str = now_dt.strftime("%Y%m%d_%H%M%S")
-    # Run once per day around 03:00 to 04:00 AM unless forced
-    if not force and now_dt.hour != 3:
-        return {"ok": False, "msg": "Skipped (not scheduled hour)"}
-    try:
-        conn = sqlite3.connect(NODES_DB)
-        c = conn.cursor()
-        c.execute("CREATE TABLE IF NOT EXISTS notification_states (state_key TEXT PRIMARY KEY, state_val TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-        if not force:
-            c.execute("SELECT state_val FROM notification_states WHERE state_key = ?", (f"auto_backup:{today_str}",))
-            if c.fetchone():
-                conn.close()
-                return {"ok": False, "msg": "Already backed up today"}
-
-        backup_dir = os.path.join(BASE_DIR, "backups")
-        os.makedirs(backup_dir, exist_ok=True)
-        bak_name = f"nodes_manual_{ts_str}.db" if force else f"nodes_{today_str}.db"
-        raw_bak = os.path.join(backup_dir, bak_name)
-        gz_bak = f"{raw_bak}.gz"
-
-        # Clean non-locking snapshot using SQLite backup API
-        src = sqlite3.connect(NODES_DB)
-        dst = sqlite3.connect(raw_bak)
-        src.backup(dst)
-        dst.close()
-        src.close()
-
-        with open(raw_bak, 'rb') as f_in, gzip.open(gz_bak, 'wb') as f_out:
-            shutil.copyfileobj(f_in, f_out)
-        try: os.remove(raw_bak)
-        except Exception: pass
-
-        if not force:
-            c.execute("INSERT OR REPLACE INTO notification_states (state_key, state_val, updated_at) VALUES (?, '1', CURRENT_TIMESTAMP)", (f"auto_backup:{today_str}",))
-            conn.commit()
-
-        # Clean rolling backups older than 7 days
-        for f in os.listdir(backup_dir):
-            fp = os.path.join(backup_dir, f)
-            if os.path.isfile(fp) and (time.time() - os.path.getmtime(fp)) > 7 * 86400:
-                try: os.remove(fp)
-                except Exception: pass
-
-        # Send to Telegram if configured
-        c.execute("SELECT config FROM notification_channels WHERE type = 'telegram' AND enabled = 1 LIMIT 1")
-        tg_ch = c.fetchone()
-        conn.close()
-
-        tg_sent = False
-        if tg_ch:
-            try:
-                tg_cfg = json.loads(tg_ch[0])
-                b_tok = tg_cfg.get("bot_token", "").strip()
-                c_id = tg_cfg.get("chat_id", "").strip()
-                if b_tok and c_id and os.path.exists(gz_bak):
-                    tag_str = "即时手动快照备份" if force else "每日数据库自动快照备份"
-                    panel_brand = get_panel_name()
-                    tg_sent = send_file_to_telegram(b_tok, c_id, gz_bak, caption=f"📦 {panel_brand} {tag_str} ({now_dt.strftime('%Y-%m-%d %H:%M:%S')})")
-            except Exception as e:
-                print(f"[AutoBackup] Telegram send failed: {e}")
-
-        file_size = os.path.getsize(gz_bak) if os.path.exists(gz_bak) else 0
-        print(f"[AutoBackup] Backup completed: {gz_bak} (size={file_size}, tg_sent={tg_sent})")
-        return {"ok": True, "file": os.path.basename(gz_bak), "size": file_size, "tg_sent": tg_sent}
-    except Exception as e:
-        print(f"[AutoBackup] Error during backup: {e}")
-        return {"ok": False, "error": str(e)}
+def run_auto_backup_job(force=False, kind=None, include_metrics=None, encrypt=None):
+    """Create a full disaster-recovery archive (delegated to backup_ops)."""
+    return backup_ops.run_full_backup_job(
+        force=force,
+        kind=kind,
+        include_metrics=include_metrics,
+        encrypt=encrypt,
+    )
 
 def run_notification_engine():
     time.sleep(15)
