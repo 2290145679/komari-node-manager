@@ -3795,6 +3795,7 @@
       applyPanelBrandLogo(localStorage.getItem('km_panel_logo') || '🌸');
       loadPublicBranding();
       if (state.trafficChartCollapsed) applyTrafficChartVisibility();
+      state._booting = true;
       const hash = window.location.hash.replace('#', '');
       if (hash.startsWith('settings-')) {
         const sub = hash.slice('settings-'.length);
@@ -3804,6 +3805,7 @@
       } else {
         switchTab('traffic');
       }
+      state._booting = false;
       await checkAuthAndLoad();
       startRealtimePolling();
     });
@@ -4445,6 +4447,7 @@
             showToast('👑 管理员身份验证通过，欢迎进入管理控制台！', 'success');
           }
           document.getElementById('loginOverlay').classList.add('hidden');
+          _loadedTabs.clear();
           await refreshData();
           loadAdminSecurityStatus();
           return;
@@ -4580,6 +4583,9 @@
     }
 
     function ensureTabLoaded(tabId) {
+      if (state._booting) return;
+      const ov = document.getElementById('loginOverlay');
+      if (ov && !ov.classList.contains('hidden')) return;
       const target = tabId || state.activeTab || 'traffic';
       if (target === 'settings') {
         loadSystem();
@@ -4589,17 +4595,17 @@
       }
       if (_loadedTabs.has(target)) return;
       _loadedTabs.add(target);
-      if (target === 'probe') dedupeInflight('servers', () => loadServers(true));
+      if (target === 'probe') loadServers(true);
       else if (target === 'nodes') {
         dedupeInflight('nodes', () => loadNodes());
-        if (!state.servers || !state.servers.length) dedupeInflight('servers', () => loadServers(true));
+        if (!state.servers || !state.servers.length) loadServers(true);
       } else if (target === 'ping') dedupeInflight('ping', () => loadPingTasks());
       else if (target === 'users') dedupeInflight('users', () => loadUsers());
       else if (target === 'rules') dedupeInflight('rules', () => loadRules());
       else if (target === 'alerts') dedupeInflight('alerts', () => loadAlerts());
       else if (target === 'traffic') {
         dedupeInflight('traffic', () => loadTrafficRankings(true));
-        if (!state.servers || !state.servers.length) dedupeInflight('servers', () => loadServers(true));
+        if (!state.servers || !state.servers.length) loadServers(true);
       }
     }
 
@@ -4610,7 +4616,7 @@
 
       if (forceAll) {
         tasks.push(
-          dedupeInflight('servers', () => loadServers()),
+          loadServers(),
           dedupeInflight('traffic', () => loadTrafficRankings(true)),
           dedupeInflight('nodes', () => loadNodes()),
           dedupeInflight('ping', () => loadPingTasks()),
@@ -4626,12 +4632,12 @@
       } else if (tab === 'traffic') {
         tasks.push(
           dedupeInflight('traffic', () => loadTrafficRankings(true)),
-          dedupeInflight('servers', () => loadServers(true))
+          loadServers(true)
         );
       } else if (tab === 'probe') {
-        tasks.push(dedupeInflight('servers', () => loadServers()));
+        tasks.push(loadServers());
       } else if (tab === 'nodes') {
-        tasks.push(dedupeInflight('nodes', () => loadNodes()), dedupeInflight('servers', () => loadServers(true)));
+        tasks.push(dedupeInflight('nodes', () => loadNodes()), loadServers(true));
       } else if (tab === 'users') {
         tasks.push(dedupeInflight('users', () => loadUsers()));
       } else if (tab === 'ping') {
@@ -4657,6 +4663,8 @@
       const liveTabs = new Set(['probe', 'nodes', 'ping', 'traffic', 'users']);
       state.pollTimer = setInterval(() => {
         if (document.hidden) return;
+        const ov = document.getElementById('loginOverlay');
+        if (ov && !ov.classList.contains('hidden')) return;
         if (!liveTabs.has(state.activeTab)) return;
         if (state.activeTab === 'users') {
           if (Date.now() - (state.usersLastFetchTs || 0) >= 6000) {

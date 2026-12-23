@@ -473,6 +473,7 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("ensureChartJs", html)
         self.assertIn("ensureQrCodeLib", html)
         self.assertIn("dedupeInflight", html)
+        self.assertEqual(html.count("dedupeInflight('servers'"), 1)
         head_section = html[:html.index("</head>")]
         self.assertNotIn("tailwind.js", head_section)
         self.assertNotIn("xterm.min.js", head_section)
