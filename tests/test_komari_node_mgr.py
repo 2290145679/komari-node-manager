@@ -3130,6 +3130,68 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         finally:
             self._request("POST", "/api/node-mgr/sub/rules", body=orig_rules, headers=adm_hdrs)
 
+    def test_401_watchdog_long_window_and_dead_token_nginx_blocking(self):
+        from unittest.mock import patch
+
+        db_ops = self.srv_mod.db_ops
+        nginx_conf_tmp = os.path.join(self.tmpdir, "komari_dead_tokens.conf")
+        nginx_log_tmp = os.path.join(self.tmpdir, "nginx_access.log")
+
+        with patch.dict(os.environ, {
+            "KOMARI_NGINX_DEAD_TOKENS_CONF": nginx_conf_tmp,
+            "KOMARI_NGINX_ACCESS_LOG": nginx_log_tmp,
+        }):
+            # 1. Active server tokens must never be added to Nginx dead-token map
+            self.assertFalse(db_ops.block_dead_agent_token("agent-tok-1"))
+
+            # 2. Slow 10s poller (6 fails/min, 12 fails in <300s) from deleted IP triggers long-window block
+            db_ops._token_fail_tracker.clear()
+            db_ops._dead_token_fail_tracker.clear()
+            with patch.object(db_ops, "_is_valid_public_ip", return_value=True), \
+                 patch.object(db_ops, "block_ip_permanently") as mock_block_ip, \
+                 patch.object(db_ops.time, "time", side_effect=[1000.0 + i * 10.0 for i in range(12)]):
+                for _ in range(12):
+                    db_ops.record_token_failure("198.51.100.233", token="deadpoll123456")
+                mock_block_ip.assert_called_once_with("198.51.100.233")
+
+            # 3. Active server IP (203.0.113.10) with dead token never IP-bans host, blocks dead token at Nginx
+            db_ops._token_fail_tracker.clear()
+            db_ops._dead_token_fail_tracker.clear()
+            with patch.object(db_ops, "_is_valid_public_ip", return_value=True), \
+                 patch.object(db_ops, "block_ip_permanently") as mock_block_ip:
+                for _ in range(13):
+                    db_ops.record_token_failure("203.0.113.10", token="deadtok99887766")
+                mock_block_ip.assert_not_called()
+            self.assertIn("deadtok99887766", db_ops.get_blocked_tokens_list())
+            self.assertTrue(os.path.exists(nginx_conf_tmp))
+            with open(nginx_conf_tmp, "r", encoding="utf-8") as f:
+                map_txt = f.read()
+            self.assertIn('"deadtok99887766" 1;', map_txt)
+            self.assertNotIn("agent-tok-1", map_txt)
+
+            # 4. Incremental Nginx access log scanner catches /api/clients/v2/rpc 401 floods
+            db_ops._nginx_log_cursor["inode"] = None
+            db_ops._nginx_log_cursor["offset"] = 0
+            db_ops._token_fail_tracker.clear()
+            db_ops._dead_token_fail_tracker.clear()
+            with open(nginx_log_tmp, "w", encoding="utf-8") as f:
+                for i in range(12):
+                    f.write(
+                        f'203.0.113.20 - - [23/Dec/2026:22:30:{i:02d} +0800] '
+                        f'"POST /api/clients/v2/rpc?token=rpcdeadtoken1234 HTTP/2.0" 401 44 "-" "Go-http-client/2.0"\n'
+                    )
+            with patch.object(db_ops, "block_ip_permanently") as mock_block_ip2:
+                cnt = db_ops.scan_nginx_agent_401_log(nginx_log_tmp)
+                self.assertEqual(cnt, 12)
+                mock_block_ip2.assert_not_called()
+            self.assertIn("rpcdeadtoken1234", db_ops.get_blocked_tokens_list())
+
+        # 5. conf/nginx-komari.conf includes dead-token early drop directives
+        with open(os.path.join(REPO_ROOT, "conf", "nginx-komari.conf"), "r", encoding="utf-8") as f:
+            ngx_conf = f.read()
+        self.assertIn("if ($komari_dead_qtok = 1)", ngx_conf)
+        self.assertIn("if ($komari_dead_htok = 1)", ngx_conf)
+
 
 if __name__ == "__main__":
     unittest.main()

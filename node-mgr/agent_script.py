@@ -463,6 +463,24 @@ fi
 # 4. Install Komari Monitor Agent using official installer
 if [ "$INSTALL_PROBE" -eq 1 ]; then
   echo "[4/5] Installing Komari Monitor Agent..."
+  # Clean up any prior/duplicate komari-agent units or processes before reinstalling
+  if [ "$INIT_SYSTEM" = "openrc" ]; then
+    for svc in /etc/init.d/komari-agent*; do
+      [ -e "$svc" ] || continue
+      sname=$(basename "$svc")
+      rc-service "$sname" stop >/dev/null 2>&1 || true
+      rc-update del "$sname" default >/dev/null 2>&1 || true
+    done
+  else
+    for unit_f in /etc/systemd/system/komari-agent*.service /lib/systemd/system/komari-agent*.service; do
+      [ -e "$unit_f" ] || continue
+      uname_svc=$(basename "$unit_f")
+      systemctl stop "$uname_svc" >/dev/null 2>&1 || true
+      systemctl disable "$uname_svc" >/dev/null 2>&1 || true
+      rm -f "$unit_f"
+    done
+    systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
 DOWNLOADER=""
 if command -v curl >/dev/null 2>&1; then
   DOWNLOADER="curl -fsSL -m 20"

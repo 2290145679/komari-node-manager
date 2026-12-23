@@ -1093,43 +1093,219 @@ def load_blocked_ips_on_startup():
     """
     Reloads all persistent blocked IPs on service startup to guarantee firewall protection.
     """
-    if not os.path.exists(BLOCKED_IPS_FILE):
-        return
+    if os.path.exists(BLOCKED_IPS_FILE):
+        try:
+            with open(BLOCKED_IPS_FILE, "r") as f:
+                for line in f:
+                    ip = line.strip()
+                    if ip and not ip.startswith("#"):
+                        try:
+                            is_v6 = ":" in ip
+                            cmd = "ip6tables" if is_v6 else "iptables"
+                            check_proc = subprocess.run(["sudo", cmd, "-C", "INPUT", "-s", ip, "-j", "DROP"], capture_output=True)
+                            if check_proc.returncode != 0:
+                                subprocess.run(["sudo", cmd, "-I", "INPUT", "1", "-s", ip, "-j", "DROP"], capture_output=True)
+                        except Exception:
+                            pass
+            print("[Security Defense] Persistent firewall blacklist rules loaded successfully.")
+        except Exception as e:
+            print(f"[Security Defense] Error loading {BLOCKED_IPS_FILE}: {e}")
     try:
-        with open(BLOCKED_IPS_FILE, "r") as f:
-            for line in f:
-                ip = line.strip()
-                if ip and not ip.startswith("#"):
-                    try:
-                        is_v6 = ":" in ip
-                        cmd = "ip6tables" if is_v6 else "iptables"
-                        check_proc = subprocess.run(["sudo", cmd, "-C", "INPUT", "-s", ip, "-j", "DROP"], capture_output=True)
-                        if check_proc.returncode != 0:
-                            subprocess.run(["sudo", cmd, "-I", "INPUT", "1", "-s", ip, "-j", "DROP"], capture_output=True)
-                    except Exception:
-                        pass
-        print("[Security Defense] Persistent firewall blacklist rules loaded successfully.")
-    except Exception as e:
-        print(f"[Security Defense] Error loading {BLOCKED_IPS_FILE}: {e}")
+        sync_nginx_dead_tokens_conf(reload_nginx=False)
+    except Exception:
+        pass
 
-def record_token_failure(client_ip):
+
+BLOCKED_TOKENS_FILE = os.path.join(DATA_DIR, "blocked_agent_tokens.txt")
+NGINX_DEAD_TOKENS_CONF = os.environ.get("KOMARI_NGINX_DEAD_TOKENS_CONF", "/etc/nginx/conf.d/komari_dead_tokens.conf")
+NGINX_ACCESS_LOG = os.environ.get("KOMARI_NGINX_ACCESS_LOG", "/var/log/nginx/access.log")
+
+_SAFE_AGENT_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+_dead_token_fail_tracker = {}
+_nginx_log_cursor = {"inode": None, "offset": 0}
+_NGINX_401_RE = re.compile(r'^(\S+)\s+\S+\s+\S+\s+\[[^\]]+\]\s+"[A-Z]+\s+([^\s"]+)[^"]*"\s+401\s+')
+
+
+def _get_active_client_ips_and_tokens():
+    ips = set()
+    tokens = set()
+    if KOMARI_DB and os.path.exists(KOMARI_DB):
+        try:
+            with _db_conn(KOMARI_DB) as conn_k:
+                for ipv4, ipv6, tok in conn_k.execute("SELECT ipv4, ipv6, token FROM clients").fetchall():
+                    if ipv4:
+                        ips.add(str(ipv4).strip())
+                    if ipv6:
+                        ips.add(str(ipv6).strip())
+                    if tok:
+                        tokens.add(str(tok).strip())
+        except Exception:
+            pass
+    return ips, tokens
+
+
+def is_active_server_ip(ip_str):
+    cand = str(ip_str or "").strip()
+    if not cand:
+        return False
+    ips, _ = _get_active_client_ips_and_tokens()
+    return cand in ips
+
+
+def get_blocked_tokens_list():
+    path = os.path.join(DATA_DIR, "blocked_agent_tokens.txt")
+    if not os.path.exists(path):
+        return []
+    out = []
+    seen = set()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                t = line.strip()
+                if t and _SAFE_AGENT_TOKEN_RE.match(t) and t not in seen:
+                    seen.add(t)
+                    out.append(t)
+    except Exception:
+        pass
+    return out
+
+
+def sync_nginx_dead_tokens_conf(reload_nginx=True):
+    """Render /etc/nginx/conf.d/komari_dead_tokens.conf and safely reload Nginx if changed."""
+    _, active_tokens = _get_active_client_ips_and_tokens()
+    tokens = [t for t in get_blocked_tokens_list() if t not in active_tokens]
+    conf_path = os.environ.get("KOMARI_NGINX_DEAD_TOKENS_CONF", NGINX_DEAD_TOKENS_CONF)
+    conf_dir = os.path.dirname(conf_path)
+    if not conf_dir or not os.path.isdir(conf_dir):
+        return False
+
+    q_entries = "\n".join(f'    "{t}" 1;' for t in tokens)
+    content = (
+        "# Auto-generated dead/abandoned agent token blocklist\n"
+        "map $arg_token $komari_dead_qtok {\n"
+        "    default 0;\n"
+        f"{q_entries}\n"
+        "}\n"
+        "map $http_x_agent_token $komari_dead_htok {\n"
+        "    default 0;\n"
+        f"{q_entries}\n"
+        "}\n"
+    )
+    try:
+        prev = ""
+        if os.path.exists(conf_path):
+            with open(conf_path, "r", encoding="utf-8") as f:
+                prev = f.read()
+        if prev == content:
+            return False
+        tmp_path = f"{conf_path}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp_path, conf_path)
+        if reload_nginx:
+            chk = subprocess.run(["sudo", "nginx", "-t"], capture_output=True)
+            if chk.returncode == 0:
+                subprocess.run(["sudo", "systemctl", "reload", "nginx"], capture_output=True)
+        return True
+    except Exception as e:
+        print(f"[Security Defense] Failed to sync Nginx dead tokens conf: {e}")
+        return False
+
+
+def block_dead_agent_token(token):
+    """Persistently block an uninstalled/dead agent token at Nginx without touching active host IPs."""
+    tok = str(token or "").strip()
+    if not _SAFE_AGENT_TOKEN_RE.match(tok):
+        return False
+    _, active_tokens = _get_active_client_ips_and_tokens()
+    if tok in active_tokens:
+        return False
+    bt_file = os.path.join(DATA_DIR, "blocked_agent_tokens.txt")
+    try:
+        os.makedirs(os.path.dirname(bt_file), exist_ok=True)
+        existing = set(get_blocked_tokens_list())
+        if tok not in existing:
+            with open(bt_file, "a", encoding="utf-8") as f:
+                f.write(f"{tok}\n")
+            print(f"[Security Defense] Auto-blocked dead agent token at Nginx: {tok[:8]}...")
+            sync_nginx_dead_tokens_conf(reload_nginx=True)
+            return True
+    except Exception as e:
+        print(f"[Security Defense] Failed to record dead token: {e}")
+    return False
+
+
+def record_token_failure(client_ip, token=""):
     """
     Dynamic 401 Rate-Limiter (Jail):
-    If any IP triggers 8 or more unauthorized/invalid token requests in 60s,
-    it is automatically identified as an uninstalled abandoned agent or brute-force attack
-    and instantly blocked at the kernel iptables level.
+    - Blocks unknown/deleted IPs triggering >=8 failures in 60s OR >=12 failures in 300s
+      (catching 10s-20s periodic pollers cleanly), while never firewalling active server IPs.
+    - Blocks confirmed dead agent tokens triggering >=8 failures in 300s at Nginx so shared
+      NAT / multi-tenant hosts stop generating upstream 401 floods cleanly.
     """
-    if not _is_valid_public_ip(client_ip):
-        return
     now = time.time()
+    tok = str(token or "").strip()
     with _fail_tracker_lock:
-        fails = [t for t in _token_fail_tracker.get(client_ip, []) if now - t < 60]
+        if tok and _SAFE_AGENT_TOKEN_RE.match(tok):
+            t_fails = [t for t in _dead_token_fail_tracker.get(tok, []) if now - t < 300]
+            t_fails.append(now)
+            _dead_token_fail_tracker[tok] = t_fails
+            if len(t_fails) >= 8:
+                _dead_token_fail_tracker.pop(tok, None)
+                block_dead_agent_token(tok)
+
+        if not _is_valid_public_ip(client_ip):
+            return
+        fails = [t for t in _token_fail_tracker.get(client_ip, []) if now - t < 300]
         fails.append(now)
         _token_fail_tracker[client_ip] = fails
-        if len(fails) >= 8:
-            print(f"[Security Auto-Jail] IP {client_ip} triggered {len(fails)} unauthorized requests within 60s! Auto-blocking at firewall...")
-            block_ip_permanently(client_ip)
-            _token_fail_tracker.pop(client_ip, None)
+        fails_60s = sum(1 for t in fails if now - t < 60)
+        if fails_60s >= 8 or len(fails) >= 12:
+            if is_active_server_ip(client_ip):
+                _token_fail_tracker.pop(client_ip, None)
+                print(f"[Security Warning] Active server IP {client_ip} sent repeated 401s (protected from IP ban; stale agent/token should be cleaned).")
+            else:
+                print(f"[Security Auto-Jail] IP {client_ip} triggered {len(fails)} unauthorized requests (60s={fails_60s}, 300s={len(fails)})! Auto-blocking at firewall...")
+                block_ip_permanently(client_ip)
+                _token_fail_tracker.pop(client_ip, None)
+
+
+def scan_nginx_agent_401_log(log_path=None):
+    """Incrementally scan new Nginx access log lines for Komari Core / Node Manager agent 401 loops."""
+    lp = log_path or os.environ.get("KOMARI_NGINX_ACCESS_LOG", NGINX_ACCESS_LOG)
+    if not lp or not os.path.exists(lp):
+        return 0
+    processed = 0
+    try:
+        st = os.stat(lp)
+        inode = getattr(st, "st_ino", None)
+        size = st.st_size
+        if _nginx_log_cursor["inode"] != inode or size < _nginx_log_cursor["offset"]:
+            # Start from near the end on fresh startup / log rotation
+            _nginx_log_cursor["inode"] = inode
+            _nginx_log_cursor["offset"] = max(0, size - 256 * 1024)
+        with open(lp, "r", encoding="utf-8", errors="ignore") as f:
+            f.seek(_nginx_log_cursor["offset"])
+            chunk = f.read(1024 * 1024)
+            _nginx_log_cursor["offset"] = f.tell()
+        for line in chunk.splitlines():
+            if " 401 " not in line:
+                continue
+            m = _NGINX_401_RE.match(line)
+            if not m:
+                continue
+            ip, url = m.groups()
+            if not (url.startswith("/api/clients/v2/rpc") or url.startswith("/api/node-mgr/agent/")):
+                continue
+            tok = ""
+            if "?" in url:
+                qs = parse_qs(url.split("?", 1)[1])
+                tok = (qs.get("token", [""])[0] or "").strip()
+            record_token_failure(ip, token=tok)
+            processed += 1
+    except Exception:
+        pass
+    return processed
 
 
 def delete_server_fully(server_uuid):
@@ -1228,10 +1404,13 @@ def delete_server_fully(server_uuid):
         except Exception:
             pass
 
-    # 4. Kernel Firewall Defense: Automatically block all IP addresses of the deleted server
-    # This completely eliminates wasted CPU cycles and rogue request storms from uninstalled agents.
+    # 4. Kernel Firewall Defense & Dead Token Block:
+    # Automatically block all IPs and the token of the deleted server so old agents cannot flood 401s.
+    if server_token:
+        block_dead_agent_token(server_token)
     for ip in candidate_ips:
-        block_ip_permanently(ip)
+        if not is_active_server_ip(ip):
+            block_ip_permanently(ip)
 
     return len(deleted_names)
 

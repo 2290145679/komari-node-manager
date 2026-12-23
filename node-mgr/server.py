@@ -226,7 +226,7 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
         servers = get_servers()
         matched = next((s for s in servers if s.get("token") and secrets.compare_digest(str(s["token"]), token)), None)
         if not matched:
-            record_token_failure(self.get_client_ip())
+            record_token_failure(self.get_client_ip(), token=token)
             return token, None, "unauthorized"
         return token, matched, "ok"
 
@@ -4329,10 +4329,20 @@ PY_NGINX
             return
         self._send_json({"error": "not found"}, 404)
 
+def run_401_watchdog():
+    while True:
+        try:
+            scan_nginx_agent_401_log()
+        except Exception:
+            pass
+        time.sleep(60)
+
+
 if __name__ == "__main__":
     load_blocked_ips_on_startup()
     threading.Thread(target=run_notification_engine, daemon=True).start()
     threading.Thread(target=run_traffic_collector, daemon=True).start()
+    threading.Thread(target=run_401_watchdog, daemon=True).start()
     print(f"Starting Node Manager server on 127.0.0.1:{PORT} (ThreadingHTTPServer)...")
     server = ThreadingHTTPServer(("127.0.0.1", PORT), NodeMgrHandler)
     server.daemon_threads = True
