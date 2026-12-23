@@ -3186,11 +3186,12 @@ class KomariNodeManagerTestCase(unittest.TestCase):
                 mock_block_ip2.assert_not_called()
             self.assertIn("rpcdeadtoken1234", db_ops.get_blocked_tokens_list())
 
-        # 5. conf/nginx-komari.conf includes dead-token early drop directives
+        # 5. conf/nginx-komari.conf includes valid dead-token early drop directives
         with open(os.path.join(REPO_ROOT, "conf", "nginx-komari.conf"), "r", encoding="utf-8") as f:
             ngx_conf = f.read()
-        self.assertIn("if ($komari_dead_qtok = 1)", ngx_conf)
-        self.assertIn("if ($komari_dead_htok = 1)", ngx_conf)
+        self.assertIn("if ($komari_dead_qtok = 1) { rewrite ^ /__komari_dead_token last; }", ngx_conf)
+        self.assertIn("if ($komari_dead_htok = 1) { rewrite ^ /__komari_dead_token last; }", ngx_conf)
+        self.assertIn("location = /__komari_dead_token {", ngx_conf)
 
 
 if __name__ == "__main__":
