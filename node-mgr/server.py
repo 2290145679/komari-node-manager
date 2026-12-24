@@ -1267,14 +1267,14 @@ rules:
 
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("SELECT id, name, server_ip, port, protocol, sni FROM nodes WHERE enabled = 1")
+            c.execute("SELECT id, name, server_ip, port, protocol, sni, flow FROM nodes WHERE enabled = 1")
             rows = c.fetchall()
             conn.close()
 
             ping_results = {}
             def _check_one(r):
-                nid, name, server_ip, port, proto, sni = r
-                res = ping_node_handshake(server_ip, port, protocol=proto, sni=sni, timeout=2.5)
+                nid, name, server_ip, port, proto, sni, flow = r
+                res = ping_node_handshake(server_ip, port, protocol=proto, sni=sni, timeout=2.5, flow=flow)
                 p_item = {
                     "ok": res["success"],
                     "node_id": nid,
@@ -1372,16 +1372,16 @@ rules:
         if path in ["/api/nodes/ping-all", "/api/node-mgr/nodes/ping-all"]:
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("SELECT id, name, server_ip, port, protocol, sni, is_relay, relay_server_ip, relay_port FROM nodes WHERE enabled = 1")
+            c.execute("SELECT id, name, server_ip, port, protocol, sni, flow, is_relay, relay_server_ip, relay_port FROM nodes WHERE enabled = 1")
             rows = c.fetchall()
             conn.close()
 
             results = {}
             def _check(r):
-                nid, name, server_ip, port, proto, sni, is_relay, relay_server_ip, relay_port = r
+                nid, name, server_ip, port, proto, sni, flow, is_relay, relay_server_ip, relay_port = r
                 target_ip = relay_server_ip if (is_relay and relay_server_ip) else server_ip
                 target_port = (relay_port or port) if is_relay else port
-                res = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni, timeout=2.5)
+                res = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni, timeout=2.5, flow=flow)
                 p_item = {
                     "ok": res["success"],
                     "node_id": nid,
@@ -1406,17 +1406,17 @@ rules:
             node_id = m_ping.group(1)
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("SELECT id, name, server_ip, port, protocol, sni, is_relay, relay_server_ip, relay_port FROM nodes WHERE id = ?", (node_id,))
+            c.execute("SELECT id, name, server_ip, port, protocol, sni, flow, is_relay, relay_server_ip, relay_port FROM nodes WHERE id = ?", (node_id,))
             row = c.fetchone()
             conn.close()
             if not row:
                 self._send_json({"ok": False, "error": "节点不存在"}, 404)
                 return
 
-            nid, name, server_ip, port, proto, sni, is_relay, relay_server_ip, relay_port = row
+            nid, name, server_ip, port, proto, sni, flow, is_relay, relay_server_ip, relay_port = row
             target_ip = relay_server_ip if (is_relay and relay_server_ip) else server_ip
             target_port = (relay_port or port) if is_relay else port
-            result = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni)
+            result = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni, flow=flow)
             p_data = {
                 "ok": result["success"],
                 "node_id": nid,

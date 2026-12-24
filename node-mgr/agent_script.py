@@ -1362,7 +1362,7 @@ TEOF
       fi
 
       if [ "$TSB_CHANGED" = "1" ] || [ "$TSB_NEED_BIN" = "1" ]; then
-        python3 - << 'PY_TSB_APPLY' >/dev/null 2>&1 || true
+        python3 - << 'PY_TSB_APPLY' 2>&1 || true
 import glob, http.client, json, os, re, shutil, signal, socket, subprocess
 
 bundle_path = "/etc/tsubasa/bundle.json"
@@ -1477,7 +1477,11 @@ for inst in instances:
 
     if has_systemd:
         subprocess.run(["systemctl", "enable", f"komari-tsubasa@{iid}.service"], capture_output=True)
-        subprocess.run(["systemctl", "restart", f"komari-tsubasa@{iid}.service"], capture_output=True)
+        res = subprocess.run(["systemctl", "restart", f"komari-tsubasa@{iid}.service"], capture_output=True, text=True)
+        if res.returncode != 0:
+            print(f"[TsubasaSync] Failed to start instance {iid}: {res.stderr.strip() or res.stdout.strip()}")
+        else:
+            print(f"[TsubasaSync] Applied config and started instance {iid} on port {inst.get('port')}")
     else:
         pid_f = f"/run/komari-tsubasa-{iid}.pid"
         if os.path.exists(pid_f):

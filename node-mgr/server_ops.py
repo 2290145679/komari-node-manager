@@ -334,7 +334,7 @@ def auto_repair_node_ips():
         print(f"[NodeRepair] Error auto-repairing node IPs: {e}")
         return 0
 
-def ping_node_handshake(server_ip, port, protocol="", sni="", timeout=3.5):
+def ping_node_handshake(server_ip, port, protocol="", sni="", timeout=3.5, flow=""):
     """
     真实发起网络握手检测节点连通性与延时
     1. 自适应解析 IPv4 与 IPv6 (socket.getaddrinfo)
@@ -353,7 +353,8 @@ def ping_node_handshake(server_ip, port, protocol="", sni="", timeout=3.5):
     t0 = time.perf_counter()
     sock = None
     proto_l = str(protocol or "").lower()
-    if proto_l == "tsubasa":
+    flow_l = str(flow or "").lower()
+    if proto_l == "tsubasa" and flow_l != "tcp":
         try:
             infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_DGRAM)
             if not infos:

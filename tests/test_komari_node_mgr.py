@@ -3471,11 +3471,13 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertIn("streams = true", inst["exit_toml"])
             self.assertIn("fec = true", inst["exit_toml"])
             self.assertIn("multi = true", inst["exit_toml"])
-            self.assertIn('transport = "faketcp-auto"', inst["exit_toml"])
+            self.assertIn('transport = "auto"', inst["exit_toml"])
+            self.assertNotIn("\npassword =", inst["exit_toml"])
             self.assertIn('look = "quic"', inst["exit_toml"])
             self.assertIn('look-site = "www.microsoft.com:443"', inst["exit_toml"])
             self.assertIn("obfs = false", inst["exit_toml"])
             self.assertIn("[sub_1]", inst["peers_toml"])
+            self.assertIn("[default]", inst["peers_toml"])
 
             st_304, _, _ = self._request(
                 "GET",

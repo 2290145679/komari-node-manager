@@ -116,7 +116,8 @@ def build_tsubasa_share_link(node, sub_id=None, active_users=None):
     if transport != "udp":
         params.append(("transport", transport))
     if camo == "quic":
-        params.append(("look", "quic"))
+        look_mode = "tls" if transport in ("tcp", "faketcp") else "quic"
+        params.append(("look", look_mode))
         params.append(("sni", sni))
     elif camo == "obfs":
         params.append(("obfs", "tls"))
@@ -166,11 +167,21 @@ def build_tsubasa_server_bundle(nodes_for_server):
             "streams = true",
             "fec = true",
             "multi = true",
-            f'peers = "/etc/tsubasa/peers-{nid}.toml"',
             f'control = "unix:/run/komari-tsubasa-{nid}.sock"',
         ]
-        if transport != "udp":
-            exit_lines.append(f"transport = {_toml_str(transport)}")
+        if peers:
+            exit_lines.append(f'peers = "/etc/tsubasa/peers-{nid}.toml"')
+        elif default_pw:
+            # Shared password is only emitted when no peers file exists; tsubasa-tun rejects peers matching shared key
+            exit_lines.append(f"password = {_toml_str(default_pw)}")
+
+        if transport == "faketcp-auto":
+            exit_lines.append('transport = "auto"')
+        elif transport == "faketcp":
+            exit_lines.append('transport = "faketcp"')
+        elif transport == "tcp":
+            exit_lines.append(f'tcp-listen = ":{port}"')
+
         if camo == "quic":
             exit_lines.append("obfs = false")
             exit_lines.append('look = "quic"')
@@ -180,9 +191,6 @@ def build_tsubasa_server_bundle(nodes_for_server):
             exit_lines.append("obfs = false")
         else:
             exit_lines.append("obfs = true")
-
-        if default_pw:
-            exit_lines.append(f"password = {_toml_str(default_pw)}")
 
         peers_lines = [f"# Auto-synced multi-user peers for Tsubasa node #{nid}"]
         for p in peers:
