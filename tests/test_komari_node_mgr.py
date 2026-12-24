@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
@@ -3517,6 +3518,15 @@ class KomariNodeManagerTestCase(unittest.TestCase):
             self.assertIn("?format=tsubasa", ui_data["user"]["tsubasa_url"])
             ts_node = next(n for n in ui_data["nodes"] if n["id"] == nid)
             self.assertTrue(ts_node["share_link"].startswith("tsubasa://"))
+            self.assertNotIn(".0/24", urllib.parse.unquote(ts_node["share_link"]))
+
+            # Admin share link (sub_id=None) must carry [default]'s exact host IP, never network .0/24
+            st_adm_n, _, raw_adm_n = self._request("GET", "/api/node-mgr/nodes", headers=adm_hdrs)
+            self.assertEqual(st_adm_n, 200)
+            adm_ts = next(n for n in json.loads(raw_adm_n.decode("utf-8"))["nodes"] if n["id"] == nid)
+            adm_ts_link = urllib.parse.unquote(adm_ts["link"])
+            self.assertIn("ip=10.9.", adm_ts_link)
+            self.assertNotIn(".0/24", adm_ts_link)
 
             parsed = self.srv_mod.server_ops.parse_proxy_link(
                 "tsubasa://mySecret%21@198.51.100.2:15300?obfs=tls&ip=10.9.0.2/24#HK%20Tsubasa"

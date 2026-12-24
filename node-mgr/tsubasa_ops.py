@@ -67,7 +67,7 @@ def _compute_peer_assignments(node, active_users=None):
         idx = len(peers)
         peers.append({
             "peer_name": "default",
-            "sub_id": 1,
+            "sub_id": None,
             "password": default_pw,
             "ip_cidr": f"10.9.{octet}.{2 + idx}/24",
             "ip_host": f"10.9.{octet}.{2 + idx}",
@@ -103,9 +103,13 @@ def build_tsubasa_share_link(node, sub_id=None, active_users=None):
     pw = str(node.get("uuid_or_passwd") or "").strip()
     tunnel_ip = f"10.9.{octet}.0/24"
     if sub_id is not None:
-        matched = next((p for p in peers if p["sub_id"] == int(sub_id)), None)
+        matched = next((p for p in peers if p.get("sub_id") is not None and int(p["sub_id"]) == int(sub_id)), None)
         if matched:
             pw = matched["password"]
+            tunnel_ip = matched["ip_cidr"]
+    else:
+        matched = next((p for p in peers if p.get("peer_name") == "default" or (pw and p.get("password") == pw)), None)
+        if matched:
             tunnel_ip = matched["ip_cidr"]
 
     if not pw:
