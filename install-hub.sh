@@ -247,7 +247,7 @@ else
     curl -fsSL "${REPO_BASE}/user-portal/assets/xterm-addon-fit.min.js" -o "${INSTALL_DIR}/user-portal/assets/xterm-addon-fit.min.js" 2>/dev/null || true
 
     # 下载后端服务与数据库模板
-    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py backup_ops.py maintenance_ops.py ssh_ops.py server.py; do
+    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py backup_ops.py maintenance_ops.py tsubasa_ops.py ssh_ops.py server.py; do
         curl -fsSL "${REPO_BASE}/node-mgr/${mod_f}" -o "${INSTALL_DIR}/node-mgr/${mod_f}"
     done
     curl -fsSL "${REPO_BASE}/node-mgr/schema.sql" -o "${INSTALL_DIR}/node-mgr/schema.sql"

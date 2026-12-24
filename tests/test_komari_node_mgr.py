@@ -3405,6 +3405,137 @@ class KomariNodeManagerTestCase(unittest.TestCase):
         self.assertIn("listen 443 ssl http2;", inst_txt)
         self.assertIn("SystemMaxUse=300M", inst_txt)
 
+    def test_tsubasa_protocol_node_config_subscriptions_and_ui(self):
+        adm_hdrs = {"X-Forwarded-For": "203.0.113.88", "X-Admin-Token": self.admin_key}
+
+        # Create an isolated test subscriber so subscription rotation in other tests never affects this test
+        st_u, _, raw_u = self._request(
+            "POST",
+            "/api/node-mgr/sub/users/create",
+            body={"name": "tsubasa-test-user", "username": "tsubasau1", "password": "TsubasaUser!99", "traffic_limit_gb": 10},
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st_u, 200, raw_u)
+        u_obj = json.loads(raw_u.decode("utf-8"))["user"]
+        ts_tok = u_obj["token"]
+        ts_uid = u_obj["id"]
+
+        # 1. Create a Tsubasa node with QUIC look + SNI
+        st1, _, raw1 = self._request(
+            "POST",
+            "/api/node-mgr/nodes",
+            body={
+                "server_uuid": "srv-uuid-1",
+                "server_name": "Test-SG",
+                "server_ip": "203.0.113.10",
+                "protocol": "tsubasa",
+                "name": "SG Tsubasa Test",
+                "port": 15342,
+                "sni": "www.microsoft.com",
+                "tsubasa_transport": "faketcp-auto",
+                "tsubasa_camo": "quic",
+            },
+            headers=adm_hdrs,
+        )
+        self.assertEqual(st1, 200, raw1)
+        nid = json.loads(raw1.decode("utf-8"))["id"]
+
+        try:
+            # 2. sing-box /api/node-mgr/agent/config must NOT include tsubasa inbound
+            st_sb, _, raw_sb = self._request(
+                "GET",
+                "/api/node-mgr/agent/config",
+                headers={"X-Agent-Token": "agent-tok-1"},
+            )
+            self.assertEqual(st_sb, 200)
+            sb_cfg = json.loads(raw_sb.decode("utf-8"))
+            self.assertFalse(any(ib.get("listen_port") == 15342 for ib in sb_cfg.get("inbounds", [])))
+
+            # 3. /api/node-mgr/agent/tsubasa-config enforces token + returns ETag/304 + TOML bundle
+            st_unauth, _, _ = self._request("GET", "/api/node-mgr/agent/tsubasa-config")
+            self.assertEqual(st_unauth, 400)
+
+            st_tsb, hdr_tsb, raw_tsb = self._request(
+                "GET",
+                "/api/node-mgr/agent/tsubasa-config",
+                headers={"X-Agent-Token": "agent-tok-1"},
+            )
+            self.assertEqual(st_tsb, 200)
+            etag = hdr_tsb.get("etag")
+            self.assertTrue(etag)
+            tsb_bundle = json.loads(raw_tsb.decode("utf-8"))
+            self.assertTrue(tsb_bundle["enabled"])
+            inst = next(x for x in tsb_bundle["instances"] if x["id"] == nid)
+            self.assertEqual(inst["port"], 15342)
+            self.assertIn('mode = "server"', inst["exit_toml"])
+            self.assertIn("streams = true", inst["exit_toml"])
+            self.assertIn("fec = true", inst["exit_toml"])
+            self.assertIn("multi = true", inst["exit_toml"])
+            self.assertIn('transport = "faketcp-auto"', inst["exit_toml"])
+            self.assertIn('look = "quic"', inst["exit_toml"])
+            self.assertIn('look-site = "www.microsoft.com:443"', inst["exit_toml"])
+            self.assertIn("obfs = false", inst["exit_toml"])
+            self.assertIn("[sub_1]", inst["peers_toml"])
+
+            st_304, _, _ = self._request(
+                "GET",
+                "/api/node-mgr/agent/tsubasa-config",
+                headers={"X-Agent-Token": "agent-tok-1", "If-None-Match": etag},
+            )
+            self.assertEqual(st_304, 304)
+
+            # 4. Subscription endpoints: Yamabiko format, Clash exclusion, Sing-box exclusion
+            st_sub, _, raw_sub = self._request(
+                "GET",
+                f"/sub/{ts_tok}?format=tsubasa",
+                headers={"User-Agent": "yamabiko"},
+            )
+            self.assertEqual(st_sub, 200)
+            sub_txt = raw_sub.decode("utf-8")
+            self.assertIn("tsubasa://", sub_txt)
+            self.assertIn("203.0.113.10:15342", sub_txt)
+            self.assertIn("look=quic", sub_txt)
+            self.assertIn("sni=www.microsoft.com", sub_txt)
+            self.assertNotIn("obfs=tls", sub_txt)
+            self.assertIn("transport=faketcp-auto", sub_txt)
+
+            st_cl, _, raw_cl = self._request("GET", f"/sub/{ts_tok}?clash=1")
+            self.assertEqual(st_cl, 200)
+            self.assertNotIn("15342", raw_cl.decode("utf-8"))
+
+            st_sbc, _, raw_sbc = self._request("GET", f"/sub/{ts_tok}?singbox=1")
+            self.assertEqual(st_sbc, 200)
+            sb_client = json.loads(raw_sbc.decode("utf-8"))
+            self.assertFalse(any(ob.get("server_port") == 15342 for ob in sb_client.get("outbounds", [])))
+
+            # 5. User portal payload & external link parser support tsubasa://
+            st_ui, _, raw_ui = self._request("GET", f"/api/node-mgr/user/info?token={ts_tok}")
+            self.assertEqual(st_ui, 200)
+            ui_data = json.loads(raw_ui.decode("utf-8"))
+            self.assertIn("?format=tsubasa", ui_data["user"]["tsubasa_url"])
+            ts_node = next(n for n in ui_data["nodes"] if n["id"] == nid)
+            self.assertTrue(ts_node["share_link"].startswith("tsubasa://"))
+
+            parsed = self.srv_mod.server_ops.parse_proxy_link(
+                "tsubasa://mySecret%21@198.51.100.2:15300?obfs=tls&ip=10.9.0.2/24#HK%20Tsubasa"
+            )
+            self.assertEqual(parsed["protocol"], "tsubasa")
+            self.assertEqual(parsed["server_ip"], "198.51.100.2")
+            self.assertEqual(parsed["port"], 15300)
+            self.assertEqual(parsed["ws_path"], "obfs")
+
+            # 6. Admin SPA & User Portal UI contain Tsubasa controls
+            with open(os.path.join(REPO_ROOT, "admin-spa", "index.html"), "r", encoding="utf-8") as f:
+                adm_html = f.read()
+            self.assertIn('<option value="tsubasa">', adm_html)
+            self.assertIn('id="createNodeTsubasaOpts"', adm_html)
+            with open(os.path.join(REPO_ROOT, "user-portal", "index.html"), "r", encoding="utf-8") as f:
+                usr_html = f.read()
+            self.assertIn("copyTsubasaSub", usr_html)
+        finally:
+            self._request("DELETE", f"/api/node-mgr/nodes/{nid}", headers=adm_hdrs)
+            self._request("POST", "/api/node-mgr/sub/users/delete", body={"id": ts_uid}, headers=adm_hdrs)
+
 
 if __name__ == "__main__":
     unittest.main()

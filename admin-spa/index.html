@@ -3197,7 +3197,32 @@
               <option value="tuic">TUIC v5 (QUIC 高性能协议)</option>
               <option value="trojan">Trojan (标准 TLS 伪装)</option>
               <option value="vmess_ws">VMess + WebSocket</option>
+              <option value="tsubasa">Tsubasa (FEC 抗丢包/多路弱网隧道 · Yamabiko)</option>
             </select>
+          </div>
+          <div id="createNodeTsubasaOpts" class="hidden p-3 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/50 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold text-cyan-800 dark:text-cyan-300 mb-1">传输通道 (Transport)</label>
+                <select id="createNodeTsubasaTransport" class="w-full px-2.5 py-2 rounded-lg border border-cyan-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs focus:outline-none">
+                  <option value="udp">UDP 默认 (高吞吐)</option>
+                  <option value="faketcp-auto">Fake-TCP 自适应 (防 UDP 阻断)</option>
+                  <option value="faketcp">Fake-TCP 强制伪装</option>
+                  <option value="tcp">标准 TCP 通道</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-cyan-800 dark:text-cyan-300 mb-1">流量伪装 (Camouflage)</label>
+                <select id="createNodeTsubasaCamo" onchange="toggleProtocolFields()" class="w-full px-2.5 py-2 rounded-lg border border-cyan-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs focus:outline-none">
+                  <option value="obfs">TLS 混淆 (obfs=tls · 推荐)</option>
+                  <option value="quic">QUIC HTTP/3 拟态 (look=quic + SNI)</option>
+                  <option value="none">无额外混淆</option>
+                </select>
+              </div>
+            </div>
+            <p class="text-[11px] text-cyan-700 dark:text-cyan-300/90 leading-relaxed">
+              💡 <b>Tsubasa 隧道说明</b>：系统将在服务器自动部署 <code class="font-mono">tsubasa-tun</code>（开启 FEC 纠错、Stream 并发与多用户隔离），请搭配官方客户端 <b>Yamabiko</b> 导入 <code class="font-mono">tsubasa://</code> 链接或专属订阅使用（Clash/Sing-box 不原生支持）。
+            </p>
           </div>
           <div>
             <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">节点名称</label>
@@ -3494,8 +3519,8 @@
       </div>
 
       <div class="overflow-y-auto py-4 space-y-3.5 flex-1 text-xs">
-        <label class="block font-semibold text-slate-600 dark:text-slate-400">粘贴外部节点链接 (一行一条，支持 vless://, hy2://, tuic://, trojan://, vmess://, ss://):</label>
-        <textarea id="importNodeLinks" rows="6" placeholder="vless://...&#10;hysteria2://..." class="w-full p-3 font-mono text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none"></textarea>
+        <label class="block font-semibold text-slate-600 dark:text-slate-400">粘贴外部节点链接 (一行一条，支持 vless://, hy2://, tuic://, trojan://, vmess://, ss://, tsubasa://):</label>
+        <textarea id="importNodeLinks" rows="6" placeholder="vless://...&#10;hysteria2://...&#10;tsubasa://..." class="w-full p-3 font-mono text-xs rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 focus:outline-none"></textarea>
         <button onclick="submitImportExternalNodes()" class="w-full py-3 rounded-xl font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md shadow-amber-500/20 btn-tap">
           解析并加入节点管理
         </button>
@@ -5195,7 +5220,8 @@
           hysteria2: 'Hysteria 2',
           tuic: 'TUIC',
           trojan: 'Trojan',
-          vmess_ws: 'VMess WS'
+          vmess_ws: 'VMess WS',
+          tsubasa: 'Tsubasa'
         };
         const protoText = protoLabels[n.protocol] || (n.protocol || 'CUSTOM').toUpperCase().replace('_', ' ');
 
@@ -10230,7 +10256,7 @@
     async function copyNodeLink(id) {
       const node = state.nodes.find(n => n.id === id);
       if (!node) return;
-      let link = node.raw_link || '';
+      let link = node.link || node.raw_link || '';
       if (!link) {
         const ip = (node.is_relay && node.relay_server_ip) ? node.relay_server_ip : node.server_ip;
         const port = (node.is_relay && node.relay_port) ? node.relay_port : node.port;
@@ -10362,7 +10388,8 @@
         'hysteria2': 'Hysteria 2',
         'tuic': 'TUIC',
         'trojan': 'Trojan',
-        'vmess_ws': 'VMess'
+        'vmess_ws': 'VMess',
+        'tsubasa': 'Tsubasa'
       };
       const protoLabel = protoLabels[proto] || 'Reality';
 
@@ -11096,7 +11123,9 @@
     }
 
     function toggleProtocolFields() {
-      // Automatic defaults
+      const proto = document.getElementById('createNodeProtocol')?.value || 'vless_reality';
+      const tsBox = document.getElementById('createNodeTsubasaOpts');
+      if (tsBox) tsBox.classList.toggle('hidden', proto !== 'tsubasa');
       const portInput = document.getElementById('createNodePort');
       const cur = parseInt(portInput?.value);
       if (!cur || cur < 1024 || cur > 65535) {
@@ -11144,7 +11173,8 @@
         'hysteria2': 'Hysteria 2',
         'tuic': 'TUIC',
         'trojan': 'Trojan',
-        'vmess_ws': 'VMess'
+        'vmess_ws': 'VMess',
+        'tsubasa': 'Tsubasa'
       };
       const protoLabel = protoLabels[proto] || 'Reality';
       const mainFlag = getRegionFlag(srv);
@@ -11172,6 +11202,10 @@
         is_relay: 0,
         is_landing: isLanding
       };
+      if (proto === 'tsubasa') {
+        payload.tsubasa_transport = document.getElementById('createNodeTsubasaTransport')?.value || 'udp';
+        payload.tsubasa_camo = document.getElementById('createNodeTsubasaCamo')?.value || 'obfs';
+      }
 
       try {
         const res = await fetch('/api/node-mgr/nodes', {

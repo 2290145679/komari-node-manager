@@ -387,7 +387,7 @@
         </div>
 
         <!-- Fast Client Import Buttons Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1 text-xs">
           <!-- Clash / Mihomo / Verge -->
           <a id="btnImportClash" href="#" class="p-3 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-zinc-800 dark:to-zinc-800 border border-blue-200/60 dark:border-zinc-700 hover:border-blue-400 flex flex-col items-center justify-center text-center gap-1 btn-tap group">
             <span class="text-xl">🐱</span>
@@ -409,8 +409,15 @@
             <span class="text-[10px] text-slate-400">SFA / SFI 客户端</span>
           </a>
 
+          <!-- Yamabiko / Tsubasa -->
+          <button onclick="copyTsubasaSub()" class="p-3 rounded-xl bg-gradient-to-br from-cyan-50 to-sky-50 dark:from-zinc-800 dark:to-zinc-800 border border-cyan-200/60 dark:border-zinc-700 hover:border-cyan-400 flex flex-col items-center justify-center text-center gap-1 btn-tap group">
+            <span class="text-xl">🪽</span>
+            <span class="font-bold text-cyan-900 dark:text-cyan-300 group-hover:text-cyan-600">复制 Yamabiko 订阅</span>
+            <span class="text-[10px] text-slate-400">Tsubasa 弱网专线</span>
+          </button>
+
           <!-- V2Ray / Surfboard / Raw -->
-          <button onclick="copyRawBase64()" class="p-3 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-zinc-800 dark:to-zinc-800 border border-emerald-200/60 dark:border-zinc-700 hover:border-emerald-400 flex flex-col items-center justify-center text-center gap-1 btn-tap group">
+          <button onclick="copyRawBase64()" class="p-3 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-zinc-800 dark:to-zinc-800 border border-emerald-200/60 dark:border-zinc-700 hover:border-emerald-400 flex flex-col items-center justify-center text-center gap-1 btn-tap group col-span-2 sm:col-span-1">
             <span class="text-xl">📋</span>
             <span class="font-bold text-emerald-900 dark:text-emerald-300 group-hover:text-emerald-600">复制 Base64 订阅</span>
             <span class="text-[10px] text-slate-400">v2rayN / Surfboard</span>
@@ -751,13 +758,15 @@
           const protoBadge = n.protocol === 'vless_reality' ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300' :
                              n.protocol === 'hysteria2' ? 'bg-pink-100 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300' :
                              n.protocol === 'trojan' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' :
+                             n.protocol === 'tsubasa' ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300' :
                              'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300';
+          const protoExtra = n.protocol === 'tsubasa' ? '<span class="ml-1 text-[10px] font-normal text-cyan-600 dark:text-cyan-400">(Yamabiko)</span>' : '';
           return `
             <div class="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 hover:border-pink-300 transition">
               <div class="flex items-center gap-2.5 min-w-0">
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${protoBadge}">${(n.protocol || 'NODE').toUpperCase().replace('_', ' ')}</span>
                 <div class="min-w-0">
-                  <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(n.name)}</div>
+                  <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(n.name)}${protoExtra}</div>
                   <div class="text-[10px] text-slate-400 font-mono truncate flex items-center gap-1.5 mt-0.5">
                     <span>端口: ${n.port || 443}</span>
                     <span>·</span>
@@ -1011,6 +1020,14 @@
     function copyRawBase64() {
       if (currentUserData && currentUserData.user && currentUserData.user.sub_url) {
         copyText(currentUserData.user.sub_url + '?format=raw', '🎉 Base64 订阅链接已复制！');
+      }
+    }
+
+    function copyTsubasaSub() {
+      if (currentUserData && currentUserData.user) {
+        const u = currentUserData.user;
+        const url = u.tsubasa_url || (u.sub_url ? (u.sub_url.split('#')[0] + '?format=tsubasa') : '');
+        if (url) copyText(url, '🪽 Yamabiko (Tsubasa) 专属订阅链接已复制！');
       }
     }
 
