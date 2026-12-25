@@ -63,7 +63,6 @@ import security_ops
 from security_ops import *  # noqa: F401,F403
 import backup_ops
 import maintenance_ops
-import tsubasa_ops
 
 _DL_CACHE_LOCK = threading.Lock()
 _ADMIN_AUTH_LOCK = threading.Lock()
@@ -79,8 +78,6 @@ _RELEASE_ARTIFACT_URLS = {
     "sing-box-1.14.4-linux-arm64.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64.tar.gz",
     "sing-box-1.14.4-linux-amd64-musl.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64-musl.tar.gz",
     "sing-box-1.14.4-linux-arm64-musl.tar.gz": "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64-musl.tar.gz",
-    "tsubasa-310.34-linux-amd64.tar.gz": "https://github.com/AFK-in-RL/tsubasa/releases/download/v310.34/tsubasa-310.34-linux-amd64.tar.gz",
-    "tsubasa-310.34-linux-arm64.tar.gz": "https://github.com/AFK-in-RL/tsubasa/releases/download/v310.34/tsubasa-310.34-linux-arm64.tar.gz",
 }
 
 
@@ -611,14 +608,13 @@ class NodeMgrHandler(BaseHTTPRequestHandler):
             singbox_flag = query.get("singbox", [""])[0]
             sb_flag = query.get("sb", [""])[0]
 
-            is_tsubasa_req = (fmt in ["tsubasa", "yamabiko"] or "yamabiko" in ua)
             is_singbox_req = (fmt in ["singbox", "sing-box", "json", "sb"] or singbox_flag == "1" or sb_flag == "1" or any(k in ua for k in ["sing-box", "singbox", "sfa", "sfi"]))
             is_clash_req = (fmt in ["clash", "meta"] or clash_flag == "1" or any(k in ua for k in ["clash", "mihomo", "meta", "stash", "verge"]))
 
-            detected_format = "tsubasa" if is_tsubasa_req else ("singbox" if is_singbox_req else ("clash" if is_clash_req else (fmt or "raw")))
+            detected_format = "singbox" if is_singbox_req else ("clash" if is_clash_req else (fmt or "raw"))
             record_subscription_access(token, self.get_client_ip(), ua, detected_format, sub_name)
 
-            ext = "json" if is_singbox_req else ("txt" if (fmt == "raw" or is_tsubasa_req) else "yaml")
+            ext = "json" if is_singbox_req else ("txt" if fmt == "raw" else "yaml")
             extra_hdrs = {
                 "Subscription-Userinfo": f"upload=0; download={traffic_used}; total={traffic_limit}; expire={exp_ts}",
                 "Profile-Update-Interval": "60" if (is_exhausted or is_expired or is_disabled) else "7200",
@@ -716,20 +712,17 @@ rules:
 
             rules_cfg = get_subscription_rules()
 
-            if is_tsubasa_req:
-                ts_body = build_tsubasa_subscription(nodes, sub_id=uid)
-                self._send_text(ts_body or "# No active tsubasa nodes", 200, "text/plain; charset=utf-8", extra_headers=extra_hdrs)
-            elif is_singbox_req:
+            if is_singbox_req:
                 sb_profile = build_sing_box_client_profile(nodes, rules_cfg, sub_title=profile_title)
                 self._send_text(json.dumps(sb_profile, indent=2, ensure_ascii=False), 200, "application/json; charset=utf-8", extra_headers=extra_hdrs)
             elif is_clash_req:
                 yaml_data = build_clash_meta_yaml(nodes, rules_cfg, sub_title=profile_title)
                 self._send_text(yaml_data, 200, "text/yaml; charset=utf-8", extra_headers=extra_hdrs)
             elif fmt == "raw":
-                links = [build_node_share_link(n, sub_id=uid) for n in nodes if build_node_share_link(n, sub_id=uid)]
+                links = [build_node_share_link(n) for n in nodes if build_node_share_link(n)]
                 self._send_text("\n".join(links), 200, "text/plain; charset=utf-8", extra_headers=extra_hdrs)
             else:
-                links = [build_node_share_link(n, sub_id=uid) for n in nodes if build_node_share_link(n, sub_id=uid)]
+                links = [build_node_share_link(n) for n in nodes if build_node_share_link(n)]
                 b64 = base64.b64encode("\n".join(links).encode()).decode()
                 self._send_text(b64, 200, "text/plain; charset=utf-8", extra_headers=extra_hdrs)
             return
@@ -1267,14 +1260,14 @@ rules:
 
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("SELECT id, name, server_ip, port, protocol, sni, flow FROM nodes WHERE enabled = 1")
+            c.execute("SELECT id, name, server_ip, port, protocol, sni FROM nodes WHERE enabled = 1")
             rows = c.fetchall()
             conn.close()
 
             ping_results = {}
             def _check_one(r):
-                nid, name, server_ip, port, proto, sni, flow = r
-                res = ping_node_handshake(server_ip, port, protocol=proto, sni=sni, timeout=2.5, flow=flow)
+                nid, name, server_ip, port, proto, sni = r
+                res = ping_node_handshake(server_ip, port, protocol=proto, sni=sni, timeout=2.5)
                 p_item = {
                     "ok": res["success"],
                     "node_id": nid,
@@ -1372,16 +1365,16 @@ rules:
         if path in ["/api/nodes/ping-all", "/api/node-mgr/nodes/ping-all"]:
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("SELECT id, name, server_ip, port, protocol, sni, flow, is_relay, relay_server_ip, relay_port FROM nodes WHERE enabled = 1")
+            c.execute("SELECT id, name, server_ip, port, protocol, sni, is_relay, relay_server_ip, relay_port FROM nodes WHERE enabled = 1")
             rows = c.fetchall()
             conn.close()
 
             results = {}
             def _check(r):
-                nid, name, server_ip, port, proto, sni, flow, is_relay, relay_server_ip, relay_port = r
+                nid, name, server_ip, port, proto, sni, is_relay, relay_server_ip, relay_port = r
                 target_ip = relay_server_ip if (is_relay and relay_server_ip) else server_ip
                 target_port = (relay_port or port) if is_relay else port
-                res = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni, timeout=2.5, flow=flow)
+                res = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni, timeout=2.5)
                 p_item = {
                     "ok": res["success"],
                     "node_id": nid,
@@ -1406,17 +1399,17 @@ rules:
             node_id = m_ping.group(1)
             conn = sqlite3.connect(NODES_DB)
             c = conn.cursor()
-            c.execute("SELECT id, name, server_ip, port, protocol, sni, flow, is_relay, relay_server_ip, relay_port FROM nodes WHERE id = ?", (node_id,))
+            c.execute("SELECT id, name, server_ip, port, protocol, sni, is_relay, relay_server_ip, relay_port FROM nodes WHERE id = ?", (node_id,))
             row = c.fetchone()
             conn.close()
             if not row:
                 self._send_json({"ok": False, "error": "节点不存在"}, 404)
                 return
 
-            nid, name, server_ip, port, proto, sni, flow, is_relay, relay_server_ip, relay_port = row
+            nid, name, server_ip, port, proto, sni, is_relay, relay_server_ip, relay_port = row
             target_ip = relay_server_ip if (is_relay and relay_server_ip) else server_ip
             target_port = (relay_port or port) if is_relay else port
-            result = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni, flow=flow)
+            result = ping_node_handshake(target_ip, target_port, protocol=proto, sni=sni)
             p_data = {
                 "ok": result["success"],
                 "node_id": nid,
@@ -1819,31 +1812,6 @@ rules:
 
             config = build_sing_box_config(nodes)
             self._send_with_etag(config, is_json=True)
-            return
-
-        # Tsubasa daemon config sync endpoint
-        if path == "/api/agent/tsubasa-config" or path == "/api/node-mgr/agent/tsubasa-config":
-            token, matched, err_state = self._verify_agent_token(query)
-            if err_state == "missing":
-                self._send_json({"ok": False, "error": "missing token"}, 400)
-                return
-            if not matched:
-                self._send_json({"ok": False, "error": "unauthorized token"}, 401)
-                return
-            try:
-                with _db_conn(NODES_DB) as conn_hb:
-                    conn_hb.execute("INSERT OR REPLACE INTO agent_heartbeats (token, last_seen) VALUES (?, ?)", (token, int(time.time())))
-                    conn_hb.commit()
-            except Exception:
-                pass
-            target_uuid = matched["uuid"]
-            with _db_conn(NODES_DB) as conn:
-                c = conn.cursor()
-                c.execute("SELECT * FROM nodes WHERE server_uuid = ? AND enabled = 1", (target_uuid,))
-                cols = [d[0] for d in c.description]
-                nodes = [dict(zip(cols, row)) for row in c.fetchall()]
-            bundle = tsubasa_ops.build_tsubasa_server_bundle(nodes)
-            self._send_with_etag(bundle, is_json=True)
             return
 
         # Agent Register/Lock Server IP Endpoint (永恒防错机制)
@@ -3923,7 +3891,7 @@ rules:
 
                     # 2. Update backend modules safely with syntax validation
                     mkdir -p /tmp/node_mgr_upd
-                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py backup_ops.py maintenance_ops.py tsubasa_ops.py ssh_ops.py server.py; do
+                    for mod_f in config.py themes.py sub_builder.py db_ops.py agent_script.py traffic.py server_ops.py notifications.py email_ops.py security_ops.py backup_ops.py maintenance_ops.py ssh_ops.py server.py; do
                         curl -fsSL "https://raw.githubusercontent.com/{GITHUB_REPO}/main/node-mgr/${{mod_f}}" -o "/tmp/node_mgr_upd/${{mod_f}}"
                     done
                     if python3 -m py_compile /tmp/node_mgr_upd/*.py >/dev/null 2>&1; then
@@ -4072,12 +4040,8 @@ PY_NGINX
 
             u = body.get("uuid_or_passwd") or str(uuid.uuid4())
             sni = body.get("sni") or "addons.mozilla.org"
-            if protocol == "tsubasa":
-                flow = tsubasa_ops._normalize_transport(body.get("flow") or body.get("tsubasa_transport"))
-                ws_path = tsubasa_ops._normalize_camouflage(body.get("ws_path") or body.get("tsubasa_camo"))
-            else:
-                flow = body.get("flow", "xtls-rprx-vision") if protocol == "vless_reality" else ""
-                ws_path = body.get("ws_path", "/vmess")
+            flow = body.get("flow", "xtls-rprx-vision") if protocol == "vless_reality" else ""
+            ws_path = body.get("ws_path", "/vmess")
             
             pub_key = body.get("public_key", "")
             priv_key = body.get("private_key", "")

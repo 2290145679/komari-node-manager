@@ -26,7 +26,6 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import config
 from config import is_node_in_failover, sanitize_node_field
-import tsubasa_ops
 
 _SAFE_DOMAIN_RULE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
 
@@ -134,13 +133,11 @@ def parse_myclash_options(raw_val):
     return opts
 
 
-def build_node_share_link(node, sub_id=None):
+def build_node_share_link(node):
     if node.get("raw_link"):
         return node["raw_link"]
 
     proto = node.get("protocol")
-    if proto == "tsubasa":
-        return tsubasa_ops.build_tsubasa_share_link(node, sub_id=sub_id)
     is_relay = node.get("is_relay")
     if is_relay and node.get("relay_server_ip"):
         ip = node["relay_server_ip"]
@@ -184,18 +181,6 @@ def build_node_share_link(node, sub_id=None):
         b64 = base64.b64encode(json.dumps(vj).encode()).decode()
         return f"vmess://{b64}"
     return ""
-
-
-def build_tsubasa_subscription(nodes, sub_id=None):
-    """Build newline-separated tsubasa:// URIs for Yamabiko subscription imports."""
-    links = []
-    for n in nodes:
-        if (n.get("protocol") or "").lower() != "tsubasa":
-            continue
-        uri = build_node_share_link(n, sub_id=sub_id)
-        if uri and uri.startswith("tsubasa://"):
-            links.append(uri)
-    return "\n".join(links)
 
 def is_hk_node(node_name):
     if not node_name:

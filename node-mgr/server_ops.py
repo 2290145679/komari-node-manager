@@ -334,7 +334,7 @@ def auto_repair_node_ips():
         print(f"[NodeRepair] Error auto-repairing node IPs: {e}")
         return 0
 
-def ping_node_handshake(server_ip, port, protocol="", sni="", timeout=3.5, flow=""):
+def ping_node_handshake(server_ip, port, protocol="", sni="", timeout=3.5):
     """
     真实发起网络握手检测节点连通性与延时
     1. 自适应解析 IPv4 与 IPv6 (socket.getaddrinfo)
@@ -352,36 +352,6 @@ def ping_node_handshake(server_ip, port, protocol="", sni="", timeout=3.5, flow=
 
     t0 = time.perf_counter()
     sock = None
-    proto_l = str(protocol or "").lower()
-    flow_l = str(flow or "").lower()
-    if proto_l == "tsubasa" and flow_l != "tcp":
-        try:
-            infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_DGRAM)
-            if not infos:
-                return {"success": False, "latency_ms": None, "error": "无法解析目标主机地址"}
-            family, socktype, proto_num, _, sockaddr = infos[0]
-            sock = socket.socket(family, socktype, proto_num)
-            sock.settimeout(min(1.2, float(timeout or 1.2)))
-            sock.connect(sockaddr)
-            sock.send(b"\x00" * 16)
-            try:
-                sock.recv(64)
-            except socket.timeout:
-                pass
-            latency = max(1, round((time.perf_counter() - t0) * 1000))
-            return {"success": True, "latency_ms": latency, "handshake_type": "UDP"}
-        except ConnectionRefusedError:
-            return {"success": False, "latency_ms": None, "error": "UDP 端口不可达 (tsubasa-tun 未在运行或端口被拦截)"}
-        except Exception as e:
-            err_msg = str(e)
-            if "Network is unreachable" in err_msg or "101" in err_msg:
-                err_msg = "网络不可达 (IPv6路由缺失或网络阻断)"
-            return {"success": False, "latency_ms": None, "error": err_msg}
-        finally:
-            if sock:
-                try: sock.close()
-                except Exception: pass
-
     try:
         infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
         if not infos:
@@ -469,35 +439,6 @@ def check_ip_port_reachability(server_ip, port, timeout=2.0):
 
     t0 = time.perf_counter()
     sock = None
-    proto_l = str(protocol or "").lower()
-    if proto_l == "tsubasa":
-        try:
-            infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_DGRAM)
-            if not infos:
-                return {"success": False, "latency_ms": None, "error": "无法解析目标主机地址"}
-            family, socktype, proto_num, _, sockaddr = infos[0]
-            sock = socket.socket(family, socktype, proto_num)
-            sock.settimeout(min(1.2, float(timeout or 1.2)))
-            sock.connect(sockaddr)
-            sock.send(b"\x00" * 16)
-            try:
-                sock.recv(64)
-            except socket.timeout:
-                pass
-            latency = max(1, round((time.perf_counter() - t0) * 1000))
-            return {"success": True, "latency_ms": latency, "handshake_type": "UDP"}
-        except ConnectionRefusedError:
-            return {"success": False, "latency_ms": None, "error": "UDP 端口不可达 (tsubasa-tun 未在运行或端口被拦截)"}
-        except Exception as e:
-            err_msg = str(e)
-            if "Network is unreachable" in err_msg or "101" in err_msg:
-                err_msg = "网络不可达 (IPv6路由缺失或网络阻断)"
-            return {"success": False, "latency_ms": None, "error": err_msg}
-        finally:
-            if sock:
-                try: sock.close()
-                except Exception: pass
-
     try:
         infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
         if not infos:
@@ -700,18 +641,6 @@ def parse_proxy_link(link):
             node["protocol"] = "trojan"
         elif scheme in ["ss"]:
             node["protocol"] = "shadowsocks"
-        elif scheme == "tsubasa":
-            node["protocol"] = "tsubasa"
-            look_val = _clean_ctrl(qs.get("look", [""])[0]).lower()
-            obfs_val = _clean_ctrl(qs.get("obfs", [""])[0]).lower()
-            trans_val = _clean_ctrl(qs.get("transport", [""])[0]).lower()
-            node["flow"] = trans_val if trans_val in ("udp", "faketcp-auto", "faketcp", "tcp") else "udp"
-            if look_val == "quic":
-                node["ws_path"] = "quic"
-            elif obfs_val == "none":
-                node["ws_path"] = "none"
-            else:
-                node["ws_path"] = "obfs"
         else:
             node["protocol"] = scheme
 
@@ -1327,7 +1256,7 @@ def get_user_portal_payload(token, domain=None, proto=None):
             "server_ip": n.get("server_ip"),
             "port": n.get("port"),
             "online": is_on,
-            "share_link": build_node_share_link(n_copy, sub_id=uid)
+            "share_link": build_node_share_link(n_copy)
         })
 
     rules_cfg = get_subscription_rules()
@@ -1394,8 +1323,7 @@ def get_user_portal_payload(token, domain=None, proto=None):
         "profile_title": p_title,
         "sub_url": f"{use_proto}://{use_domain}/sub/{tok}{frag}",
         "clash_url": f"{use_proto}://{use_domain}/sub/{tok}?clash=1{frag}",
-        "singbox_url": f"{use_proto}://{use_domain}/sub/{tok}?singbox=1{frag}",
-        "tsubasa_url": f"{use_proto}://{use_domain}/sub/{tok}?format=tsubasa{frag}",
+        "singbox_url": f"{use_proto}://{use_domain}/sub/{tok}?singbox=1{frag}"
     }
     return user_info, user_nodes
 
